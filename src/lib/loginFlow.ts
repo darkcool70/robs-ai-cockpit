@@ -93,6 +93,51 @@ export function loginInstruction(provider: Provider, name: string, device = fals
   }
 }
 
+/** The sessions of this account that are running right now (the backend refuses a login then). */
+export function blockingSessions<T extends { id: string; name: string; accountId: string | null; runtime?: { running: boolean } | null }>(
+  sessions: Record<string, T> | T[],
+  accountId: string,
+): T[] {
+  const list = Array.isArray(sessions) ? sessions : Object.values(sessions);
+  return list.filter((s) => s.accountId === accountId && !!s.runtime?.running);
+}
+
+/** Is this the backend's "stop the account's sessions first" refusal? */
+export function isRunningSessionsError(message: string): boolean {
+  return /sessions before changing its login/i.test(message);
+}
+
+export interface StopTexts {
+  title: string;
+  explain: string;
+  confirm: string;
+  cancel: string;
+  stopping: string;
+  timeout: string;
+}
+
+/** Texts of the "sessions are running" step; German unless the UI language is English. */
+export function stopTexts(en: boolean, names: string[]): StopTexts {
+  const list = names.join(", ");
+  return en
+    ? {
+        title: names.length === 1 ? `Still running for this account: ${list}` : `Still running for this account (${names.length}): ${list}`,
+        explain: "The login needs these sessions stopped. Afterwards you can restart them from their tab.",
+        confirm: "Stop them and log in",
+        cancel: "Cancel",
+        stopping: "Stopping the sessions…",
+        timeout: "The sessions did not stop in time. Please try again in a moment.",
+      }
+    : {
+        title: names.length === 1 ? `Läuft noch für dieses Konto: ${list}` : `Laufen noch für dieses Konto (${names.length}): ${list}`,
+        explain: "Für die Anmeldung müssen diese Sitzungen gestoppt sein. Danach kannst du sie in ihrem Tab wieder starten.",
+        confirm: "Stoppen und anmelden",
+        cancel: "Abbrechen",
+        stopping: "Sitzungen werden gestoppt …",
+        timeout: "Die Sitzungen wurden nicht rechtzeitig gestoppt. Bitte gleich noch einmal versuchen.",
+      };
+}
+
 /** Providers whose login CLI offers a device-code variant. */
 export function hasDeviceLogin(provider: Provider): boolean {
   return provider === "codex";

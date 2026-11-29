@@ -648,18 +648,34 @@ button.board-legend:hover { color: #fff; background: rgba(255, 255, 255, 0.05); 
 .board-glide { transition: left 0.6s linear(0, 0.072, 0.22, 0.38, 0.526, 0.647, 0.743, 0.816, 0.87, 0.91, 0.939, 0.96, 0.974, 0.985, 0.992, 0.997, 1), top 0.6s linear(0, 0.072, 0.22, 0.38, 0.526, 0.647, 0.743, 0.816, 0.87, 0.91, 0.939, 0.96, 0.974, 0.985, 0.992, 0.997, 1), width 0.4s var(--b-ease), height 0.4s var(--b-ease), opacity 0.5s ease, filter 0.5s ease, border-color 0.2s ease, box-shadow 0.25s ease; }
 .board-node:hover { border-color: var(--b-hair-hi); box-shadow: var(--b-shadow-hi); }
 .board-node-sel { outline: 2px solid var(--b-accent); outline-offset: 2px; box-shadow: var(--b-shadow-hi); }
+/* a card with a colour of its own (menu): a soft tint and a left accent bar, on the dark and the light board */
+.board-node[data-tint] { background-color: color-mix(in srgb, var(--nc) 11%, var(--b-card)); background-image: linear-gradient(var(--nc), var(--nc)); background-size: 3px 100%; background-position: left top; background-repeat: no-repeat; border-color: color-mix(in srgb, var(--nc) 30%, var(--b-hair)); }
+.board-node[data-tint]:hover { border-color: color-mix(in srgb, var(--nc) 55%, var(--b-hair-hi)); }
+/* snap guides while dragging (BoardView, snap.ts) */
+.board-guides line { stroke: var(--b-accent); stroke-width: 1; opacity: 0.85; }
+/* the small icon buttons and colour dots inside the card menu */
+.board-mini { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; color: var(--b-ink2); outline: none; }
+.board-mini:hover:not(:disabled), .board-mini:focus-visible { background: var(--b-fill-hi); color: var(--b-ink); }
+.board-mini:disabled { opacity: 0.35; }
+.board-swatch { width: 16px; height: 16px; border-radius: 50%; background: var(--sw); border: 1.5px solid color-mix(in srgb, var(--b-ink) 18%, transparent); outline: none; transition: transform 0.12s ease; }
+.board-swatch:hover, .board-swatch:focus-visible { transform: scale(1.18); }
+.board-swatch[data-on] { box-shadow: 0 0 0 2px var(--b-glass-hi, #fff), 0 0 0 3.5px var(--b-accent); }
+.board-swatch-none { background: linear-gradient(135deg, transparent 44%, var(--b-red, #d44) 44% 56%, transparent 56%), var(--b-card); }
 /* resize handles (BoardView startResize): small and calm, only on hover / selection, a larger invisible hit area */
 .board-resize { position: absolute; z-index: 3; width: 9px; height: 9px; border-radius: 3px; border: 1.5px solid var(--b-accent); background: var(--b-card-hi); opacity: 0; pointer-events: none; transition: opacity 0.15s ease, background 0.15s ease; touch-action: none; }
 .board-resize::after { content: ""; position: absolute; inset: -6px; }
 .board-node:hover > .board-resize, .board-frame:hover > .board-resize, .board-node-sel > .board-resize { opacity: 0.85; pointer-events: auto; }
+/* text or a link dragged over the board: a quiet inner glow */
+.board-drop-hot { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--b-accent) 55%, transparent), inset 0 0 60px color-mix(in srgb, var(--b-accent) 14%, transparent); }
 .board-marquee { border: 1.5px solid var(--b-accent); border-radius: 3px; background: color-mix(in srgb, var(--b-accent) 12%, transparent); }
 .board-resize:hover { opacity: 1 !important; background: var(--b-accent); }
 .board-resize-nw { top: -5px; left: -5px; cursor: nwse-resize; }
 .board-resize-ne { top: -5px; right: -5px; cursor: nesw-resize; }
 .board-resize-sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
 .board-resize-se { bottom: -5px; right: -5px; cursor: nwse-resize; }
-.board-resize-e { top: 50%; right: -5px; margin-top: -4px; cursor: ew-resize; width: 6px; height: 18px; margin-top: -9px; }
-.board-resize-s { bottom: -5px; left: 50%; cursor: ns-resize; width: 18px; height: 6px; margin-left: -9px; }
+/* (the middle of the right / bottom edge belongs to the arrow handle, so these two sit further along) */
+.board-resize-e { top: 78%; right: -5px; margin-top: -4px; cursor: ew-resize; width: 6px; height: 18px; margin-top: -9px; }
+.board-resize-s { bottom: -5px; left: 78%; cursor: ns-resize; width: 18px; height: 6px; margin-left: -9px; }
 .board-head { min-height: 18px; margin-bottom: 6px; gap: 7px; }
 .board-head > svg:first-child { opacity: 0.8; filter: saturate(0.7); }
 .board-title { font-size: 13px; font-weight: 600; letter-spacing: -0.005em; color: var(--b-ink); }
@@ -756,6 +772,10 @@ button.board-legend:hover { color: #fff; background: rgba(255, 255, 255, 0.05); 
 .board-lane-move { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; color: var(--b-ink3); }
 .board-lane-move:hover:not(:disabled) { background: var(--b-fill-hi); color: var(--b-ink); }
 .board-lane-move:disabled { opacity: 0.3; }
+.board-lane-grab { cursor: grab; }
+.board-lane-dragging { z-index: 4; opacity: 0.8; transition: none !important; box-shadow: 0 10px 30px color-mix(in srgb, var(--b-ink) 18%, transparent); }
+.board-lane-dragging .board-lane-head { cursor: grabbing; }
+.board-lane-marker { z-index: 5; border-radius: 2px; background: var(--b-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--b-accent) 25%, transparent); }
 .board-lane-input { box-shadow: 0 0 0 2px color-mix(in srgb, var(--b-accent) 45%, transparent); }
 .board-sublane { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--b-ink3); }
 /* toolbar and tabs: one translucent material, monochrome icons */
@@ -917,6 +937,8 @@ button.board-legend:hover { color: var(--b-ink); background: var(--b-fill); }
 .board-quick-chip.is-pick { border-color: var(--b-accent); box-shadow: 0 0 0 1px var(--b-accent); }
 .board-quick-bar { position: absolute; left: 10px; right: 10px; bottom: 5px; height: 2px; border-radius: 2px; background: var(--b-accent); opacity: 0.7; transform-origin: left center; animation: board-quick-count linear forwards; pointer-events: none; }
 .board-quick-settled:not(:hover):not(:focus-within) { height: 30px !important; padding-top: 5px; padding-bottom: 5px; opacity: 0.45; box-shadow: none; }
+/* the layout only reserves its line: brought back whole, it may lie over the next card for a moment */
+.board-quick-settled:hover, .board-quick-settled:focus-within { z-index: 40 !important; }
 .board-quick-settled:not(:hover):not(:focus-within) .board-head { padding-right: 130px; }
 .board-quick-settled:not(:hover):not(:focus-within) .board-quick-body { position: absolute; top: 4px; right: 8px; height: auto; }
 .board-quick-settled:not(:hover):not(:focus-within) .board-quick-chip:not(.is-chosen), .board-quick-settled:not(:hover):not(:focus-within) .board-quick-meta { display: none; }

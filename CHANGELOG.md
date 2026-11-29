@@ -6,6 +6,28 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Go on with another account (voice, Pro):** when the assistant's usage limit is used up and another Claude or Codex account has quota, it offers „… ich kann sofort mit Codex weitermachen – sag einfach ja“; on yes it moves there and sends your last request again — the board stays as it is. Never without your yes.
+- **Pick up where you left off:** after a restart or a crash a banner names the agents that were running („2 Agenten liefen beim Beenden“) with „Alle fortsetzen“ and „Einzeln ansehen“. Nothing resumes without the click.
+- **Sections by hand (Board 3.0, Pro):** drag a section's heading to put it elsewhere (a marker shows where it lands, one undo step); a pencil on hover renames it. Several selected cards resize together.
+- **A stop key that works everywhere (voice):** Ctrl+Alt+Shift+Space silences the assistant from any program at once — speech, waiting phrases, the open microphone — and ends the conversation; when nothing is going on it mutes / unmutes. Changeable in the Voice tab.
+- **A second source for pictures:** when Wikimedia has hardly anything that fits („green pig“, „robot cooking“), Openverse (Flickr and other open collections) is asked too; the card names where the picture comes from.
+- **Log in while the account works:** the login dialog names the account's running sessions and offers to stop them and log in, instead of a raw error.
+- **`scripts/install-local.ps1`** updates the installation you actually run (Pro build, licence server from `-LicenseUrl` or `ROBS_LICENSE_URL`, a database backup first).
+- **Whiteboard (Board 3.0, Pro):** align and distribute a selection, card colours, bring to front / send to back, lock a card (no drag, resize or delete), arrows from all four edges, snap guides while dragging (Alt turns them off) — in the card menu, the palette and with shortcuts.
+- **Better pictures:** the picture search prefers Wikimedia's reviewed quality photos when their title names the motif, then the plain results.
+
+- **Double-click edits** every text card (note, idea, question, hypothesis …); Space or „Groß lesen“ still opens the read view.
+- **„Mausrad zoomt (wie Miro)“** in the command palette: the mouse wheel zooms around the pointer, the touchpad still pans.
+- **Noise stays out of the conversation:** Whisper's typical inventions on silence („Untertitel der Amara.org-Community“, „[Musik]“), lone filler sounds and cut-off fragments no longer start a turn of the assistant.
+
+### Fixed
+- Reading a page read the older of two pages opened side by side; it now reads the one opened last (or the card named with `card`).
+- Light theme: the knowledge graph's controls and the demo stage follow the theme (the graph's starfield stays dark on purpose).
+- Your own drag or resize during the assistant's round is its own undo step (it could merge with the round).
+- A card you resize inside a section stays there at your size; the section's frame follows it. A quick choice that receded leaves no gap.
+- The microphone's follow-up time was never saved (the backend refused the setting); the Voice tab now has it, the welcome delay, a clear „muted“ banner, and no duplicate settings.
+
 ## [0.4.2] - 2026-11-17
 
 ### Added

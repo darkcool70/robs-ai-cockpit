@@ -1,5 +1,5 @@
 import { useApp } from "../store";
-import { DEFAULT_FOCUSED_HOTKEY, paneModifier, prettyHotkey } from "../lib/voice";
+import { DEFAULT_FOCUSED_HOTKEY, DEFAULT_STOP_HOTKEY, paneModifier, prettyHotkey } from "../lib/voice";
 import { Kbd, Modal } from "./ui";
 
 /** F1: every shortcut at a glance, including the voice shortcuts configured right now. */
@@ -9,6 +9,7 @@ export function Cheatsheet() {
   const sessions = useApp((s) => s.sessions);
   if (!open) return null;
   const main = typeof settings.voiceHotkeyFocused === "string" ? settings.voiceHotkeyFocused : DEFAULT_FOCUSED_HOTKEY;
+  const stop = typeof settings.voiceStopHotkey === "string" ? settings.voiceStopHotkey : DEFAULT_STOP_HOTKEY;
   const mod = paneModifier(settings);
   const perSession = Object.values(sessions).filter((s) => s.voiceHotkey);
   const rows: [string, string][] = [
@@ -25,18 +26,23 @@ export function Cheatsheet() {
   // the board (Pro): its help line is gone, the gestures live here
   const board: [string, string][] = [
     ["Pinch / spread", "Zoom around the fingers (also Ctrl or Alt + wheel)"],
-    ["Two fingers · wheel", "Move the board (Shift + wheel: sideways)"],
+    ["Two fingers · wheel", "Move the board (Shift + wheel: sideways); with “Mouse wheel zooms” (Ctrl K) the wheel zooms"],
     ["+ / − · 0", "Zoom · show everything"],
-    ["Double-click", "Empty spot: a note · card: open it"],
+    ["Double-click", "Empty spot: a note · text card: edit it (Space: read large) · other card: open it"],
+    ["Drag text or a link in", "From a browser onto the board: a note, a web card or a picture"],
     ["Right-click · Ctrl K", "Add something · board commands"],
     ["Shift + drag", "Selection rectangle (empty spot) · Ctrl A selects all"],
     ["Middle button + drag", "Move the board"],
     ["Ctrl D", "Duplicate the selected cards"],
     ["Ctrl C / V", "Copy / paste cards (at the pointer)"],
     ["Alt + arrows", "Nudge the selection by 8 (with Shift: 40)"],
+    ["Ctrl ] / Ctrl [", "Bring the selection to front / send it to back"],
+    ["Ctrl Shift L", "Lock / unlock the selected cards (right-click: align, colour)"],
+    ["Alt + drag", "Move a card without snapping to the guides"],
   ];
   const voice: [string, string][] = [
     ["Ctrl Shift M", "Stumm / Ton an — the voice only, the microphone keeps working"],
+    ...(stop ? [[prettyHotkey(stop), "Stopp, in any program: silence everything (nothing running: mute / unmute)"] as [string, string]] : []),
     ...(main ? [[prettyHotkey(main), "Dictate (tap = start/stop, hold = push-to-talk)"] as [string, string]] : []),
     ...(mod ? [[`${prettyHotkey(mod)} + 1 … 8`, "Dictate into pane 1 … 8"] as [string, string]] : []),
     ...(settings.voicePickWhileRecording !== false ? [["1 … 8 · ← →", "While recording: switch the target"] as [string, string], ["Enter / Esc", "While recording: send / cancel"] as [string, string]] : []),

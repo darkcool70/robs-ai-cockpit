@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { AudioLines, Mic, Play, Radio, Sparkles, Volume2, Waves } from "lucide-react";
+import { AudioLines, Mic, Play, Radio, Sparkles, Volume2, VolumeX, Waves } from "lucide-react";
 import { useApp } from "../store";
 import { api, errMsg, type TtsStatus } from "../lib/api";
 import { DEFAULT_FOCUSED_HOTKEY, prettyHotkey, statusReport, talkToOperator, wantsOperator } from "../lib/voice";
@@ -10,6 +10,7 @@ import { voiceHooks } from "../lib/hooks";
 import { useVoiceLog } from "../lib/voicelog";
 import { speakModeOf } from "../lib/speakPolicy";
 import { useWake, wakeWords } from "../lib/wake";
+import { followUpMs } from "../lib/talkFlow";
 import { ago } from "../lib/format";
 import { Badge, Button, Card, Field, Kbd, Meter, SectionTitle, Select, cx } from "../components/ui";
 import { VoiceSettings } from "./VoiceSettings";
@@ -123,6 +124,7 @@ export function VoiceView() {
   const calloutFx = ((settings.voiceCalloutFx as VoiceFx) || "robot") as VoiceFx;
   const delay = Number(settings.voiceSendDelayMs ?? 1200);
   const speakWhen = speakModeOf(settings);
+  const welcomeMin = Number(settings.voiceWelcomeMin ?? 10);
   const wake = useWake();
 
   const talkNow = () => {
@@ -134,6 +136,13 @@ export function VoiceView() {
 
   return (
     <div className="h-full overflow-auto">
+      {settings.voiceMuted === true && (
+        <div className="flex flex-wrap items-center gap-3 border-b border-warn/40 bg-warn/10 px-6 py-2 text-[12px]">
+          <VolumeX size={14} className="text-warn" />
+          <span className="flex-1">{lang === "en" ? "Muted — answers come as text only" : "Stumm – Antworten kommen nur als Text"}</span>
+          <Button size="sm" onClick={() => put("voiceMuted", false)}>{lang === "en" ? "Speak again" : "Wieder sprechen"}</Button>
+        </div>
+      )}
       {/* Hero */}
       <div className="relative overflow-hidden border-b border-line px-6 py-6">
         <div className="pointer-events-none absolute inset-0 opacity-70" style={{ background: "radial-gradient(700px 220px at 120px 50%, rgba(56,189,248,0.16), transparent), radial-gradient(600px 200px at 85% 40%, rgba(167,139,250,0.13), transparent)" }} />
@@ -217,11 +226,13 @@ export function VoiceView() {
                 {[5000, 8000, 12000, 20000].map((ms) => <option key={ms} value={ms}>{ms / 1000} s of silence</option>)}
               </Select>
             </Field>
-            <Field label="Language">
-              <Select value={(settings.voiceLanguage as string) || "de"} onChange={(e) => put("voiceLanguage", e.target.value)}>
-                <option value="de">Deutsch</option>
-                <option value="en">English</option>
-                <option value="auto">Automatic</option>
+            <Field label="Conversation: follow-up after an answer with no question" hint="The microphone stays open this long for a follow-up; then it waits for the name again.">
+              <Select value={String(followUpMs(settings.voiceFollowUpMs))} onChange={(e) => put("voiceFollowUpMs", Number(e.target.value))}>
+                <option value="0">Aus / Off</option>
+                <option value="3000">3 s</option>
+                <option value="5000">5 s (Standard)</option>
+                <option value="10000">10 s</option>
+                <option value="20000">20 s</option>
               </Select>
             </Field>
           </div>
@@ -241,7 +252,7 @@ export function VoiceView() {
             </Toggle>
             {settings.voiceWakeWord === true && (
               <div className="mt-2 grid gap-2">
-                <Field label="Wake phrase" hint="The name it answers to — “Hey” / “Okay” in front work too. Comma separated for several (e.g. “Atlas, Jarvis, Computer”). Default: your operator's name.">
+                <Field label="Wake phrase" hint="The name it answers to — “Hey” / “Okay” in front work too. Comma separated for several (e.g. “Atlas, Jarvis, Computer”). Default: your operator's name — “Computer” only when there is no operator.">
                   <input
                     defaultValue={(settings.voiceWakeWords as string) ?? ""}
                     placeholder={wakeWords().join(", ")}
@@ -279,9 +290,18 @@ export function VoiceView() {
           <Toggle on={settings.voicePolite !== false} onChange={(v) => put("voicePolite", v)} hint="Reports outside a conversation wait until you stop typing for 3 seconds (in any program) — at the latest 45 seconds. Interruptions at a natural pause cost the least attention.">
             Wait for a pause before speaking up
           </Toggle>
-          <Toggle on={settings.voiceWelcome !== false} onChange={(v) => put("voiceWelcome", v)} hint="After 10 minutes away, a short spoken briefing of what the agents did — only if something happened.">
+          <Toggle on={settings.voiceWelcome !== false} onChange={(v) => put("voiceWelcome", v)} hint={welcomeMin >= 100000 ? "Never — no briefing when you come back." : `After ${welcomeMin} minutes away, a short spoken briefing of what the agents did — only if something happened.`}>
             “Welcome back” briefing
           </Toggle>
+          <Field label="Away for at least">
+            <Select value={String(welcomeMin)} onChange={(e) => put("voiceWelcomeMin", Number(e.target.value))}>
+              <option value="5">5 min</option>
+              <option value="10">10 min (Standard)</option>
+              <option value="30">30 min</option>
+              <option value="60">60 min</option>
+              <option value="100000">Nie / Never</option>
+            </Select>
+          </Field>
           <Toggle on={settings.voiceStopOnSilence !== false} onChange={(v) => put("voiceStopOnSilence", v)} hint="Off: tap the shortcut again (or release it) to finish.">
             Finish when I pause
           </Toggle>

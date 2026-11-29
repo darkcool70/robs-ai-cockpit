@@ -1,5 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { baselineOf, flowView, hasDeviceLogin, isLoggedIn, loginInstruction, procState } from "./loginFlow";
+import { baselineOf, blockingSessions, flowView, hasDeviceLogin, isLoggedIn, isRunningSessionsError, loginInstruction, procState, stopTexts } from "./loginFlow";
+
+describe("blockingSessions", () => {
+  const mk = (id: string, accountId: string | null, running?: boolean) => ({ id, name: `S${id}`, accountId, runtime: running === undefined ? null : { running } });
+  it("lists only running sessions of that account", () => {
+    const all = { a: mk("a", "x", true), b: mk("b", "x", false), c: mk("c", "y", true), d: mk("d", "x"), e: mk("e", null, true) };
+    expect(blockingSessions(all, "x").map((s) => s.id)).toEqual(["a"]);
+    expect(blockingSessions(Object.values(all), "y").map((s) => s.id)).toEqual(["c"]);
+    expect(blockingSessions(all, "z")).toEqual([]);
+  });
+});
+
+describe("isRunningSessionsError", () => {
+  it("recognises the backend refusal", () => {
+    expect(isRunningSessionsError("Stop this account's sessions before changing its login. Other accounts can keep running.")).toBe(true);
+    expect(isRunningSessionsError("bad provider")).toBe(false);
+  });
+});
+
+describe("stopTexts", () => {
+  it("is German by default and English on request", () => {
+    expect(stopTexts(false, ["A"]).confirm).toBe("Stoppen und anmelden");
+    expect(stopTexts(true, ["A"]).confirm).toBe("Stop them and log in");
+  });
+  it("names the sessions", () => {
+    expect(stopTexts(false, ["A", "B"]).title).toContain("A, B");
+    expect(stopTexts(true, ["A", "B"]).title).toContain("(2)");
+  });
+});
 
 const out = { status: "logged-out" as const, email: null };
 const inn = { status: "connected" as const, email: "a@x.de" };

@@ -59,6 +59,19 @@ export function SettingsView() {
 
         <ProSettings />
 
+        {__PRO__ && (
+          <Card className="space-y-3 p-3 text-[12.5px]">
+            <SectionTitle>Whiteboard</SectionTitle>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" checked={bool("boardWheelZoom", false)} onChange={(e) => void put("boardWheelZoom", e.target.checked)} className="mt-0.5" />
+              <span>
+                Mouse wheel zooms the board (like Miro)
+                <span className="block text-[11.5px] text-faint">Off: the wheel moves the board and Ctrl + wheel zooms. On: the wheel zooms around the pointer and Shift + wheel moves sideways.</span>
+              </span>
+            </label>
+          </Card>
+        )}
+
         <Card className="space-y-3 p-3">
           <SectionTitle>CLI binaries</SectionTitle>
           {(["claude", "codex", "copilot", "antigravity"] as const).map((p) => {

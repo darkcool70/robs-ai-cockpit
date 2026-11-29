@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { CheckCircle2, Download, Mic } from "lucide-react";
 import { useApp } from "../store";
 import { api, errMsg, type SttStatus } from "../lib/api";
-import { DEFAULT_FOCUSED_HOTKEY, DEFAULT_PANE_MODIFIER, PANE_MODIFIERS, hotkeyProblem, paneModifier } from "../lib/voice";
+import { DEFAULT_FOCUSED_HOTKEY, DEFAULT_PANE_MODIFIER, DEFAULT_STOP_HOTKEY, PANE_MODIFIERS, hotkeyProblem, paneModifier } from "../lib/voice";
 import { HotkeyCapture } from "../components/HotkeyDialog";
 import { Badge, Button, Card, Field, Kbd, Meter, SectionTitle, Select, cx } from "../components/ui";
 
@@ -115,7 +115,7 @@ export function VoiceSettings() {
           <Select value={(settings.voiceLanguage as string) || "de"} onChange={(e) => void setSetting("voiceLanguage", e.target.value)}>
             <option value="de">Deutsch</option>
             <option value="en">English</option>
-            <option value="auto">Automatic (slightly slower)</option>
+            <option value="auto">Automatic (detects it, slightly slower; cockpit stays German)</option>
           </Select>
         </Field>
         <Field label="Microphone">
@@ -149,6 +149,21 @@ export function VoiceSettings() {
             </Select>
           </Field>
         </div>
+        <Field
+          label="Stop key (anywhere) · Stopp-Taste (überall)"
+          hint="Works in every program: silences speech and waiting phrases, cancels a recording, ends the conversation, holds a pending send. Pressed while nothing is happening it mutes / unmutes the voice."
+        >
+          <div className="flex items-center gap-2">
+            <HotkeyCapture
+              value={typeof settings.voiceStopHotkey === "string" ? settings.voiceStopHotkey : DEFAULT_STOP_HOTKEY}
+              onChange={(h) => void setSetting("voiceStopHotkey", h ?? "")}
+            />
+            <Button size="sm" variant="ghost" onClick={() => void setSetting("voiceStopHotkey", "")}>Disable</Button>
+          </div>
+          {hotkeyProblem(typeof settings.voiceStopHotkey === "string" ? settings.voiceStopHotkey : DEFAULT_STOP_HOTKEY) && (
+            <p className="mt-1 max-w-[420px] text-[11.5px] text-warn">{hotkeyProblem(typeof settings.voiceStopHotkey === "string" ? settings.voiceStopHotkey : DEFAULT_STOP_HOTKEY)}</p>
+          )}
+        </Field>
         <Field
           label="Direct shortcut per pane"
           hint="Pane numbers are shown in each pane header and in the bar at the bottom. Tabs layout: numbers follow the running agents."

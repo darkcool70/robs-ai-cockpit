@@ -647,6 +647,7 @@ export const api = {
   }) => invoke<Session>("session_create", { input }),
   sessionStart: (id: string, cols: number, rows: number) => invoke<Session>("session_start", { id, cols, rows }),
   sessionStop: (id: string) => invoke<void>("session_stop", { id }),
+  sessionsInterrupted: () => invoke<string[]>("sessions_interrupted"),
   sessionRestart: (id: string, cols: number, rows: number) => invoke<Session>("session_restart", { id, cols, rows }),
   sessionDuplicate: (id: string) => invoke<Session>("session_duplicate", { id }),
   sessionRename: (id: string, name: string) => invoke<void>("session_rename", { id, name }),

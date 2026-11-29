@@ -8,6 +8,7 @@ import { useApp } from "../store";
 import { voiceHooks } from "./hooks";
 import { deliver, endConversation, parseControl, runControl, spokenNames, startDictation } from "./voice";
 import { closingRemark } from "./talkFlow";
+import { isNoise } from "./noise";
 import { callout } from "./tts";
 import { playSfx } from "./sfx";
 import { logVoice } from "./voicelog";
@@ -59,7 +60,7 @@ async function target(): Promise<string | null> {
 }
 
 async function onWake(command: string) {
-  const text = command.trim();
+  let text = command.trim();
   // „Atlas, sei still“ / „Atlas, sprich wieder“: how much it talks, before anything else
   const speech = text && useApp.getState().settings.voiceCommands !== false ? spokenSpeechControl(text) : null;
   if (speech) {
@@ -77,6 +78,14 @@ async function onWake(command: string) {
   if (text && closingRemark(text, spokenNames()) && !voiceHooks.awaitingAnswer?.(voiceHooks.operatorSession?.() ?? "")) {
     endConversation(null, text);
     return;
+  }
+  // „Jana, hmm“ / „Jana, Untertitel der Amara.org-Community“: the name was real, what follows is noise — just listen
+  if (text) {
+    const v = isNoise(text, { names: spokenNames() });
+    if (v.noise) {
+      logVoice({ heard: text, to: "Cockpit", what: `wake word · noise: ${v.why ?? "noise"}` });
+      text = "";
+    }
   }
   const id = await target();
   if (!id) {

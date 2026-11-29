@@ -1,6 +1,6 @@
 # Verbesserungsplan
 
-Stand: 17.11.2026. Ziel: Die App fühlt sich fertig an. Das Board bedient sich wie ein echtes
+Stand: 29.11.2026. Ziel: Die App fühlt sich fertig an. Das Board bedient sich wie ein echtes
 Whiteboard, das Gespräch mit dem Assistenten läuft ohne Reibung, und Alltägliches (Konten,
 Anmelden, Schließen und Öffnen, Fenster) funktioniert einfach.
 
@@ -34,55 +34,53 @@ Status: ✅ erledigt und geprüft · 🟡 gebaut, noch nicht am Bildschirm oder 
 | 🟡 | Kein Vertrösten mehr, wenn nichts kommen kann: bei leerem Kontingent, abgelaufener Anmeldung oder Ausfall sagt der Assistent einmal klar, was los ist (mit Uhrzeit, ab wann es weitergeht), und das Gespräch endet; neue Sätze werden bis dahin nicht gesendet | `src/lib/cantAnswer.ts` |
 | ✅ | Fenstergröße und -position werden gemerkt; Schließen beendet die App sauber | in Testinstanz geprüft |
 | 🟡 | Schließen fragt nach, wenn Agenten noch arbeiten | `src/components/CloseGuard.tsx`; ohne laufende Agenten nicht prüfbar |
+| ✅ | Ausrichten und Verteilen, Kartenfarbe, Nach vorn / hinten, Sperren (Kontextmenü, Palette, Tasten) | in Testinstanz geprüft (Farbe, Sperren) |
+| 🟡 | Pfeile von allen vier Kartenkanten, Einrasten mit Hilfslinien beim Ziehen (Alt schaltet es ab) | `pro/src/snap.ts`; mit der Maus noch nicht geprüft |
+| ✅ | Eine vergrößerte Karte bleibt in ihrem Abschnitt, der Rahmen wächst mit; zurückgetretene Schnellauswahl hinterlässt keine Lücke | in Testinstanz geprüft |
+| ✅ | Bildsuche bevorzugt geprüfte Qualitätsfotos von Wikimedia, wenn ihr Titel zum Motiv passt | „kitten“ liefert jetzt echte Kätzchen-Fotos |
+| 🟡 | Jana lädt ihre Board-Werkzeuge mit einem Aufruf vorab (keine verlorene Runde mit falschen Argumenten) | Anweisung; hängt vom Modell ab |
+| ✅ | Doppelklick bearbeitet jede Textkarte direkt (Leertaste / „Groß lesen“ öffnet weiter die Leseansicht) | in Testinstanz geprüft |
+| ✅ | „Mausrad zoomt (wie Miro)“ als Einstellung in der Befehlspalette (Strg+K); Touchpad schwenkt weiter | in Testinstanz geprüft |
+| ✅ | Rückgängig: eigenes Ziehen und Vergrößern verschmilzt nicht mehr mit Janas laufender Runde | Tests |
+| 🟡 | Störgeräusche und typische Whisper-Fehlerkennungen („Untertitel der Amara.org-Community“, „[Musik]“, „Hmm“, „der zieht die“) erreichen Jana im Gespräch nicht mehr | `src/lib/noise.ts`; mit Mikrofon prüfen |
+| ✅ | Sprach-Tab: doppelte Einstellungen entfernt, Folgefenster und Willkommens-Zeit einstellbar, Hinweis bei „Stumm“ mit „Wieder sprechen“ | Folgefenster wurde vorher vom Backend gar nicht gespeichert – behoben |
+| 🟡 | Leeres Kontingent: Jana bietet an, sofort mit einem anderen Konto weiterzumachen („… mit Codex weitermachen – sag einfach ja“); auf Ja wechselt sie und schickt die letzte Bitte erneut, das Board bleibt | `src/lib/cantAnswer.ts`, `pro/src/operatorFailover.ts`; echtes Limit nicht nachgestellt |
+| ✅ | Nach einem Neustart oder Absturz: Banner „N Agenten liefen beim Beenden“ mit „Alle fortsetzen“ / „Einzeln ansehen“ | in Testinstanz geprüft (Banner); Fortsetzen selbst nicht |
+| ✅ | Seite lesen liest die zuletzt geöffnete Seite (vorher immer die ältere von zwei nebeneinander) | `pro/src/activePage.ts`; Ursache gefunden und mit Test belegt |
+| ✅ | Abschnitte per Ziehen der Überschrift umsortieren (mit Einfügemarke, ein Rückgängig-Schritt); Stift zum Umbenennen beim Darüberfahren | in Testinstanz geprüft |
+| 🟡 | Mehrere gewählte Karten gemeinsam vergrößern; „Mausrad zoomt“ auch in den Einstellungen | Tests |
+| ✅ | Zweite Bildquelle: Openverse (Flickr und andere offene Sammlungen), wenn Wikimedia kaum passende Treffer hat; die Karte nennt die echte Herkunft | Tests; Abruf live geprüft |
+| 🟡 | Globale Stopp-Taste Strg+Alt+Umschalt+Leertaste: bringt Jana aus jedem Programm sofort zum Schweigen und beendet das Gespräch; ohne laufendes Gespräch schaltet sie stumm / laut | `src/lib/stopKey.ts`; Taste nicht live gedrückt |
+| 🟡 | Anmelden, während Sitzungen des Kontos laufen: der Dialog nennt sie und bietet „Beenden und anmelden“ | `src/components/LoginDialog.tsx` |
+| ✅ | `scripts/install-local.ps1` aktualisiert die echte Installation (Pro, Lizenz-Adresse aus `-LicenseUrl` oder `ROBS_LICENSE_URL`, Datenbank-Sicherung vorher) | Syntax geprüft, nicht ausgeführt |
+| ✅ | Helles Design: Bedienelemente von Wissensgraph und Demo-Bühne folgen dem Thema (der Sternenhimmel des Graphen bleibt bewusst dunkel) | Tests |
 
 ## 2. Whiteboard – was ein Anwender ohne Nachdenken erwartet
 
 | Nr. | Was | Größe |
 |---|---|---|
-| 2.1 | Ausrichten und Verteilen (links, mittig, gleiche Abstände) für eine Auswahl | M |
-| 2.2 | Hilfslinien und Einrasten beim Ziehen (an Kanten und Mitten der Nachbarn) | M |
-| 2.3 | Kartenfarbe in der Oberfläche wählbar (das Feld `color` gibt es, kein Menü setzt es) | S |
-| 2.4 | Pfeile von jeder Kartenkante ziehen, nicht nur von rechts | S |
-| 2.5 | Text und Links per Ziehen aufs Board fallen lassen (Dateien und Bilder gehen schon) | S |
-| 2.6 | Kartenmenü: sperren, nach vorn holen | S |
-| 2.7 | Doppelklick bearbeitet jede Karte direkt (lesbare Karten öffnen heute die Leseansicht) – entscheiden | S |
-| 2.8 | Zoom-Klippe bei 42 %: darunter zeigen Karten nur Titel; „Alles zeigen“ landet oft darunter | M |
-| 2.9 | Mausrad: heute schwenkt es, Strg+Rad zoomt. Wie in Miro wäre Rad = Zoom. Als Einstellung anbieten | S |
-| 2.10 | Abschnitte per Ziehen umsortieren und in der Oberfläche umbenennen | M |
-| 2.11 | Größe ändern für mehrere gewählte Karten zugleich; Rahmen kleiner als sein Inhalt | S |
-| 2.12 | Helle Ansicht: Wissensgraph, Demo-Bühne und Teile der Crew-Ansicht sind noch dunkel | S–M |
-| 2.13 | Abschnittsrahmen wächst nicht mit, wenn eine Karte darin größer gezogen wird | S |
-| 2.14 | Rückgängig fasst eigene Änderungen mit Atlas' laufender Runde zusammen, wenn man mitten in seiner Runde etwas ändert | S |
+| 2.5 | Text und Links per Ziehen aufs Board: Code ist da (`pro/src/dropText.ts`), aber unter Windows fängt Tauri Ziehvorgänge von außen ab, solange die Datei-Ablage an ist (`dragDropEnabled`). Abschalten würde Dateien aus dem Explorer brechen, außer die Datei-Ablage wird auf HTML5 umgebaut – Entscheidung | M |
+| 2.11 | Rahmen kleiner ziehen als sein Inhalt (er wächst heute immer auf seine Karten) | S |
+| 2.15 | Ausrichten oder Schubsen nimmt Karten aus ihrem Abschnitt (sie gelten dann als „von Hand gelegt“) – für Karten in Abschnitten überlegen, ob Ausrichten innerhalb des Abschnitts bleiben soll | S |
 
 ## 3. Sprache und Assistent
 
 | Nr. | Was | Größe |
 |---|---|---|
 | 3.1 | Live-Test mit Mikrofon: Gesprächsende, Folgefenster, Weckwort, Unterbrechen (Barge-in), Schwellen | S (nur Test) |
-| 3.2 | Störgeräusche früher abfangen, bevor ein Modell-Zug entsteht (z. B. Mindestlänge, Sprecher-Nähe über Pegel) | M |
+| 3.2 | Störgeräusche zusätzlich über den Pegel erkennen (leise, ferne Sprache), nicht nur über den Text | M |
 | 3.3 | Bildsuche kennt nur Wikimedia Commons: „grünes Schwein“ findet ein Schwein auf einer Wiese. Zweite Quelle oder erzeugte Bilder als Wahl | M |
-| 3.4 | Einstellungen ohne Oberfläche: `voiceFollowUpMs` (Folgefenster), `voiceWelcomeMin` | S |
-| 3.5 | Doppelte Einstellungen im Sprach-Tab („Language“, „Main shortcut“ je zweimal) | S |
-| 3.6 | „Automatic“ als Sprache wirkt nicht: die Oberfläche prüft nur auf „en“ | S |
-| 3.7 | Weckwort-Rückfall ist „Computer“, der Hinweis sagt „Name des Operators“ | S |
-| 3.8 | Stumm-Taste gilt nur im Fenster; ein globales „Stopp / Stumm“ fehlt | M |
+| 3.6 | „Automatisch“ als Sprache erkennt die gesprochene Sprache, die Oberfläche bleibt aber deutsch (jetzt so beschriftet) – mit 5.1 lösen | S |
 | 3.9 | Atlas startet auf dem schnellen, schwächeren Modell; für Board-Arbeit prüfen, ob das mittlere besser passt | S (Entscheidung) |
-| 3.10 | Seite lesen las im alten Stand das falsche Browserfenster – im neuen Stand nachprüfen | S |
-| 3.11 | Bei leerem Kontingent automatisch auf ein anderes Konto wechseln und das ansagen („Ich mache mit dem Codex-Konto weiter“) statt nur abzubrechen | M |
-| 3.13 | Bildsuche liefert oft schwache Motive („Katzenbaby“ ergab Schweine bzw. Straßenkatzen): Treffer nach Qualität sortieren, auf Wikimedia „Quality images“ bevorzugen, zweite Quelle | M |
-| 3.14 | Schnellauswahl: Abschnittsrahmen schrumpft nicht mit, wenn die Karte zurücktritt | S |
-| 3.12 | Atlas ruft Werkzeuge beim ersten Mal mit falschen Argumenten auf (Schema wird nachgeladen) – kostet eine Runde; Werkzeugliste beim Start vorladen | S |
+| 3.13 | Bildsuche: erzeugte Bilder als dritte Möglichkeit, wenn keine Sammlung das Motiv hat | M |
 
 ## 4. Konten und App-Rahmen
 
 | Nr. | Was | Größe |
 |---|---|---|
 | 4.3 | Anmelde-Dialog live prüfen: jeder Anbieter einmal, „erneut anmelden“, Gerätecode | S (nur Test) |
-| 4.4 | Anmelden, während Sitzungen des Kontos laufen, wird mit einer rohen englischen Meldung abgelehnt – im Dialog anbieten, sie zu beenden | S |
-| 4.5 | Sitzungen nach einem Neustart der App wieder aufnehmen (heute von Hand) | M |
 | 4.6 | Autostart und Symbol im Infobereich (im Hintergrund weiterlaufen, wenn gewünscht) | M |
 | 4.7 | Update-Weg für installierte Versionen (heute nur aus dem Quellcode) | M |
-| 4.8 | Lokale Installation: `scripts/install-local.ps1` zielt auf einen anderen Ordner als die installierte App und baut ohne Pro und ohne Lizenz-Adresse – ein Befehl, der die laufende Installation richtig ersetzt | S |
 
 ## 5. Sprache der Oberfläche und Feinschliff
 

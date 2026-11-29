@@ -16,6 +16,19 @@ cd src-tauri && cargo test   # backend tests
 pnpm tauri build        # NSIS installer in <target>/release/bundle/nsis
 ```
 
+### Updating the installed app
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install-local.ps1 [-LicenseUrl <url>] [-NoBuild] [-Desktop]
+```
+
+Builds with `pnpm tauri build --no-bundle` (plus `--features pro` when `pro/src` exists; a Pro build needs the
+license server address via `-LicenseUrl` or the `ROBS_LICENSE_URL` environment variable, it is never stored
+in the repo) and replaces the installed exe: `%LOCALAPPDATA%\Robs AI Cockpit\RobsAICockpit.exe` (the NSIS
+per-user location), else `%LOCALAPPDATA%\Programs\Robs AI Cockpit`. A running exe is moved aside, a copy of
+`~\.ai-cockpit\cockpit.db` goes to `~\.ai-cockpit\backups`, and only existing shortcuts are updated
+(the Start menu one is created if missing). `-NoBuild` installs the last build.
+
 ### Cargo target directory
 
 Optional: if the repo lives in a synced folder (OneDrive, Dropbox …), redirect the build output

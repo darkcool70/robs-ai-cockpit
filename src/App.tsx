@@ -36,6 +36,7 @@ import { PinsView } from "./views/PinsView";
 import { Cheatsheet } from "./components/Cheatsheet";
 import { Tour, TOUR_VERSION } from "./components/Tour";
 import { CloseGuard } from "./components/CloseGuard";
+import { ResumeBanner } from "./components/ResumeBanner";
 import { cx } from "./components/ui";
 import { api, errMsg } from "./lib/api";
 import { savedKeys } from "./lib/remoteKeys";
@@ -168,6 +169,7 @@ export default function App() {
 
   return (
     <div className="flex h-full flex-col">
+      <ResumeBanner />
       <div className="min-h-0 flex-1">
         <Group orientation="horizontal">
           <Panel defaultSize={220} minSize={170} maxSize={380}>

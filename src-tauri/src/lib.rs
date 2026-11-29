@@ -118,6 +118,37 @@ fn cleanup_run_dirs(conn: &rusqlite::Connection) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let conn = db::open(&paths::db_path()).expect("failed to open cockpit database");
+    // Remember what was running before it is marked stopped, so the UI can offer to resume it:
+    // the list written at a clean exit, plus whatever the database still shows as live (a crash
+    // or a Windows restart never reaches the exit hook). Agents only, in folders that still exist.
+    {
+        let mut ids: Vec<String> = store::get_setting(&conn, "interruptedAtExit")
+            .ok()
+            .flatten()
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default();
+        let live: Vec<String> = conn
+            .prepare(
+                "SELECT id FROM sessions WHERE status IN ('starting','working','waiting-for-input','idle','rate-limited')
+                 ORDER BY COALESCE(started_at, created_at)",
+            )
+            .and_then(|mut st| st.query_map([], |r| r.get::<_, String>(0))?.collect())
+            .unwrap_or_default();
+        for id in live {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        ids.retain(|id| {
+            conn.query_row("SELECT kind, closed, cwd FROM sessions WHERE id=?1", [id], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?))
+            })
+            .is_ok_and(|(kind, closed, cwd)| kind == "agent" && closed == 0 && std::path::Path::new(&cwd).is_dir())
+        });
+        let _ = commands::INTERRUPTED.set(ids);
+        // One-shot: a later start must not offer the same sessions again.
+        let _ = store::set_setting(&conn, "interruptedAtExit", &serde_json::json!([]));
+    }
     // Processes do not survive an app restart: anything recorded as live is now stopped.
     conn.execute(
         "UPDATE sessions SET status='stopped', ended_at=COALESCE(ended_at, last_activity_at)
@@ -207,6 +238,7 @@ pub fn run() {
             commands::session_start,
             commands::session_stop,
             commands::session_restart,
+            commands::sessions_interrupted,
             commands::session_duplicate,
             commands::session_rename,
             commands::session_close,
@@ -372,6 +404,11 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 // Terminate every child CLI when the cockpit exits.
                 let state = app.state::<AppState>();
+                // Killing the children below makes them report an exit, which would hide that they
+                // were running: write the list first (the next start offers to resume them).
+                let running: Vec<String> =
+                    state.pty.all().iter().filter(|h| !h.exited.load(std::sync::atomic::Ordering::SeqCst)).map(|h| h.id.clone()).collect();
+                let _ = store::set_setting(&state.db.0.lock(), "interruptedAtExit", &serde_json::json!(running));
                 for h in state.pty.all() {
                     h.kill();
                 }

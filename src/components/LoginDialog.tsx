@@ -4,7 +4,7 @@ import { useApp } from "../store";
 import { api, type Account } from "../lib/api";
 import { planOf } from "../lib/accountInfo";
 import { providerInfo } from "../lib/providers";
-import { STEP_LABELS, baselineOf, flowView, hasDeviceLogin, isLoggedIn, loginInstruction, procState, type StepState } from "../lib/loginFlow";
+import { STEP_LABELS, baselineOf, blockingSessions, flowView, stopTexts, hasDeviceLogin, isLoggedIn, loginInstruction, procState, type StepState } from "../lib/loginFlow";
 import * as terms from "../lib/terminals";
 import { Button, ProviderMark, cx } from "./ui";
 import { TerminalView } from "./TerminalView";
@@ -43,6 +43,10 @@ export function LoginDialog({ account, device: initialDevice = false, onClose }:
   const [sessionId, setSessionId] = useState<string | null>(null);
   const session = useApp((s) => (sessionId ? s.sessions[sessionId] : undefined));
   const [startError, setStartError] = useState(false);
+  const [blocked, setBlocked] = useState<string[] | null>(null);
+  const [stopping, setStopping] = useState(false);
+  const [stopTimedOut, setStopTimedOut] = useState(false);
+  const en = useApp((s) => s.settings.voiceLanguage === "en");
   const [polled, setPolled] = useState<Account | null>(null);
   const [finalChecked, setFinalChecked] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -71,16 +75,39 @@ export function LoginDialog({ account, device: initialDevice = false, onClose }:
     if (!mounted.current) return;
     setSessionId(null);
     setDevice(dev);
+    const running = blockingSessions(useApp.getState().sessions, account.id);
+    if (running.length) { setBlocked(running.map((r) => r.name)); return; }
+    setBlocked(null);
     startedAt.current = Date.now();
     const s = await useApp.getState().openUtility(dev ? "login-device" : "login", account.id, { show: false });
     if (!mounted.current) {
       if (s) void useApp.getState().closeSession(s.id);
       return;
     }
-    if (!s) { setStartError(true); return; }
+    if (!s) {
+      // The backend may have refused because sessions started in the meantime.
+      const late = blockingSessions(useApp.getState().sessions, account.id);
+      if (late.length) setBlocked(late.map((r) => r.name)); else setStartError(true);
+      return;
+    }
     sessionRef.current = s.id;
     setSessionId(s.id);
   }, [account.id, closeSessionNow]);
+
+  const stopAndLogin = useCallback(async () => {
+    setStopping(true);
+    setStopTimedOut(false);
+    const st = useApp.getState();
+    await Promise.all(blockingSessions(st.sessions, account.id).map((r) => st.stopSession(r.id)));
+    const t0 = Date.now();
+    while (mounted.current && blockingSessions(useApp.getState().sessions, account.id).length && Date.now() - t0 < 10000) {
+      await new Promise((r) => window.setTimeout(r, 300));
+    }
+    if (!mounted.current) return;
+    setStopping(false);
+    if (blockingSessions(useApp.getState().sessions, account.id).length) { setStopTimedOut(true); return; }
+    void start(device);
+  }, [account.id, device, start]);
 
   // Start the login once; close the session when the dialog really goes away (a StrictMode
   // re-mount sets `mounted` again before the deferred check runs).
@@ -163,6 +190,7 @@ export function LoginDialog({ account, device: initialDevice = false, onClose }:
     finalChecked,
     startError,
   });
+  const tx = stopTexts(en, blocked ?? []);
   const info = providerInfo(account.provider);
   const plan = planOf(done);
 
@@ -182,7 +210,14 @@ export function LoginDialog({ account, device: initialDevice = false, onClose }:
             {view.steps.map((s, i) => <Step key={i} n={i + 1} label={STEP_LABELS[i]} state={s} />)}
           </div>
 
-          {view.phase === "success" ? (
+          {blocked ? (
+            <div className="space-y-2 rounded border border-line bg-bg px-3 py-3 text-[12.5px]" aria-live="polite">
+              <div className="font-semibold">{tx.title}</div>
+              <div className="text-muted">{tx.explain}</div>
+              {stopping && <div className="text-muted">{tx.stopping}</div>}
+              {stopTimedOut && <div className="text-err">{tx.timeout}</div>}
+            </div>
+          ) : view.phase === "success" ? (
             <div className="flex items-center gap-3 rounded border border-ok/40 bg-ok/8 px-3 py-4">
               <CheckCircle2 size={22} className="text-ok" />
               <div className="min-w-0 text-[12.5px]">
@@ -208,7 +243,13 @@ export function LoginDialog({ account, device: initialDevice = false, onClose }:
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-3 py-2">
-          {view.phase !== "success" && (
+          {blocked ? (
+            <>
+              <span className="flex-1" />
+              <Button variant="ghost" onClick={cancel} disabled={stopping}>{tx.cancel}</Button>
+              <Button variant="primary" onClick={() => void stopAndLogin()} disabled={stopping}>{tx.confirm}</Button>
+            </>
+          ) : view.phase !== "success" && (
             <>
               {proc === "running" && rt?.loginUrl && (
                 <Button size="sm" variant="primary" onClick={() => sessionId && void useApp.getState().openLoginPrivately(sessionId)} title="Opens the official login page in a fresh private browser window, so you can pick the right account">

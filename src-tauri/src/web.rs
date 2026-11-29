@@ -299,12 +299,131 @@ pub fn image_search(query: &str) -> Result<Vec<ImageHit>, String> {
     if q.is_empty() || q.len() > 200 {
         return Err("Nothing to search for".into());
     }
-    let url = format!(
-        "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=16&gsrsearch={}&prop=imageinfo&iiprop=url%7Cmime%7Cextmetadata&iiurlwidth=960&iiextmetadatafilter=Artist%7CLicenseShortName",
-        url_encode(&format!("{q} filetype:bitmap"))
-    );
+    let search = |s: &str| -> Result<Vec<ImageHit>, String> {
+        let url = format!(
+            "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=16&gsrsearch={}&prop=imageinfo&iiprop=url%7Cmime%7Cextmetadata&iiurlwidth=960&iiextmetadatafilter=Artist%7CLicenseShortName",
+            url_encode(s)
+        );
+        let (_, _, body) = get(&url, MAX_PAGE)?;
+        Ok(parse_images(&String::from_utf8_lossy(&body)))
+    };
+    // Commons' "Quality images" are the reviewed good photos — searched by the motif alone ("cute
+    // kitten baby" → "kitten baby"); a miss there is no failure, the plain search follows
+    let core = motif_words(&q);
+    let quality = if core.is_empty() { Vec::new() } else { search(&format!("{} filetype:bitmap incategory:\"Quality_images\"", core.join(" "))).unwrap_or_default() };
+    let plain = search(&format!("{q} filetype:bitmap")).unwrap_or_default();
+    // Commons knows few pictures of unusual motifs ("green pig", "robot cooking"): then Openverse
+    // (Flickr and other open collections, no account) is asked too
+    // asked whenever no title says the motif as such ("Green Pig …" — not "Pig car park, Tinsley Green")
+    let said = plain.iter().chain(quality.iter()).any(|h| motif_tier(&h.title, &core) == 3);
+    let extra = if !said { openverse(&q).unwrap_or_default() } else { Vec::new() };
+    if quality.is_empty() && plain.is_empty() && extra.is_empty() {
+        return Err("No picture found".into());
+    }
+    Ok(rank_images(quality, [plain, extra].concat(), &core))
+}
+
+/// Pictures from Openverse (open licences, mostly Flickr) for a few words: the small preview, the
+/// page it comes from, who made it and its licence. Pure parse below, unit tested.
+pub fn openverse(query: &str) -> Result<Vec<ImageHit>, String> {
+    let url = format!("https://api.openverse.org/v1/images/?q={}&page_size=12&mature=false", url_encode(query));
     let (_, _, body) = get(&url, MAX_PAGE)?;
-    Ok(parse_images(&String::from_utf8_lossy(&body)))
+    Ok(parse_openverse(&String::from_utf8_lossy(&body)))
+}
+
+pub fn parse_openverse(json: &str) -> Vec<ImageHit> {
+    let v: serde_json::Value = match serde_json::from_str(json) {
+        Ok(v) => v,
+        Err(_) => return Vec::new(),
+    };
+    let Some(list) = v["results"].as_array() else { return Vec::new() };
+    list.iter()
+        .filter_map(|r| {
+            let url = r["thumbnail"].as_str().or_else(|| r["url"].as_str())?.to_string();
+            if !url.starts_with("https://") {
+                return None;
+            }
+            let licence = r["license"].as_str().unwrap_or("").to_uppercase();
+            let version = r["license_version"].as_str().unwrap_or("");
+            let license = match (licence.as_str(), version) {
+                ("", _) => String::new(),
+                ("CC0" | "PDM", _) => licence.clone(),
+                (l, v) => format!("CC {l} {v}").trim().to_string(),
+            };
+            Some(ImageHit {
+                title: clean(r["title"].as_str().unwrap_or("")).chars().take(120).collect(),
+                url,
+                page: r["foreign_landing_url"].as_str().unwrap_or("").to_string(),
+                credit: clean(r["creator"].as_str().unwrap_or("")).chars().take(80).collect(),
+                license: license.chars().take(40).collect(),
+            })
+        })
+        .take(8)
+        .collect()
+}
+
+/// Words that only colour a request for a picture ("cute", "nice", "photo of"): the motif is the rest.
+const FILLER: &[&str] = &[
+    "a", "an", "the", "of", "and", "with", "in", "on", "cute", "nice", "beautiful", "pretty", "lovely", "sweet", "funny", "adorable", "little", "small", "big",
+    "great", "cool", "photo", "picture", "image", "pic", "foto", "bild", "süß", "süße", "süßes", "schön", "schöne", "schönes", "ein", "eine", "einer", "von",
+];
+
+/// The motif of a picture request: its words without filler, lower case. Pure.
+pub fn motif_words(query: &str) -> Vec<String> {
+    query
+        .split(|c: char| !c.is_alphanumeric())
+        .map(|w| w.to_lowercase())
+        .filter(|w| w.chars().count() >= 3 && !FILLER.contains(&w.as_str()))
+        .collect()
+}
+
+/// How many motif words a picture's title names ("kittens" counts for "kitten"). Pure.
+fn motif_hits(title: &str, motif: &[String]) -> usize {
+    let t = title.to_lowercase();
+    motif
+        .iter()
+        .filter(|w| {
+            // (by characters: a word may end in ä, ö, ü)
+            let n = w.chars().count();
+            t.contains(w.as_str()) || (n > 4 && t.contains(&w.chars().take(n - 1).collect::<String>()))
+        })
+        .count()
+}
+
+/// Best pictures first (pure, unit tested): reviewed "Quality images" whose title names the motif,
+/// then plain results that name it, then the rest of the plain results. A quality image that does
+/// not name the motif is dropped — the category search wanders off on rare words ("green pig").
+pub fn rank_images(quality: Vec<ImageHit>, plain: Vec<ImageHit>, motif: &[String]) -> Vec<ImageHit> {
+    // (tier, a reviewed quality image, the picture) — sorted stably: the title that says the motif
+    // as such first, then one with all its words, then one with some; quality before plain in a tier
+    let mut all: Vec<(u8, bool, ImageHit)> = quality.into_iter().filter(|h| motif_tier(&h.title, motif) > 0).take(4).map(|h| (motif_tier(&h.title, motif), true, h)).collect();
+    all.extend(plain.into_iter().map(|h| (if motif.is_empty() { 3 } else { motif_tier(&h.title, motif) }, false, h)));
+    all.sort_by_key(|(tier, good, _)| (std::cmp::Reverse(*tier), !*good));
+    let mut out: Vec<ImageHit> = Vec::new();
+    for (_, _, h) in all {
+        if !out.iter().any(|o| o.url == h.url) {
+            out.push(h);
+        }
+    }
+    out.truncate(8);
+    out
+}
+
+/// How well a title names the motif: 3 = the motif words as one phrase ("Green Pig in Pixelmator"),
+/// 2 = all of them somewhere, 1 = some, 0 = none. Pure.
+fn motif_tier(title: &str, motif: &[String]) -> u8 {
+    if motif.is_empty() {
+        return 0;
+    }
+    let hits = motif_hits(title, motif);
+    let flat: String = title.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+    if flat.contains(&motif.join(" ")) || (motif.len() == 1 && hits == 1) {
+        3
+    } else if hits == motif.len() {
+        2
+    } else {
+        u8::from(hits > 0)
+    }
 }
 
 #[cfg(test)]
@@ -317,6 +436,38 @@ mod tests {
             <a class="result__snippet" href="x">The <b>WebAssembly</b> System Interface</a></div>
             <div><a class="result__a" href="https://duckduckgo.com/y.js?ad=1">Ad</a><a class="result__snippet">ad</a></div>"#;
         assert_eq!(parse_search(html), vec![SearchHit { title: "WASI & WebAssembly".into(), url: "https://wasi.dev/".into(), snippet: "The WebAssembly System Interface".into() }]);
+    }
+
+    #[test]
+    fn openverse_results_come_with_credit_and_licence() {
+        let json = r#"{"results":[
+            {"title":"Green Pig in Pixelmator","url":"https://live.staticflickr.com/1/a_b.jpg","thumbnail":"https://api.openverse.org/v1/images/x/thumb/","creator":"thethreesisters","license":"by","license_version":"2.0","foreign_landing_url":"https://www.flickr.com/photos/1/2"},
+            {"title":"Old stamp","url":"http://insecure.example/a.jpg","creator":"","license":"cc0","license_version":"1.0","foreign_landing_url":""}]}"#;
+        let hits = parse_openverse(json);
+        assert_eq!(hits.len(), 1);
+        assert_eq!((hits[0].url.as_str(), hits[0].license.as_str(), hits[0].credit.as_str()), ("https://api.openverse.org/v1/images/x/thumb/", "CC BY 2.0", "thethreesisters"));
+        assert!(parse_openverse("nope").is_empty() && parse_openverse("{}").is_empty());
+    }
+
+    #[test]
+    fn good_photos_of_the_motif_come_first() {
+        let hit = |t: &str| ImageHit { title: t.into(), url: format!("https://u/{t}.jpg"), page: String::new(), credit: String::new(), license: String::new() };
+        assert_eq!(motif_words("cute kitten baby"), vec!["kitten", "baby"]);
+        assert_eq!(motif_words("ein süßes Foto von Katzen"), vec!["katzen"]);
+        let motif = motif_words("cute kitten");
+        let ranked = rank_images(
+            vec![hit("Jakarta Merdeka Square"), hit("Oriental shorthair kitten"), hit("1-month-old kittens 32")],
+            vec![hit("Halloween party"), hit("Baby cute cat"), hit("Kitten on a bed"), hit("Oriental shorthair kitten")],
+            &motif,
+        );
+        let titles: Vec<&str> = ranked.iter().map(|h| h.title.as_str()).collect();
+        assert_eq!(titles, vec!["Oriental shorthair kitten", "1-month-old kittens 32", "Kitten on a bed", "Halloween party", "Baby cute cat"]);
+        // a quality search that wandered off: only the plain results
+        let pig = rank_images(vec![hit("Münster Albachten Molchschleuse")], vec![hit("Green pig toy")], &motif_words("green pig"));
+        assert_eq!(pig.iter().map(|h| h.title.as_str()).collect::<Vec<_>>(), vec!["Green pig toy"]);
+        // the motif as a phrase beats a title that only has both words somewhere
+        let park = rank_images(vec![], vec![hit("The Parsons Pig car park, Tinsley Green"), hit("Green Pig in Pixelmator"), hit("A pig")], &motif_words("green pig"));
+        assert_eq!(park.iter().map(|h| h.title.as_str()).collect::<Vec<_>>(), vec!["Green Pig in Pixelmator", "The Parsons Pig car park, Tinsley Green", "A pig"]);
     }
 
     #[test]

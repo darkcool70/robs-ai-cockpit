@@ -914,6 +914,15 @@ pub fn session_restart(app: AppHandle, state: State<AppState>, id: String, cols:
     start_inner(&app, &state, &id, cols, rows)
 }
 
+/// Ids of agent sessions that were still running when the cockpit last ended (found once at
+/// startup, before they were marked stopped). The UI offers to resume them; nothing starts by itself.
+pub static INTERRUPTED: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+
+#[tauri::command]
+pub fn sessions_interrupted() -> Vec<String> {
+    INTERRUPTED.get().cloned().unwrap_or_default()
+}
+
 #[tauri::command(async)]
 pub fn session_duplicate(state: State<AppState>, id: String) -> AppResult<SessionView> {
     let s = store::get_session(&state.db.0.lock(), &id)?;
@@ -1736,7 +1745,7 @@ const SETTING_KEYS: &[&str] = &[
     "terminalFontFamily", "indexIntervalSec", "defaultLayout", "orchestration",
     "autoContinueDefault", "autoContinueMessage", "autoContinueRetryMin", "autoFailover",
     "notifyOnWaiting", "defaultAutonomy", "defaultProjectId",
-    "voiceEnabled", "voiceModel", "voiceLanguage", "voiceMode", "voiceHotkeyFocused", "voiceAutoSend", "voiceStopOnSilence", "voiceSilenceMs",
+    "voiceEnabled", "voiceModel", "voiceLanguage", "voiceMode", "voiceHotkeyFocused", "voiceStopHotkey", "voiceAutoSend", "voiceStopOnSilence", "voiceSilenceMs",
     "voiceVocabulary", "voiceDevice", "activityDetails", "editorCommand", "notifyPopup", "notifySound",
     "notifyWhen", "voiceSounds", "notifyTimeoutSec", "maxPanes", "whenFull", "voicePaneModifier",
     "voicePickWhileRecording", "voiceTargetDefault", "contextWarnPercent", "conflictWarn", "pushUrl",
@@ -1750,13 +1759,13 @@ const SETTING_KEYS: &[&str] = &[
     // voice control (Voice tab)
     "ttsEngine", "ttsVoiceEngine", "ttsQuality", "ttsNeuralVoice", "ttsFx", "ttsPitch", "ttsStyle", "ttsAutoLanguage", "ttsGermanVoice", "ttsGermanPitch", "reminders", "boardSounds", "voiceSpatial", "voiceCallouts", "voiceCalloutFx", "voiceCalloutVoice", "voiceSoundStyle",
     "voiceSendDelayMs", "voiceStandbyMs", "voiceShortAnswers", "voiceAnnounce", "voiceMainTarget", "voiceOperatorTalk",
-    "voiceAck", "voiceFillers", "voiceBargeIn", "voiceWelcome", "voiceWelcomeMin", "voiceWakeWord", "voiceWakeWords", "voiceTalkSilenceMs", "voicePolite", "voiceBackchannel", "voiceBreakpointMs",
+    "voiceAck", "voiceFillers", "voiceBargeIn", "voiceWelcome", "voiceWelcomeMin", "voiceFollowUpMs", "voiceWakeWord", "voiceWakeWords", "voiceTalkSilenceMs", "voicePolite", "voiceBackchannel", "voiceBreakpointMs",
     // when the cockpit speaks up: "asked" (default) / "important" / "all" (speakPolicy.ts)
     "voiceSpeakWhen",
     // mute every spoken output / keep spoken answers short (speechControl.ts, mute.ts)
     "voiceMuted", "voiceBrief",
     // assistants, operator and board (Pro)
-    "assistantVoices", "operatorConfirm", "operatorReview", "operatorSpeaks", "boardAutoShare", "operatorMemory", "ambientOrb",
+    "assistantVoices", "operatorConfirm", "operatorReview", "operatorSpeaks", "boardAutoShare", "boardWheelZoom", "operatorMemory", "ambientOrb",
     // Atlas starts on the fast model when it has no model of its own ("Schnell starten")
     "atlasFastStart",
 ];

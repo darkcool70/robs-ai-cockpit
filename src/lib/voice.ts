@@ -11,12 +11,16 @@ import { acknowledge, dropHeldSpeech, hasHeldSpeech, resumeSpeech, neuralVoice, 
 import { logVoice } from "./voicelog";
 import { stopFillers } from "./fillers";
 import { noteVoiceTurn } from "./speakTurn";
-import { applySpeechControl, spokenSpeechControl } from "./mute";
+import { applySpeechControl, isMuted, spokenSpeechControl } from "./mute";
+import { DEFAULT_STOP_HOTKEY, stopActions } from "./stopKey";
 import { closingRemark } from "./talkFlow";
-import { cantAnswer, cantAnswerSpeech, holdsMessages } from "./cantAnswer";
+import { isNoise } from "./noise";
+import { cantAnswer, cantAnswerSpeech, continueLabel, failoverHooks, holdsMessages } from "./cantAnswer";
 
 // Ctrl+Alt+Space is often taken (IMEs, overlays); Alt+Shift+Space is free and clashes with no editor.
 export const DEFAULT_FOCUSED_HOTKEY = "Alt+Shift+Space";
+/** Global "Stopp" key (setting `voiceStopHotkey`, empty = off): silences everything from any program. */
+export { DEFAULT_STOP_HOTKEY };
 /** Modifiers for "dictate into pane N" (N = 1…8); same as the main shortcut so one hand does both. */
 export const DEFAULT_PANE_MODIFIER = "Alt+Shift";
 export const PANE_MODIFIERS: { value: string; label: string }[] = [
@@ -403,7 +407,12 @@ export function hotkeyFromEvent(e: Pick<KeyboardEvent, "ctrlKey" | "altKey" | "s
 function desired(): Map<string, string> {
   const st = useApp.getState();
   const map = new Map<string, string>();
-  if (st.settings.voiceEnabled === false) return map;
+  // The stop key works even with dictation off: the assistant can still talk.
+  const stop = typeof st.settings.voiceStopHotkey === "string" ? st.settings.voiceStopHotkey : DEFAULT_STOP_HOTKEY;
+  if (st.settings.voiceEnabled === false) {
+    if (stop) map.set(stop, "stop");
+    return map;
+  }
   const focused = typeof st.settings.voiceHotkeyFocused === "string" ? st.settings.voiceHotkeyFocused : DEFAULT_FOCUSED_HOTKEY;
   if (focused) map.set(focused, "focused");
   const mod = paneModifier(st.settings);
@@ -412,6 +421,7 @@ function desired(): Map<string, string> {
     const s = st.sessions[id];
     if (s?.voiceHotkey && !map.has(s.voiceHotkey)) map.set(s.voiceHotkey, id);
   }
+  if (stop) map.set(stop, "stop"); // the panic key wins over any other use of the same keys
   return map;
 }
 
@@ -618,7 +628,41 @@ async function disarmPicker() {
   if (keys.length) await unregister(keys).catch(() => {});
 }
 
+/**
+ * The Stopp key: everything quiet at once (speech, waiting phrases, recording, conversation, a pending
+ * send is held — the text stays typed). Nothing going on: it toggles mute, with the usual toast.
+ */
+export async function stopEverything() {
+  const st = useApp.getState();
+  const actions = stopActions({ speaking: !!st.speaking, talking: !!st.talkSession, voice: st.voice.state });
+  if (actions.includes("toggleMute")) {
+    await applySpeechControl(isMuted() ? "unmute" : "mute", { quiet: true });
+    return;
+  }
+  const talk = st.talkSession;
+  for (const a of actions) {
+    if (a === "stopFillers") stopFillers();
+    else if (a === "stopSpeaking") stopSpeaking(); // no hold: "weiter" must not bring it back
+    else if (a === "dropHeldSpeech") dropHeldSpeech();
+    else if (a === "stopMonitor") await stopMonitor();
+    else if (a === "cancelRecording") await cancelDictation();
+    else if (a === "discardTranscription") discardTranscription();
+    else if (a === "holdSending") holdSending();
+    else if (a === "endConversation") {
+      // Like "Tschüss", but only the soft standby sound — no spoken callout.
+      useApp.setState({ talkSession: null });
+      playSfx("standby");
+      logVoice({ heard: "(stop key)", to: "Cockpit", what: "conversation closed" });
+      if (talk) voiceHooks.onClosed?.(talk, "(stop key)");
+    }
+  }
+}
+
 async function onShortcut(target: string, ev: ShortcutEvent) {
+  if (target === "stop") {
+    if (ev.state === "Pressed") await stopEverything();
+    return;
+  }
   const v = useApp.getState().voice;
   // A pane shortcut while recording switches the target instead of stopping.
   if (target.startsWith("pane:") && v.state === "recording") {
@@ -882,7 +926,9 @@ export async function stopDictation(send = false) {
   try {
     const r = await api.sttStop();
     if (discarded === job) return;
-    if (r.text) emptyTurns = 0;
+    // noise heard in a conversation counts like silence (3 in a row: standby), so it must not reset the count
+    const noisy = !!r.text && inTalk && isNoise(r.text, { inConversation: true, names: spokenNames() }).noise;
+    if (r.text && !noisy) emptyTurns = 0;
     if (chosen === FIELD_TARGET) {
       const el = field;
       field = null;
@@ -946,6 +992,20 @@ export async function stopDictation(send = false) {
       logVoice({ heard: r.text, to: "Cockpit", what: "command" });
       const done = await runControl(control, inTalk ? again : undefined);
       useApp.getState().toast(`🎤 Command: ${done}`, "ok");
+      return;
+    }
+    // Room noise, the TV, Whisper's inventions on silence ("Untertitel der Amara.org-Community", "der zieht die"):
+    // no model turn for that. Only inside a conversation — a single dictation into a pane is deliberate.
+    if (noisy && chosen) {
+      const v = isNoise(r.text, { inConversation: true, names: spokenNames() });
+      logVoice({ heard: r.text, to: "Cockpit", what: `noise: ${v.why ?? "noise"}` });
+      if (++emptyTurns >= 3) {
+        emptyTurns = 0;
+        useApp.setState({ talkSession: null });
+        signal("standby", phrase("standby"));
+      } else {
+        window.setTimeout(again, 200);
+      }
       return;
     }
     const routed = r.text ? routeSpoken(r.text, routeCandidates()) : null;
@@ -1049,12 +1109,16 @@ export async function deliver(id: string, text: string, send: boolean) {
   // its usage limit is used up: the message would wait in the queue and be carried out hours later.
   // Say so in one sentence and end the conversation — nothing is sent, nobody is kept waiting.
   const trouble = cantAnswer(s);
-  if (holdsMessages(trouble)) {
-    const say = cantAnswerSpeech(trouble!, st.settings.voiceLanguage === "en");
+  // …except the yes / no to the offer to go on with another account: that must reach the confirmation
+  const answersOffer = trouble?.kind === "limit" && !!failoverHooks.answers?.(id, text);
+  if (holdsMessages(trouble) && !answersOffer) {
+    const isEn = st.settings.voiceLanguage === "en";
+    const offer = trouble!.kind === "limit" ? failoverHooks.offer?.(id, trouble!, text) ?? null : null;
+    const say = cantAnswerSpeech(trouble!, isEn, offer);
     stopFillers();
     void stopMonitor();
     if (talking) useApp.setState({ talkSession: null });
-    st.toast(`${s.name}: ${say}`, "warn");
+    st.toast(`${s.name}: ${say}`, "warn", offer ? { label: continueLabel(offer, isEn), run: offer.accept } : undefined);
     if (st.settings.voiceMuted !== true && st.settings.ttsEnabled !== false) speak(say, { sessionId: id, name: s.name });
     logVoice({ heard: text, to: s.name, what: "not sent — usage limit" });
     return;

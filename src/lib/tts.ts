@@ -13,7 +13,7 @@ import { voiceHooks } from "./hooks";
 import { audioContext, playSfx } from "./sfx";
 import { BREAKPOINT_MS, atBreakpoint, nextBreakpointMs, whenFree } from "./attention";
 import { type FillerLang, fillerSession, initFillers, startFillers, stopFillers } from "./fillers";
-import { cantAnswer, cantAnswerSpeech } from "./cantAnswer";
+import { cantAnswer, cantAnswerSpeech, continueLabel, failoverHooks } from "./cantAnswer";
 import { type SpeechLang, detectLang, missingGermanVoice, voiceForLang } from "./speechLang";
 import { listenAfter, speechDecision, spokenText } from "./speakPolicy";
 import { briefSpeech } from "./speechControl";
@@ -930,9 +930,12 @@ export function initTts() {
       void stopMonitor();
       if (st.talkSession === id) useApp.setState({ talkSession: null });
       if (!saidOnce.first(`cant|${id}|${c.kind}|${c.at}`)) continue;
-      const say = cantAnswerSpeech(c, lang() === "en");
-      if (outputMuted() || st.settings.ttsEnabled === false) st.toast(`${s.name}: ${say}`, "warn");
-      else speak(say, { sessionId: id, name: s.name });
+      // a used-up limit: another account could go on right away — offered once, only the yes switches
+      const offer = c.kind === "limit" ? failoverHooks.offer?.(id, c) ?? null : null;
+      const say = cantAnswerSpeech(c, lang() === "en", offer);
+      const silent = outputMuted() || st.settings.ttsEnabled === false;
+      if (silent || offer) st.toast(`${s.name}: ${say}`, "warn", offer ? { label: continueLabel(offer, lang() === "en"), run: offer.accept } : undefined);
+      if (!silent) speak(say, { sessionId: id, name: s.name });
     }
   });
   // Outside a conversation: answers of the sessions you talked to (or of every agent), and short
