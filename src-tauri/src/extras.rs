@@ -475,6 +475,28 @@ fn safe_branch(b: &str) -> bool {
     !b.is_empty() && !b.starts_with('-') && !b.contains("..") && b.chars().all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c))
 }
 
+/// Would merging branch `b` and branch `a` conflict? The files that would, without touching any
+/// worktree (`git merge-tree --write-tree`, git 2.38 or newer). Empty: they merge cleanly.
+pub fn merge_conflicts(repo: &Path, a: &str, b: &str) -> AppResult<Vec<String>> {
+    if !safe_branch(a) || !safe_branch(b) {
+        return Err(AppError::invalid("Unexpected branch name"));
+    }
+    let mut cmd = std::process::Command::new("git");
+    cmd.arg("-C").arg(repo).args(["merge-tree", "--write-tree", "--name-only", "--no-messages", a, b]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let out = cmd.output().map_err(|e| AppError::other(format!("git not available: {e}")))?;
+    match out.status.code() {
+        Some(0) => Ok(vec![]),
+        // conflicts: the tree's id first, then one conflicting file per line
+        Some(1) => Ok(String::from_utf8_lossy(&out.stdout).lines().skip(1).map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect()),
+        _ => Err(AppError::other(String::from_utf8_lossy(&out.stderr).trim().to_string())),
+    }
+}
+
 /// Commit what the agent left in the worktree, merge its branch into the project's current
 /// branch (--no-ff), then remove the worktree. On conflicts the merge is aborted and the
 /// conflicting files are reported — nothing is left half-merged.
@@ -661,6 +683,28 @@ mod more_tests {
         assert!(!m.merged);
         assert_eq!(m.conflicts, vec!["a.txt".to_string()]);
         assert!(git(d, &["status", "--porcelain"]).unwrap().trim().is_empty(), "merge aborted cleanly");
+    }
+
+    #[test]
+    fn two_branches_are_checked_for_conflicts_without_merging() {
+        let r = repo();
+        let d = r.path();
+        let w1 = std::path::PathBuf::from(crate::git::add_worktree(d, "step-a", None).unwrap().path);
+        let w2 = std::path::PathBuf::from(crate::git::add_worktree(d, "step-b", None).unwrap().path);
+        let w3 = std::path::PathBuf::from(crate::git::add_worktree(d, "step-c", None).unwrap().path);
+        std::fs::write(w1.join("a.txt"), "version a
+").unwrap();
+        commit_all(&w1, "a").unwrap();
+        std::fs::write(w2.join("a.txt"), "version b
+").unwrap();
+        commit_all(&w2, "b").unwrap();
+        std::fs::write(w3.join("c.txt"), "new
+").unwrap();
+        commit_all(&w3, "c").unwrap();
+        assert_eq!(merge_conflicts(d, "step-a", "step-b").unwrap(), vec!["a.txt".to_string()]);
+        assert!(merge_conflicts(d, "step-a", "step-c").unwrap().is_empty());
+        assert!(merge_conflicts(d, "step-a", "--evil").is_err());
+        assert!(git(d, &["status", "--porcelain"]).unwrap().trim().is_empty(), "nothing touched");
     }
 
     #[test]

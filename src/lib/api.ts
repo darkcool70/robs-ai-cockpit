@@ -67,6 +67,8 @@ export interface SessionOptions {
   cockpitTools?: boolean;
   /** Only these of the cockpit's tools (a crew agent); empty = all. */
   cockpitScope?: string[];
+  /** Claude: WebSearch and WebFetch without a permission prompt (read only). */
+  webFree?: boolean;
 }
 
 export interface ProjectDefaults {
@@ -120,6 +122,10 @@ export interface RuntimeView {
   autoContinueNote: string | null;
   loginUrl: string | null;
   pendingInput: boolean;
+  /** The queued text itself (its start). */
+  pendingText?: string | null;
+  /** The messages on their way (journal): queued, typed or arrived, not answered yet. */
+  inflight?: Inflight[];
   currentActivity?: string | null;
   /** What it said so far in the running turn (before a tool call). */
   interim?: string | null;
@@ -134,6 +140,71 @@ export interface RuntimeView {
   gitChanged?: number | null;
   /** The error that ended the last turn (status "error", or "rate-limited" for a limit). */
   error?: TurnError | null;
+}
+
+/** A message on its way to a session (the journal follows it until it was answered). */
+export interface Inflight {
+  id: string;
+  /** "user": you (typed, spoken, from the phone); "cockpit": news it passes on (📡) */
+  actor: string;
+  /** its words, without what the cockpit adds for the AI */
+  text: string;
+  state: "queued" | "typed" | "arrived";
+  /** since when it is in that state (epoch ms) */
+  since: number;
+  queuedAt: number;
+}
+
+/** What the cockpit knows about a session right now (monitor.rs Diagnosis): the facts behind „Warum wartet das?“. */
+export interface Diagnosis {
+  now: number;
+  provider: string;
+  kind: string;
+  status: string;
+  running: boolean;
+  exitCode: number | null;
+  startedAt: number;
+  /** Claude with hooks: whether it said its session began */
+  sessionStarted?: boolean;
+  /** the CLI reports its turns itself (else the screen tells) */
+  signals: boolean;
+  lastSignal: string | null;
+  lastSignalAt: number | null;
+  lastOutputAt: number | null;
+  lastInputAt: number | null;
+  pendingChars: number;
+  /** typed, the CLI has not been seen taking it yet */
+  unsent: boolean;
+  notice: string | null;
+  attention: string | null;
+  activity: string | null;
+  turnStartedAt: number | null;
+  turnEndedAt: number | null;
+  autoContinueAt: number | null;
+  model: string | null;
+  inflight: Inflight[];
+  screen: string[];
+  cliVersion: string | null;
+}
+
+export type JournalState = "queued" | "typed" | "arrived" | "answered" | "failed" | "dropped";
+
+/** One step of a message's way: how it arrived, why it failed or was dropped and what it was then. */
+export interface JournalStep {
+  state: JournalState;
+  ts: number;
+  by?: "prompt" | "turn" | "transcript";
+  why?: string;
+  was?: JournalState;
+}
+
+/** A message sent to a session and its way (journal). */
+export interface JournalWay {
+  id: string;
+  actor: string | null;
+  text: string;
+  via?: "phone" | "voice";
+  steps: JournalStep[];
 }
 
 export type AutomationMode = "queue" | "loop" | "goal";
@@ -656,6 +727,9 @@ export const api = {
   sessionsOpen: () => invoke<Session[]>("sessions_open"),
   sessionSetAutoContinue: (id: string, on: boolean) => invoke<void>("session_set_auto_continue", { id, on }),
   sessionQueueInput: (id: string, text: string) => invoke<void>("session_queue_input", { id, text }),
+  /** The way of the last messages sent to a session (journal), oldest first. */
+  journalMessages: (id: string, limit = 60) => invoke<JournalWay[]>("journal_messages", { id, limit }),
+  sessionDiagnose: (id: string, screen = false) => invoke<Diagnosis>("session_diagnose", { id, screen }),
   sessionHandoff: (id: string, accountId: string, message?: string) => invoke<Session>("session_handoff", { id, accountId, message }),
   loginOpenPrivate: (id: string) => invoke<void>("login_open_private", { id }),
   historyQuery: (filter: HistoryFilter) => invoke<{ rows: HistoryRow[]; total: number }>("history_query", { filter }),
@@ -808,6 +882,8 @@ export const api = {
   gitStatus: (path: string) => invoke<GitStatus>("git_status", { path }),
   gitWorktrees: (path: string) => invoke<Worktree[]>("git_worktrees", { path }),
   gitWorktreeAdd: (projectId: string, name: string, base?: string) => invoke<Worktree>("git_worktree_add", { projectId, name, base }),
+  /** would two task branches conflict when both are merged: the conflicting files (empty: clean) */
+  gitMergeCheck: (projectId: string, a: string, b: string) => invoke<string[]>("git_merge_check", { projectId, a, b }),
   gitWorktreeRemove: (projectId: string, worktreePath: string) => invoke<void>("git_worktree_remove", { projectId, worktreePath }),
 };
 

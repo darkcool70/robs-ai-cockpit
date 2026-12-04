@@ -43,6 +43,9 @@ pub struct StatusInputs {
     /// hook): an error line on screen then counts when it appeared after this time — the last
     /// hook showing the turn went on or ended normally.
     pub screen_failure_after: Option<i64>,
+    /// The CLI has not said yet that its session began (Claude's SessionStart hook): it starts, or
+    /// shows a dialog, or hangs — it must not look ready.
+    pub not_started: bool,
 }
 
 pub fn compute_status(i: &StatusInputs) -> (&'static str, Option<String>) {
@@ -91,7 +94,7 @@ pub fn compute_status(i: &StatusInputs) -> (&'static str, Option<String>) {
             }
         }
         None => {
-            if i.last_output_ms == 0 && i.now - i.started_ms < 20_000 {
+            if i.not_started || (i.last_output_ms == 0 && i.now - i.started_ms < 20_000) {
                 "starting"
             } else if i.provider_signals || i.last_input_ms == 0 {
                 "idle"
@@ -127,6 +130,10 @@ pub struct RuntimeView {
     pub login_url: Option<String>,
     /// Text queued for delivery once the CLI is ready for input.
     pub pending_input: bool,
+    /// That text (its start), so the chat can show what is still on its way.
+    pub pending_text: Option<String>,
+    /// The messages on their way (journal.rs): queued, typed or arrived, not answered yet.
+    pub inflight: Vec<crate::journal::Inflight>,
     /// What the agent is doing right now ("Editing store.ts", "Running npm test").
     pub current_activity: Option<String>,
     /// What it said so far in the running turn (a sentence before a tool call) — spoken at once.
@@ -205,6 +212,13 @@ pub struct Runtime {
     pub stopped_by_user: bool,
     pub known_psid: Option<String>,
     pub pending_input: Option<String>,
+    /// The way of every message sent here (journal.rs); the tick stores its rows.
+    pub ways: crate::journal::Ways,
+    /// A restart is under way: nothing more is typed into the old process, and its end does not
+    /// drop what waits (it goes to the new one).
+    pub carry_queue: bool,
+    /// the view was changed outside the tick (queued text): the next tick reports it
+    pub view_changed: bool,
     pub ac: AutoContinue,
     /// New activity not yet stored / emitted (drained by the monitor tick).
     pub new_activity: Vec<crate::activity::Activity>,
@@ -238,6 +252,46 @@ pub struct Runtime {
     /// The provider reported that an error ended the last turn (Codex rollout, Claude
     /// StopFailure); cleared when the provider starts the next turn.
     pub turn_error: Option<crate::failure::TurnError>,
+    /// The last thing the CLI reported (a Claude hook, else the activity it stood for) and when.
+    last_signal: Option<(String, i64)>,
+}
+
+/// The facts behind „Warum wartet das?“ (plan step 0.12): what the cockpit knows about one
+/// session right now. The chat (Pro) says from them why it waits, and copies them as a report.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Diagnosis {
+    pub now: i64,
+    pub provider: String,
+    pub kind: String,
+    pub status: String,
+    pub running: bool,
+    pub exit_code: Option<i64>,
+    pub started_at: i64,
+    /// Claude with hooks: whether it said its session began (before that it starts or hangs)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_started: Option<bool>,
+    /// whether the CLI reports its turns itself (else the screen tells)
+    pub signals: bool,
+    pub last_signal: Option<String>,
+    pub last_signal_at: Option<i64>,
+    pub last_output_at: Option<i64>,
+    pub last_input_at: Option<i64>,
+    /// characters waiting to be typed
+    pub pending_chars: usize,
+    /// typed, but the CLI has not been seen taking it yet
+    pub unsent: bool,
+    pub notice: Option<String>,
+    pub attention: Option<String>,
+    pub activity: Option<String>,
+    pub turn_started_at: Option<i64>,
+    pub turn_ended_at: Option<i64>,
+    pub auto_continue_at: Option<i64>,
+    pub model: Option<String>,
+    pub inflight: Vec<crate::journal::Inflight>,
+    /// the last lines of its terminal (only when asked for)
+    pub screen: Vec<String>,
+    pub cli_version: Option<String>,
 }
 
 /// Typed text only counts as sent once the CLI starts working on it. If it still sits in the
@@ -250,6 +304,13 @@ struct SubmitCheck {
     probe: String,
     tries: u8,
 }
+
+/// A CLI that has not reported its session after this long needs a look (a dialog nobody
+/// answered, or it hangs); its notice says so.
+const START_GRACE_MS: i64 = 30_000;
+pub const NOT_STARTED_NOTICE: &str = "Not started yet: look at its terminal, or restart it";
+/// How much of a queued text the view shows.
+const PENDING_TEXT_MAX: usize = 20_000;
 
 const SUBMIT_GRACE_MS: i64 = 3_000;
 const SUBMIT_MAX_TRIES: u8 = 3;
@@ -282,6 +343,9 @@ impl Runtime {
             stopped_by_user: false,
             known_psid: known_psid.clone(),
             pending_input: None,
+            ways: crate::journal::Ways::default(),
+            carry_queue: false,
+            view_changed: false,
             ac: AutoContinue::default(),
             new_activity: Vec::new(),
             automation: None,
@@ -312,6 +376,8 @@ impl Runtime {
                 auto_continue_note: None,
                 login_url: None,
                 pending_input: false,
+                pending_text: None,
+                inflight: Vec::new(),
                 current_activity: None,
                 interim: None,
                 last_message: None,
@@ -330,7 +396,47 @@ impl Runtime {
             submit_check: None,
             supervising: false,
             turn_error: None,
+            last_signal: None,
         }
+    }
+
+    /// Queue text for delivery (after what is queued already); its way goes into the journal.
+    pub fn queue(&mut self, text: String) {
+        self.ways.queued(&self.id, &text, now_ms());
+        self.pending_input = Some(match self.pending_input.take() {
+            Some(prev) => format!("{prev}\n\n{text}"),
+            None => text,
+        });
+        self.show_pending();
+        self.view_changed = true;
+    }
+
+    /// After a restart: what the old process had on its way (`take_queue`) waits for this one, in front.
+    pub fn restore_queue(&mut self, text: Option<String>, mut ways: crate::journal::Ways) {
+        ways.inflight.append(&mut self.ways.inflight);
+        ways.out.append(&mut self.ways.out);
+        self.ways = ways;
+        if let Some(t) = text {
+            self.pending_input = Some(match self.pending_input.take() {
+                Some(p) => format!("{t}\n\n{p}"),
+                None => t,
+            });
+        }
+        self.show_pending();
+        self.view_changed = true;
+    }
+
+    fn show_pending(&mut self) {
+        self.view.pending_input = self.pending_input.is_some();
+        self.view.pending_text = self.pending_input.as_ref().map(|t| t.chars().take(PENDING_TEXT_MAX).collect());
+        if self.view.inflight != self.ways.inflight {
+            self.view.inflight = self.ways.inflight.clone();
+        }
+    }
+
+    /// Claude tells when its session began (hooks); until then it starts, waits at a dialog or hangs.
+    fn not_started(&self) -> bool {
+        self.kind == "agent" && self.provider == Provider::Claude && self.hooks && !self.session_started
     }
 
     /// See `StatusInputs::screen_failure_after`: only a Claude agent whose hooks run without
@@ -341,6 +447,46 @@ impl Runtime {
 
     /// Whether the provider reports turns itself: Claude's hooks, Codex's rollout, Copilot's
     /// event log once it was found (before that, and for Antigravity / custom CLIs, the screen).
+    /// See `Diagnosis`; `screen_lines`: how many of the terminal's last lines it carries.
+    pub fn diagnosis(&self, h: Option<&crate::pty::PtyHandle>, now: i64, screen_lines: usize) -> Diagnosis {
+        let at = |v: i64| (v > 0).then_some(v);
+        let screen = match h.filter(|_| screen_lines > 0) {
+            Some(h) => {
+                let text = h.screen_text();
+                let lines: Vec<String> = text.lines().map(|l| l.trim_end().to_string()).filter(|l| !l.trim().is_empty()).collect();
+                lines[lines.len().saturating_sub(screen_lines)..].to_vec()
+            }
+            None => Vec::new(),
+        };
+        Diagnosis {
+            now,
+            provider: self.provider.as_str().into(),
+            kind: self.kind.clone(),
+            status: self.view.status.clone(),
+            running: self.view.running,
+            exit_code: h.and_then(|h| *h.exit_code.lock()),
+            started_at: self.started_ms,
+            session_started: (self.kind == "agent" && self.provider == Provider::Claude && self.hooks).then_some(self.session_started),
+            signals: self.provider_signals(),
+            last_signal: self.last_signal.as_ref().map(|(n, _)| n.clone()),
+            last_signal_at: self.last_signal.as_ref().map(|(_, t)| *t),
+            last_output_at: h.and_then(|h| at(h.last_output_ms.load(Ordering::Relaxed))),
+            last_input_at: h.and_then(|h| at(h.last_input_ms.load(Ordering::Relaxed))),
+            pending_chars: self.pending_input.as_ref().map(|t| t.chars().count()).unwrap_or(0),
+            unsent: self.submit_check.is_some(),
+            notice: self.view.notice.clone(),
+            attention: self.view.attention.clone(),
+            activity: self.view.current_activity.clone(),
+            turn_started_at: self.view.turn_started_at,
+            turn_ended_at: self.view.turn_ended_at,
+            auto_continue_at: self.view.auto_continue_at,
+            model: self.view.model.clone(),
+            inflight: self.ways.inflight.clone(),
+            screen,
+            cli_version: None,
+        }
+    }
+
     pub fn provider_signals(&self) -> bool {
         match self.provider {
             Provider::Claude => self.hooks,
@@ -371,6 +517,9 @@ fn poll_claude(rt: &mut Runtime, db: &Db) {
             let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
             let ts = v.get("ts").and_then(|x| x.as_i64()).unwrap_or_else(now_ms);
             let event = v.get("hook_event_name").and_then(|x| x.as_str()).unwrap_or("");
+            if !event.is_empty() {
+                rt.last_signal = Some((event.to_string(), ts));
+            }
             match event {
                 "UserPromptSubmit" | "PreToolUse" | "PostToolUse" => rt.last_hook = Some((true, ts)),
                 "Stop" | "StopFailure" | "Notification" | "SessionEnd" => rt.last_hook = Some((false, ts)),
@@ -434,6 +583,8 @@ fn poll_claude(rt: &mut Runtime, db: &Db) {
 const FULL_ANSWER_CHARS: usize = 24_000;
 
 fn start_turn(rt: &mut Runtime, ts: i64) {
+    // (what was typed and arrived: the prompt the CLI reported says it, with its words — or, for
+    // CLIs that report none, the tick)
     rt.view.interim = None;
     rt.view.turn_started_at = Some(ts);
     rt.view.turn_ended_at = None;
@@ -446,8 +597,13 @@ fn start_turn(rt: &mut Runtime, ts: i64) {
 
 /// Fold one activity into the live view and queue it for storage.
 fn apply_activity(rt: &mut Runtime, a: crate::activity::Activity) {
+    // (Claude's hooks name themselves: poll_claude notes them)
+    if !(rt.provider == Provider::Claude && rt.hooks) {
+        rt.last_signal = Some((a.kind.clone(), a.ts));
+    }
     match a.kind.as_str() {
         "prompt" => {
+            rt.ways.turn_started(&rt.id, Some(&a.text), a.ts);
             rt.view.last_prompt = Some(a.text.clone());
             start_turn(rt, a.ts);
             rt.view.current_activity = Some("Thinking…".into());
@@ -463,6 +619,7 @@ fn apply_activity(rt: &mut Runtime, a: crate::activity::Activity) {
             return;
         }
         "done" => {
+            rt.ways.turn_ended(&rt.id, a.ts);
             rt.view.current_activity = None;
             rt.view.interim = None;
             rt.view.turn_ended_at = Some(a.ts);
@@ -557,6 +714,7 @@ fn claude_activity(rt: &mut Runtime, v: &Value, event: &str, ts: i64) {
 
 /// A turn ended in an error: the live view shows it ended, the timeline gets the error.
 fn end_failed_turn(rt: &mut Runtime, e: crate::failure::TurnError) {
+    rt.ways.turn_failed(&rt.id, e.at, &e.kind);
     rt.view.current_activity = None;
     rt.view.interim = None;
     rt.view.notice = None;
@@ -781,7 +939,9 @@ pub fn ready_for_input(provider: Provider, hooks: bool, session_started: bool, s
     if last_output_ms == 0 || now - last_output_ms < 1500 || now - started_ms < 3000 {
         return false;
     }
-    if provider == Provider::Claude && hooks && !session_started {
+    // Claude says when its session began. Hooks that never report (switched off by a policy, a
+    // broken hook command) must not keep a message back forever: then its input box is the proof.
+    if provider == Provider::Claude && hooks && !session_started && (now - started_ms < START_GRACE_MS || !READY_HINT.is_match(screen)) {
         return false;
     }
     // Nothing rendered yet (e.g. the terminal has not answered the console's startup query).
@@ -1091,6 +1251,7 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
     let mut new_activity: Vec<(String, crate::activity::Activity)> = Vec::new();
     let mut automation_saves: Vec<crate::automation::Automation> = Vec::new();
     let mut supervise: Vec<crate::automation::SuperviseJob> = Vec::new();
+    let mut journal_rows: Vec<crate::journal::Row> = Vec::new();
     let mut rts = runtimes.lock();
     let mut claimed: Vec<PathBuf> = rts.values().filter_map(|r| r.rollout.clone()).collect();
     let now = now_ms();
@@ -1151,6 +1312,7 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
             detection: detection.filter(|(s, _)| rt.kind == "agent" || *s != Signal::TurnFailed),
             turn_error: rt.turn_error.as_ref().map(|e| e.kind.clone()),
             screen_failure_after: rt.screen_failure_after(),
+            not_started: rt.not_started(),
         };
         let (status, mut attention) = compute_status(&inputs);
         if rt.kind == "agent" && !inputs.provider_signals && running {
@@ -1208,7 +1370,10 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
                 rt.ac.attempts += 1;
                 let msg = setting_string(db, "autoContinueMessage").unwrap_or_else(|| AUTO_CONTINUE_DEFAULT_MESSAGE.into());
                 if running {
-                    rt.pending_input = Some(msg);
+                    // what you queued meanwhile is never replaced: it continues the work as well
+                    if rt.pending_input.is_none() {
+                        rt.pending_input = Some(msg);
+                    }
                     rt.ac.delivered_at = Some(now);
                     rt.ac.verified_retry = false;
                     rt.view.auto_continue_note = Some(format!("Continuing (attempt {})", rt.ac.attempts));
@@ -1297,16 +1462,28 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
             }
         }
 
+        // --- a start that does not come through -----------------------------------------
+        // (said, never waited out in silence: what is queued for it would seem to vanish)
+        if running && rt.not_started() && now - rt.started_ms > START_GRACE_MS {
+            if rt.view.notice.is_none() {
+                rt.view.notice = Some(NOT_STARTED_NOTICE.into());
+            }
+        } else if rt.view.notice.as_deref() == Some(NOT_STARTED_NOTICE) {
+            rt.view.notice = None;
+        }
         // --- queued input (initial task, auto-continue, broadcast) --------------------
-        if running && rt.pending_input.is_some() {
+        // (during a restart nothing more goes into the old process: it is for the new one)
+        // (nor on top of typed text the CLI has not taken yet: it would be lost with it)
+        if running && rt.pending_input.is_some() && !rt.carry_queue && rt.submit_check.is_none() {
             if let Some(h) = &handle {
                 let screen = h.screen_text();
                 if ready_for_input(rt.provider, rt.hooks, rt.session_started, rt.started_ms, out_ms, now, &screen) {
                     if let Some(text) = rt.pending_input.take() {
                         rt.submit_check = Some(SubmitCheck { at: now + (typing_ms(&text, rt.provider) + submit_delay_ms(&text)) as i64, probe: submit_probe(&text), tries: 0 });
+                        rt.ways.typed(&rt.id, &text, now);
                         deliveries.push((h.clone(), text, rt.provider));
                     }
-                    if rt.view.notice.as_deref() == Some(DIALOG_NOTICE) {
+                    if matches!(rt.view.notice.as_deref(), Some(DIALOG_NOTICE) | Some(NOT_STARTED_NOTICE)) {
                         rt.view.notice = None;
                     }
                 } else if rt.provider == Provider::Claude && BROWSER_PROMPT.is_match(&screen) && now - out_ms > 800 {
@@ -1316,10 +1493,22 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
                     rt.view.notice = Some(DIALOG_NOTICE.into());
                 }
             }
-        } else if exited {
+        } else if exited && !rt.carry_queue {
             // Only a finished process drops queued text. (Between registering the runtime
             // and spawning, there is briefly no process yet — that must not lose the task.)
+            // The journal says what it took along.
             rt.pending_input = None;
+            rt.ways.dropped(&rt.id, now, "exit");
+        }
+        // --- the journal for CLIs that report no prompt: a turn that began after the typing
+        // took what was typed, its end answered it (precise CLIs said so already)
+        if !rt.provider_signals() {
+            if let Some(t) = rt.view.turn_started_at.filter(|&t| rt.ways.typed_until(t)) {
+                rt.ways.turn_started(&rt.id, None, t);
+            }
+            if let Some(t) = rt.view.turn_ended_at.filter(|&t| status != "working" && rt.ways.arrived_until(t)) {
+                rt.ways.turn_ended(&rt.id, t);
+            }
         }
         // --- confirm that typed text was really submitted -----------------------------
         if let Some(chk) = rt.submit_check.clone() {
@@ -1341,8 +1530,9 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
                 }
             }
         }
-        rt.view.pending_input = rt.pending_input.is_some();
-        let changed = prev.status != rt.view.status
+        rt.show_pending();
+        let changed = std::mem::take(&mut rt.view_changed)
+            || prev.status != rt.view.status
             || prev.attention != rt.view.attention
             || prev.model != rt.view.model
             || prev.provider_session_id != rt.view.provider_session_id
@@ -1353,7 +1543,8 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
             || prev.auto_continue_at != rt.view.auto_continue_at
             || prev.auto_continue_note != rt.view.auto_continue_note
             || prev.login_url != rt.view.login_url
-            || prev.pending_input != rt.view.pending_input
+            || prev.pending_text != rt.view.pending_text
+            || prev.inflight != rt.view.inflight
             || prev.current_activity != rt.view.current_activity
             || prev.interim != rt.view.interim
             || prev.last_message != rt.view.last_message
@@ -1387,8 +1578,10 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
         for a in rt.new_activity.drain(..) {
             new_activity.push((rt.id.clone(), a));
         }
+        journal_rows.append(&mut rt.ways.out);
     }
     drop(rts);
+    store_journal(db, &mut journal_rows);
     // Never emit (or block on PTY writes) while holding the runtimes lock.
     for v in to_emit {
         let _ = app.emit("session-runtime", &v);
@@ -1428,6 +1621,36 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
     for h in enters {
         let _ = h.write(b"\r");
     }
+}
+
+/// Write journal rows (in their order) and empty the list.
+pub fn store_journal(db: &Db, rows: &mut Vec<crate::journal::Row>) {
+    if rows.is_empty() {
+        return;
+    }
+    let conn = db.0.lock();
+    for r in rows.drain(..) {
+        let _ = crate::journal::insert(&conn, &r);
+    }
+}
+
+/// Before a restart, once the old process has ended: its last hooks are read (did it take what
+/// was typed last?), then what is still on its way is handed over — the queued text, and in
+/// front of it what was typed but did not arrive (typed again). See `Runtime::restore_queue`.
+pub fn take_queue(rt: &mut Runtime, db: &Db) -> (Option<String>, crate::journal::Ways) {
+    if rt.kind == "agent" && rt.provider == Provider::Claude && rt.hooks {
+        poll_claude(rt, db);
+    }
+    let transcript = rt.view.transcript_path.clone();
+    let again = rt.ways.restart(&rt.id, now_ms(), transcript.as_deref().map(Path::new));
+    let queued = rt.pending_input.take();
+    rt.carry_queue = false;
+    rt.show_pending();
+    let text = match (again, queued) {
+        (Some(a), Some(q)) => Some(format!("{a}\n\n{q}")),
+        (a, q) => a.or(q),
+    };
+    (text, std::mem::take(&mut rt.ways))
 }
 
 /// End a running goal or loop with a note (runtime, database and UI), e.g. when its supervisor
@@ -1634,6 +1857,123 @@ Then run npm test.");
         i.last_output_ms = 95_000;
         i.provider_signals = true;
         assert_eq!(compute_status(&i).0, "idle");
+    }
+
+    #[test]
+    fn a_cli_that_never_reported_its_session_does_not_look_ready() {
+        // it hung at its start: no output, no hook, long past the start
+        let mut i = StatusInputs { provider_signals: true, not_started: true, started_ms: 10_000, ..base() };
+        assert_eq!(compute_status(&i).0, "starting");
+        // a dialog on its screen: still starting
+        i.last_output_ms = 20_000;
+        assert_eq!(compute_status(&i).0, "starting");
+        i.not_started = false;
+        assert_eq!(compute_status(&i).0, "idle");
+        // without hooks the screen is all there is
+        let rt = Runtime::new("o", Provider::Claude, "agent", None, None, "/w", "/r".into(), false, None, None);
+        assert!(!rt.not_started());
+        let mut rt = Runtime::new("o", Provider::Claude, "agent", None, None, "/w", "/r".into(), true, None, None);
+        assert!(rt.not_started());
+        rt.queue("first".into());
+        rt.queue("second".into());
+        assert_eq!(rt.view.pending_text.as_deref(), Some("first\n\nsecond"));
+        assert!(rt.view.pending_input);
+        assert!(rt.view_changed, "the next tick tells the window, whoever queued it");
+        assert_eq!(rt.view.inflight.len(), 2, "each message has its own way");
+    }
+
+    #[test]
+    fn the_journal_follows_a_message_through_the_hooks() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::new(crate::db::open_in_memory().unwrap());
+        let mut rt = Runtime::new("j", Provider::Claude, "agent", None, None, "/w", dir.path().into(), true, None, None);
+        rt.queue("Mach ein Diagramm\n\n[📡 Cockpit 04.12. · board “Plan”\nAgents: none\n]".into());
+        assert_eq!(rt.view.inflight[0].state, crate::journal::QUEUED);
+        assert_eq!(rt.view.inflight[0].text, "Mach ein Diagramm");
+        // the tick typed it, the CLI reports the prompt and then its answer
+        let text = rt.pending_input.take().unwrap();
+        let t = now_ms();
+        rt.ways.typed("j", &text, t - 1000);
+        let events = [
+            serde_json::json!({ "hook_event_name": "UserPromptSubmit", "prompt": text, "ts": t }),
+            serde_json::json!({ "hook_event_name": "Stop", "last_assistant_message": "Hier ist es.", "ts": t + 5 }),
+        ];
+        std::fs::write(dir.path().join("events.jsonl"), events.iter().map(|e| format!("{e}\n")).collect::<String>()).unwrap();
+        poll_claude(&mut rt, &db);
+        assert!(rt.ways.inflight.is_empty(), "answered: it leaves the live view");
+        let steps: Vec<&str> = rt.ways.out.iter().map(|r| r.state).collect();
+        assert_eq!(steps, vec!["queued", "typed", "arrived", "answered"]);
+        assert_eq!(rt.ways.out[2].body["by"], "prompt");
+    }
+
+    #[test]
+    fn the_diagnosis_names_the_last_hook_and_what_waits() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::new(crate::db::open_in_memory().unwrap());
+        let mut rt = Runtime::new("d", Provider::Claude, "agent", None, None, "/w", dir.path().into(), true, None, None);
+        let d = rt.diagnosis(None, 5, 10);
+        assert_eq!((d.session_started, d.last_signal.as_deref(), d.signals, d.screen.len()), (Some(false), None, true, 0));
+        rt.queue("Wie spät ist es?".into());
+        let events = [
+            serde_json::json!({ "hook_event_name": "SessionStart", "ts": 10 }),
+            serde_json::json!({ "hook_event_name": "Notification", "message": "Claude needs your permission to use WebSearch", "ts": 20 }),
+        ];
+        std::fs::write(dir.path().join("events.jsonl"), events.iter().map(|e| format!("{e}
+")).collect::<String>()).unwrap();
+        poll_claude(&mut rt, &db);
+        let d = rt.diagnosis(None, 30, 0);
+        assert_eq!(d.session_started, Some(true));
+        assert_eq!((d.last_signal.as_deref(), d.last_signal_at), (Some("Notification"), Some(20)));
+        assert_eq!(d.notice.as_deref(), Some("Claude needs your permission to use WebSearch"));
+        assert_eq!((d.pending_chars, d.inflight.len(), d.unsent), ("Wie spät ist es?".chars().count(), 1, false));
+        // a Codex session names the activity it reported
+        let mut cx = Runtime::new("c", Provider::Codex, "agent", None, None, "/w", dir.path().into(), false, None, None);
+        apply_activity(&mut cx, crate::activity::Activity::new(40, "prompt", "hallo".to_string(), None::<String>));
+        assert_eq!(cx.diagnosis(None, 41, 0).last_signal.as_deref(), Some("prompt"));
+    }
+
+    #[test]
+    fn a_restart_hands_over_what_waits_and_types_again_what_did_not_arrive() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::new(crate::db::open_in_memory().unwrap());
+        let mut old = Runtime::new("r", Provider::Claude, "agent", None, None, "/w", dir.path().into(), true, None, None);
+        old.queue("erste".into());
+        let typed = old.pending_input.take().unwrap();
+        old.ways.typed("r", &typed, now_ms());
+        old.queue("zweite".into());
+        old.carry_queue = true;
+        let (text, ways) = take_queue(&mut old, &db);
+        assert_eq!(text.as_deref(), Some("erste\n\nzweite"), "what did not arrive goes first");
+        assert!(!old.carry_queue && old.ways.inflight.is_empty());
+        let mut new = Runtime::new("r", Provider::Claude, "agent", None, None, "/w", dir.path().into(), true, None, None);
+        new.restore_queue(text, ways);
+        assert_eq!(new.pending_input.as_deref(), Some("erste\n\nzweite"));
+        assert_eq!(new.view.inflight.len(), 2);
+        assert!(new.view.inflight.iter().all(|m| m.state == crate::journal::QUEUED));
+        assert!(new.ways.out.iter().any(|r| r.body.get("again").is_some()), "the journal says it is typed again");
+    }
+
+    #[test]
+    fn a_failed_turn_leaves_the_message_failed_not_answered() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut rt = Runtime::new("f", Provider::Claude, "agent", None, None, "/w", dir.path().into(), true, None, None);
+        rt.queue("Frage".into());
+        let text = rt.pending_input.take().unwrap();
+        let t = now_ms();
+        rt.ways.typed("f", &text, t);
+        apply_activity(&mut rt, crate::activity::Activity::new(t + 10, "prompt", "Frage", None));
+        end_failed_turn(&mut rt, crate::failure::TurnError::new("rate limit reached", None, t + 20));
+        assert!(rt.ways.inflight.is_empty());
+        assert_eq!(rt.ways.out.last().map(|r| r.state), Some(crate::journal::FAILED));
+    }
+
+    #[test]
+    fn hooks_that_never_report_do_not_keep_a_message_back_forever() {
+        let ready = |since: i64, screen: &str| ready_for_input(Provider::Claude, true, false, 100_000 - since, 90_000, 100_000, screen);
+        assert!(!ready(20_000, "> \n  ? for shortcuts"), "its session may still report");
+        assert!(ready(31_000, "> \n  ? for shortcuts"), "the input box is there");
+        assert!(!ready(31_000, "Do you trust the files in this folder?"), "a dialog is for the user");
+        assert!(!ready(31_000, "\n"), "nothing on the screen");
     }
 
     #[test]

@@ -6,25 +6,27 @@ import { sessionDrag } from "../lib/drag";
 import { cx, IconButton, ProviderMark, StatusDot } from "./ui";
 import { AssistantAvatar } from "./Avatar";
 import { assistantOf, moodOf } from "../lib/assistants";
+import { viewLabel } from "../lib/viewLabels";
 import logo from "../logo.png";
 
-const NAV: { view: View; label: string; icon: typeof LayoutGrid }[] = [
-  { view: "overview", label: "Overview", icon: Gauge },
-  { view: "workspace", label: "Workspace", icon: LayoutGrid },
-  { view: "assistants", label: "Assistants", icon: Sparkles },
-  { view: "voice", label: "Voice", icon: AudioLines },
-  { view: "tasks", label: "Tasks", icon: KanbanSquare },
-  { view: "review", label: "Review & commit", icon: GitPullRequestDraft },
-  { view: "pins", label: "Pins", icon: Pin },
-  { view: "loops", label: "Loops & templates", icon: Repeat },
-  { view: "accounts", label: "Accounts", icon: Users },
-  { view: "usage", label: "Usage", icon: BarChart3 },
-  { view: "history", label: "History", icon: History },
-  { view: "security", label: "Security", icon: Shield },
-  { view: "settings", label: "Settings", icon: Settings },
+const NAV: { view: View; icon: typeof LayoutGrid }[] = [
+  { view: "overview", icon: Gauge },
+  { view: "workspace", icon: LayoutGrid },
+  { view: "assistants", icon: Sparkles },
+  { view: "voice", icon: AudioLines },
+  { view: "tasks", icon: KanbanSquare },
+  { view: "review", icon: GitPullRequestDraft },
+  { view: "pins", icon: Pin },
+  { view: "loops", icon: Repeat },
+  { view: "accounts", icon: Users },
+  { view: "usage", icon: BarChart3 },
+  { view: "history", icon: History },
+  { view: "security", icon: Shield },
+  { view: "settings", icon: Settings },
 ];
 
 export function Sidebar() {
+  const en = useApp((s) => s.settings.voiceLanguage === "en");
   const view = useApp((s) => s.view);
   const setView = useApp((s) => s.setView);
   const projects = useApp((s) => s.projects);
@@ -56,7 +58,7 @@ export function Sidebar() {
         <span className="text-[13px] font-semibold tracking-tight">Robs AI Cockpit</span>
       </div>
       <nav className="flex flex-col gap-px border-b border-line p-1.5">
-        {NAV.map(({ view: v, label, icon: Icon }) => (
+        {NAV.map(({ view: v, icon: Icon }) => (
           <button
             key={v}
             onClick={() => setView(v)}
@@ -66,12 +68,12 @@ export function Sidebar() {
             )}
           >
             <Icon size={14} />
-            {label}
+            {viewLabel(v, en)}
             {v === "overview" && waiting > 0 && (
-              <span className="ml-auto rounded-full bg-ok/20 px-1.5 text-[10.5px] font-semibold text-ok" title="Agents waiting for you">{waiting}</span>
+              <span className="ml-auto rounded-full bg-ok/20 px-1.5 text-[10.5px] font-semibold text-ok" title={en ? "Agents waiting for you" : "Agenten warten auf dich"}>{waiting}</span>
             )}
             {v === "assistants" && !__PRO__ && (
-              <span className="ml-auto rounded-full bg-accent/15 px-1.5 text-[10px] font-semibold text-accent" title="Part of Robs AI Cockpit Pro">PRO</span>
+              <span className="ml-auto rounded-full bg-accent/15 px-1.5 text-[10px] font-semibold text-accent" title={en ? "Part of Robs AI Cockpit Pro" : "Teil von Robs AI Cockpit Pro"}>PRO</span>
             )}
             {v === "assistants" && (assistantsNeedYou > 0 || assistantsBusy > 0) && (
               <span

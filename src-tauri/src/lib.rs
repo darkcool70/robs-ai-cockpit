@@ -11,6 +11,7 @@ pub mod extras;
 pub mod failure;
 pub mod git;
 pub mod hud;
+pub mod journal;
 pub mod mcp;
 pub mod monitor;
 pub mod paths;
@@ -78,6 +79,9 @@ fn spawn_indexer(app: tauri::AppHandle, db: Arc<db::Db>) {
                     }
                 }
                 activity::prune(&db.0.lock(), db::now_ms());
+                // bound first: get_setting and prune each lock the database
+                let keep_days = store::get_setting(&db.0.lock(), "journalKeepDays").ok().flatten().and_then(|v| v.as_i64()).unwrap_or(90);
+                journal::prune(&db.0.lock(), db::now_ms(), keep_days);
                 // Keep the write-ahead log small while the app runs for days.
                 let _ = db.0.lock().execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
                 let secs = store::get_setting(&db.0.lock(), "indexIntervalSec")
@@ -156,6 +160,8 @@ pub fn run() {
         [],
     )
     .ok();
+    // ... and what was on its way to them did not arrive: the journal says so (the chat offers it again)
+    let _ = journal::close_open(&conn, db::now_ms());
     conn.execute("DELETE FROM sessions WHERE kind != 'agent'", []).ok();
     cleanup_run_dirs(&conn);
     let db = Arc::new(db::Db::new(conn));
@@ -245,6 +251,8 @@ pub fn run() {
             commands::session_reopen,
             commands::session_set_auto_continue,
             commands::session_queue_input,
+            commands::journal_messages,
+            commands::session_diagnose,
             commands::session_handoff,
             commands::login_open_private,
             commands::sessions_open,
@@ -387,6 +395,7 @@ pub fn run() {
             commands::git_status,
             commands::git_worktrees,
             commands::git_worktree_add,
+            commands::git_merge_check,
             commands::git_worktree_remove,
         ])
         .build(tauri::generate_context!())

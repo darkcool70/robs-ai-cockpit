@@ -314,11 +314,6 @@ pub fn claude_config(access: &McpAccess) -> Value {
     json!({ "mcpServers": { "cockpit": { "type": "http", "url": access.url, "headers": { "Authorization": format!("Bearer {}", access.token) } } } })
 }
 
-/// Claude Code: allow every cockpit tool without a permission prompt (merged into `--settings`).
-pub fn claude_permissions() -> Value {
-    json!({ "allow": ["mcp__cockpit"] })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

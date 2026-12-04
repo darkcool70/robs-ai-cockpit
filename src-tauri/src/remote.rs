@@ -493,11 +493,7 @@ pub fn queue(runtimes: &Runtimes, id: &str, text: &str) -> AppResult<()> {
     }
     let mut rts = runtimes.lock();
     let rt = rts.get_mut(id).filter(|r| r.view.running && r.kind == "agent").ok_or_else(|| AppError::invalid("Session is not running"))?;
-    rt.pending_input = Some(match rt.pending_input.take() {
-        Some(prev) => format!("{prev}\n\n{text}"),
-        None => text.to_string(),
-    });
-    rt.view.pending_input = true;
+    rt.queue(text.to_string());
     Ok(())
 }
 

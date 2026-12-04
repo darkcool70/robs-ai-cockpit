@@ -772,8 +772,9 @@ fn start_inner(app: &AppHandle, state: &AppState, id: &str, cols: u16, rows: u16
     let settings_file = if hooks {
         let exe = std::env::current_exe()?;
         let mut settings = sink::claude_session_settings(&exe, &run_dir, statusline, setting_bool(&state.db, "activityDetails", true), stop_failure);
-        if cockpit_tools {
-            settings["permissions"] = crate::mcp::claude_permissions();
+        settings["crossSessionInbound"] = sink::cross_session_inbound(setting_str(&state.db, "claudeCrossSession").as_deref()).into();
+        if let Some(allow) = sink::session_permissions(cockpit_tools, s.options.web_free) {
+            settings["permissions"] = allow;
         }
         let f = run_dir.join("settings.json");
         std::fs::write(&f, serde_json::to_vec_pretty(&settings)?)?;
@@ -898,6 +899,11 @@ pub fn session_stop(state: State<AppState>, id: String) -> AppResult<()> {
 #[tauri::command(async)]
 pub fn session_restart(app: AppHandle, state: State<AppState>, id: String, cols: u16, rows: u16) -> AppResult<SessionView> {
     let _operation = state.lifecycle.lock();
+    // what is still on its way goes to the new process: nothing more is typed into the old one,
+    // and its end does not drop what waits
+    if let Some(rt) = state.runtimes.lock().get_mut(&id) {
+        rt.carry_queue = true;
+    }
     stop_inner(&state, &id);
     // Wait for the old process to exit (bounded).
     for _ in 0..50 {
@@ -908,10 +914,49 @@ pub fn session_restart(app: AppHandle, state: State<AppState>, id: String, cols:
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     if state.pty.get(&id).is_some_and(|h| !h.exited.load(std::sync::atomic::Ordering::SeqCst)) {
+        if let Some(rt) = state.runtimes.lock().get_mut(&id) {
+            rt.carry_queue = false;
+        }
         return Err(AppError::invalid("Previous process has not stopped yet. Wait a moment and retry."));
     }
+    // the old process's last hooks (stored for the timeline), then what it had on its way
+    let (carried, last) = match state.runtimes.lock().get_mut(&id) {
+        Some(rt) => (Some(crate::monitor::take_queue(rt, &state.db)), std::mem::take(&mut rt.new_activity)),
+        None => (None, Vec::new()),
+    };
+    if !last.is_empty() {
+        let conn = state.db.0.lock();
+        for a in &last {
+            let _ = crate::activity::insert(&conn, &id, a);
+        }
+        drop(conn);
+        for a in last {
+            let _ = app.emit("session-activity", json!({ "id": id, "activity": a }));
+        }
+    }
     state.pty.remove(&id);
-    start_inner(&app, &state, &id, cols, rows)
+    let view = match start_inner(&app, &state, &id, cols, rows) {
+        Ok(v) => v,
+        Err(e) => {
+            // nothing can take it now: the journal says so
+            if let Some((_, mut ways)) = carried {
+                ways.dropped(&id, crate::db::now_ms(), "restart");
+                crate::monitor::store_journal(&state.db, &mut ways.out);
+            }
+            return Err(e);
+        }
+    };
+    let shown = match (carried, state.runtimes.lock().get_mut(&id)) {
+        (Some((text, ways)), Some(rt)) => {
+            rt.restore_queue(text, ways);
+            Some(rt.view.clone())
+        }
+        _ => None,
+    };
+    if let Some(v) = shown {
+        let _ = app.emit("session-runtime", &v);
+    }
+    Ok(view)
 }
 
 /// Ids of agent sessions that were still running when the cockpit last ended (found once at
@@ -964,10 +1009,41 @@ pub fn session_set_auto_continue(app: AppHandle, state: State<AppState>, id: Str
     Ok(())
 }
 
+/// A session leaves the cockpit (closed, handed over): what was still on its way cannot arrive —
+/// the journal says so.
+fn retire_runtime(state: &AppState, id: &str, why: &str) {
+    let rt = state.runtimes.lock().remove(id);
+    if let Some(mut rt) = rt {
+        rt.ways.dropped(id, crate::db::now_ms(), why);
+        crate::monitor::store_journal(&state.db, &mut rt.ways.out);
+    }
+}
+
+/// The way of the last messages sent to a session (journal.rs): queued, typed, arrived,
+/// answered — or failed or dropped, and why. Oldest first.
+#[tauri::command(async)]
+pub fn journal_messages(state: State<AppState>, id: String, limit: Option<usize>) -> AppResult<Vec<crate::journal::Way>> {
+    crate::journal::messages(&state.db.0.lock(), &id, limit.unwrap_or(60).clamp(1, 500))
+}
+
+/// „Warum wartet das?“: what the cockpit knows about a session right now (monitor::Diagnosis),
+/// with the last lines of its terminal when `screen` is set.
+#[tauri::command(async)]
+pub fn session_diagnose(state: State<AppState>, id: String, screen: Option<bool>) -> AppResult<crate::monitor::Diagnosis> {
+    let h = state.pty.get(&id);
+    let mut d = {
+        let rts = state.runtimes.lock();
+        let rt = rts.get(&id).ok_or_else(|| AppError::invalid("This session is not open"))?;
+        rt.diagnosis(h.as_deref(), crate::db::now_ms(), if screen.unwrap_or(false) { 14 } else { 0 })
+    };
+    d.cli_version = state.clis.lock().iter().find(|c| c.provider == d.provider).and_then(|c| c.version.clone());
+    Ok(d)
+}
+
 /// Queue text for a running session. It is typed (as a paste + Enter) as soon as the CLI is
 /// ready for input, so it never lands in a trust/login dialog or in the middle of output.
 #[tauri::command(async)]
-pub fn session_queue_input(state: State<AppState>, id: String, text: String) -> AppResult<()> {
+pub fn session_queue_input(app: AppHandle, state: State<AppState>, id: String, text: String) -> AppResult<()> {
     let text = text.trim_end().to_string();
     if text.trim().is_empty() {
         return Err(AppError::invalid("Nothing to send"));
@@ -975,13 +1051,14 @@ pub fn session_queue_input(state: State<AppState>, id: String, text: String) -> 
     if text.len() > 100_000 {
         return Err(AppError::invalid("Text is too long"));
     }
-    let mut rts = state.runtimes.lock();
-    let rt = rts.get_mut(&id).filter(|r| r.view.running && r.kind == "agent").ok_or_else(|| AppError::invalid("Session is not running"))?;
-    rt.pending_input = Some(match rt.pending_input.take() {
-        Some(prev) => format!("{prev}\n\n{text}"),
-        None => text,
-    });
-    rt.view.pending_input = true;
+    let view = {
+        let mut rts = state.runtimes.lock();
+        let rt = rts.get_mut(&id).filter(|r| r.view.running && r.kind == "agent").ok_or_else(|| AppError::invalid("Session is not running"))?;
+        rt.queue(text);
+        rt.view.clone()
+    };
+    // shown as on its way at once (the tick only reports what it changed itself)
+    let _ = app.emit("session-runtime", &view);
     Ok(())
 }
 
@@ -1116,7 +1193,7 @@ pub fn session_handoff(state: State<AppState>, id: String, account_id: String, m
         closed: false,
     };
     state.pty.remove(&id);
-    state.runtimes.lock().remove(&id);
+    retire_runtime(&state, &id, "handoff");
     {
         let c = state.db.0.lock();
         store::insert_session(&c, &new)?;
@@ -1151,7 +1228,7 @@ pub fn session_close(state: State<AppState>, id: String) -> AppResult<()> {
         return Err(AppError::invalid("Session is still stopping. Wait a moment and close it again."));
     }
     state.pty.remove(&id);
-    state.runtimes.lock().remove(&id);
+    retire_runtime(&state, &id, "closed");
     let conn = state.db.0.lock();
     let s = store::get_session(&conn, &id)?;
     if s.kind != "agent" {
@@ -1765,9 +1842,15 @@ const SETTING_KEYS: &[&str] = &[
     // mute every spoken output / keep spoken answers short (speechControl.ts, mute.ts)
     "voiceMuted", "voiceBrief",
     // assistants, operator and board (Pro)
-    "assistantVoices", "operatorConfirm", "operatorReview", "operatorSpeaks", "boardAutoShare", "boardWheelZoom", "operatorMemory", "ambientOrb",
+    "assistantVoices", "operatorConfirm", "operatorReview", "planMaxAgents", "planMaxUsed", "operatorSpeaks", "boardAutoShare", "boardWheelZoom", "operatorMemory", "ambientOrb",
     // Atlas starts on the fast model when it has no model of its own ("Schnell starten")
     "atlasFastStart",
+    // the operator may search and read the web without a prompt (off unless switched on)
+    "atlasWebFree",
+    // how long news of the agents is gathered into one turn of the operator (Pro, eventBundle.ts)
+    "eventBundleSeconds",
+    // what sessions the cockpit starts do with messages from other Claude sessions: accept / hold / refuse (default)
+    "claudeCrossSession",
 ];
 
 #[tauri::command(async)]
@@ -2698,6 +2781,15 @@ pub async fn git_worktree_add(state: State<'_, AppState>, project_id: String, na
         .map_err(|e| AppError::other(e.to_string()))??;
     store::audit(&state.db.0.lock(), "user", "git.worktree.add", &json!({ "path": r.path, "branch": r.branch }))?;
     Ok(r)
+}
+
+/// Would two task branches conflict when both are merged? The conflicting files (empty: clean).
+#[tauri::command]
+pub async fn git_merge_check(state: State<'_, AppState>, project_id: String, a: String, b: String) -> AppResult<Vec<String>> {
+    let project = store::get_project(&state.db.0.lock(), &project_id)?;
+    tauri::async_runtime::spawn_blocking(move || crate::extras::merge_conflicts(Path::new(&project.path), &a, &b))
+        .await
+        .map_err(|e| AppError::other(e.to_string()))?
 }
 
 #[tauri::command]

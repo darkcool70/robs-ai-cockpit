@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp, type LayoutMode, type View } from "../store";
 import { cx, Kbd } from "./ui";
+import { viewLabel } from "../lib/viewLabels";
 import { api, type Template } from "../lib/api";
 
 interface Item {
@@ -74,8 +75,9 @@ export function CommandPalette() {
         },
       });
     }
-    const views: [View, string][] = [["overview", "Overview"], ["tasks", "Tasks"], ["review", "Review & commit"], ["pins", "Pins"], ["loops", "Loops & templates"], ["workspace", "Workspace"], ["accounts", "Accounts"], ["usage", "Usage analytics"], ["history", "Session history"], ["security", "Security"], ["settings", "Settings"]];
-    for (const [v, label] of views) list.push({ id: `v-${v}`, group: "Go to", label, run: () => st.setView(v) });
+    const en = st.settings.voiceLanguage === "en";
+    const views: View[] = ["overview", "tasks", "review", "pins", "loops", "workspace", "accounts", "usage", "history", "security", "settings"];
+    for (const v of views) list.push({ id: `v-${v}`, group: en ? "Go to" : "Gehe zu", label: viewLabel(v, en), run: () => st.setView(v) });
     const layouts: [LayoutMode, string][] = [["1", "Single pane"], ["2", "2 panes"], ["3", "3 panes"], ["4", "4 panes"], ["5", "5 panes"], ["6", "6 panes"], ["7", "7 panes"], ["8", "8 panes"], ["tabs", "Tabs"]];
     for (const [m, label] of layouts) list.push({ id: `l-${m}`, group: "Layout", label: `Layout: ${label}`, run: () => st.setMode(m) });
     return list;

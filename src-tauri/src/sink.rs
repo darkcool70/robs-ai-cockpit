@@ -44,6 +44,32 @@ pub fn supports_stop_failure(version: Option<&str>) -> bool {
     nums.len() >= 3 && (nums[0], nums[1], nums[2]) >= (2, 1, 295)
 }
 
+/// What a session the cockpit starts does with messages from other Claude sessions on this
+/// machine (Claude Code's cross-session messaging, setting `crossSessionInbound`). "refuse" unless
+/// the owner chose otherwise (setting "claudeCrossSession"): an incoming message can open a
+/// confirmation dialog in a terminal nobody is looking at, and the session would seem to hang.
+pub fn cross_session_inbound(setting: Option<&str>) -> &'static str {
+    match setting.map(str::trim) {
+        Some("accept") => "accept",
+        Some("hold") => "hold",
+        _ => "refuse",
+    }
+}
+
+/// Tools a session may use without a permission prompt (merged into `--settings`): the cockpit's
+/// own tools when the session has them, WebSearch and WebFetch when the owner allowed the web for
+/// it. `None` = nothing extra, the CLI asks as usual.
+pub fn session_permissions(cockpit_tools: bool, web_free: bool) -> Option<Value> {
+    let mut allow: Vec<&str> = Vec::new();
+    if cockpit_tools {
+        allow.push("mcp__cockpit");
+    }
+    if web_free {
+        allow.extend(["WebSearch", "WebFetch"]);
+    }
+    (!allow.is_empty()).then(|| json!({ "allow": allow }))
+}
+
 /// Settings JSON passed to `claude --settings`. Settings sources are merged by Claude Code,
 /// so the user's own hooks keep working; our statusLine takes precedence for this session.
 pub fn claude_session_settings(exe: &Path, run_dir: &Path, statusline: bool, details: bool, stop_failure: bool) -> Value {
@@ -205,6 +231,26 @@ pub fn run(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sessions_refuse_messages_from_other_sessions_unless_chosen() {
+        assert_eq!(cross_session_inbound(None), "refuse");
+        assert_eq!(cross_session_inbound(Some("")), "refuse");
+        assert_eq!(cross_session_inbound(Some("whatever")), "refuse");
+        assert_eq!(cross_session_inbound(Some(" hold ")), "hold");
+        assert_eq!(cross_session_inbound(Some("accept")), "accept");
+    }
+
+    #[test]
+    fn permissions_allow_cockpit_tools_and_web_only_when_asked() {
+        assert_eq!(session_permissions(false, false), None);
+        assert_eq!(session_permissions(true, false), Some(json!({ "allow": ["mcp__cockpit"] })));
+        assert_eq!(session_permissions(false, true), Some(json!({ "allow": ["WebSearch", "WebFetch"] })));
+        assert_eq!(
+            session_permissions(true, true),
+            Some(json!({ "allow": ["mcp__cockpit", "WebSearch", "WebFetch"] }))
+        );
+    }
 
     #[test]
     fn hook_sanitizer_drops_prompt_and_tool_io() {

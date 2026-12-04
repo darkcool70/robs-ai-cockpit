@@ -16,6 +16,7 @@ import { Badge, Button, Card, cx, Empty, IconButton, Meter, Modal, ProviderMark,
 
 /** Mission control: what every agent is doing, what waits for you, what changed. */
 export function OverviewView() {
+  const en = useApp((s) => s.settings.voiceLanguage === "en");
   const sessions = useApp((s) => s.sessions);
   const order = useApp((s) => s.order);
   const filesVersion = useApp((s) => s.filesVersion);
@@ -83,8 +84,12 @@ export function OverviewView() {
       <div className="min-w-0 flex-1 overflow-auto p-4">
         <div className="mb-4 flex items-center justify-between">
           <div>
-            <h1 className="text-[16px] font-semibold">Overview</h1>
-            <p className="text-[12px] text-muted">Every agent at a glance — answer, dictate or jump in without switching panes.</p>
+            <h1 className="text-[16px] font-semibold">{en ? "Overview" : "Übersicht"}</h1>
+            <p className="text-[12px] text-muted">
+              {en
+                ? "Every agent at a glance — answer, dictate or jump in without switching panes."
+                : "Alle Agenten auf einen Blick – antworten, diktieren oder hineinspringen, ohne den Bereich zu wechseln."}
+            </p>
           </div>
           <div className="flex gap-1.5">
             {resumable.length > 0 && (

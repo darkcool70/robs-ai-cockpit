@@ -242,7 +242,8 @@ function onTaskProgress(sessionId: string, prev: string | undefined, rt: Runtime
     if (rt.status === "working") w.sawWorking = true;
     // Finished: the agent worked (seen live) or reports a turn that ended after the hand-over.
     const turnDone = (rt.turnEndedAt ?? 0) > (t.startedAt ?? Number.MAX_SAFE_INTEGER);
-    if ((w.sawWorking || turnDone) && rt.status === "waiting-for-input" && !rt.pendingInput) {
+    // (a permission question waits for input too, but the turn is not over)
+    if ((w.sawWorking || turnDone) && rt.status === "waiting-for-input" && !rt.pendingInput && !rt.notice) {
       if (completing.has(t.id)) continue;
       completing.add(t.id);
       delete taskWatch[t.id];

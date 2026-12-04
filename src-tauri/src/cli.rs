@@ -280,6 +280,9 @@ pub struct SessionOptions {
     pub cockpit_tools: bool,
     /// Only these of the cockpit's tools (a crew agent: its own findings on the board); empty = all.
     pub cockpit_scope: Vec<String>,
+    /// Claude only: WebSearch and WebFetch without a permission prompt (they only read). Off unless
+    /// the owner switched it on for this session (the assistant's "web without asking").
+    pub web_free: bool,
 }
 
 pub const AUTONOMY_LEVELS: &[&str] = &["manual", "accept-edits", "plan", "auto", "full"];

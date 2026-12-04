@@ -299,6 +299,26 @@ pub const MIGRATIONS: &[&str] = &[
         updated_at TEXT NOT NULL
     );
     "#,
+    // the journal (journal.rs): append-only, what became of every message sent to a session;
+    // later also tool use, approvals, card changes and costs (other kinds)
+    r#"
+    CREATE TABLE journal (
+        id     INTEGER PRIMARY KEY,
+        ts     INTEGER NOT NULL,
+        kind   TEXT NOT NULL,
+        actor  TEXT,
+        target TEXT,
+        room   TEXT,
+        board  TEXT,
+        ref    TEXT,
+        state  TEXT,
+        body   TEXT
+    );
+    CREATE INDEX idx_journal_ref ON journal(ref, ts);
+    CREATE INDEX idx_journal_actor ON journal(actor, ts);
+    CREATE INDEX idx_journal_target ON journal(kind, target, ts);
+    CREATE INDEX idx_journal_ts ON journal(ts);
+    "#,
 ];
 
 const WIDEN_PROVIDER_CHECK: &str = "@@widen_provider_check";

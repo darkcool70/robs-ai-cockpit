@@ -19,6 +19,7 @@ import { listenAfter, speechDecision, spokenText } from "./speakPolicy";
 import { briefSpeech } from "./speechControl";
 import { expectsReply, followUpMs } from "./talkFlow";
 import { saidOnce, speakMode, turnKind } from "./speakTurn";
+import { ownNotice } from "./notices";
 
 export type VoiceFx = "natural" | "jarvis" | "robot";
 export const DEFAULT_NEURAL: Record<"de" | "en", string> = { de: "de_DE-thorsten-medium", en: "en_GB-alan-medium" };
@@ -896,7 +897,7 @@ export function initTts() {
     // Who asked for this turn decides whether it is spoken (speakPolicy): your words are answered
     // aloud, news nobody asked for stays text in „Nur wenn ich frage“.
     const kind = notice ? "needsYou" : turnKind(s);
-    const full = notice ? summarize(notice) : speechFor(id, text);
+    const full = notice ? ownNotice(notice, s.name, lang() !== "en") ?? summarize(notice) : speechFor(id, text);
     let say = spokenText(kind, speakMode(st.settings), full);
     if (say && notice && !saidOnce.first(`${id}|${notice}`)) say = "";
     // a question waits for your answer; after anything else the microphone stays open only briefly
@@ -956,7 +957,7 @@ export function initTts() {
         if (set.ttsEnabled === false || speechDecision("needsYou", mode) === "silent") continue;
         if (voiceHooks.operatorSession?.() && set.voiceAnnounce !== true) continue;
         if (!saidOnce.first(`${s.id}|${notice}`)) continue;
-        if (speechDecision("needsYou", mode) === "full") speak(`${s.name}: ${summarize(notice)}`, { sessionId: s.id, name: s.name, polite: true });
+        if (speechDecision("needsYou", mode) === "full") speak(ownNotice(notice, s.name, !en) ?? `${s.name}: ${summarize(notice)}`, { sessionId: s.id, name: s.name, polite: true });
         else if (!st.speaking) signal("attention", en ? `${s.name} needs you.` : `${s.name} braucht dich.`);
         continue;
       }

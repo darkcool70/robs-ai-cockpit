@@ -20,6 +20,12 @@ use crate::error::{AppError, AppResult};
 
 const REPLAY_CAP: usize = 1024 * 1024;
 const REPLAY_TRIM_TO: usize = 768 * 1024;
+/// A restarted process numbers its output this far above the process before it. The view drops
+/// what it has already seen, and the old process still says something while it is closed: with the
+/// numbers starting over, the view would take all the new output for old.
+const SEQ_GAP: u64 = 1_000_000;
+/// "Where is the cursor?"
+const CURSOR_QUERY: &str = "\x1b[6n";
 
 pub trait OutputSink: Send + Sync + 'static {
     fn output(&self, id: &str, seq: u64, data: &str);
@@ -115,6 +121,8 @@ impl PtyHandle {
 #[derive(Default)]
 pub struct PtyManager {
     sessions: Mutex<HashMap<String, Arc<PtyHandle>>>,
+    /// The last output number of sessions whose process was removed (a restart goes on above it).
+    last_seq: Mutex<HashMap<String, u64>>,
     /// Sessions that have a terminal in the UI (it answers the console's cursor queries).
     frontends: Mutex<std::collections::HashSet<String>>,
 }
@@ -146,9 +154,11 @@ impl PtyManager {
     }
 
     pub fn remove(&self, id: &str) {
-        if let Some(h) = self.sessions.lock().remove(id) {
+        let removed = self.sessions.lock().remove(id);
+        if let Some(h) = removed {
             h.kill();
             h.close();
+            self.last_seq.lock().insert(id.to_string(), h.seq.load(Ordering::SeqCst));
         }
     }
 
@@ -189,6 +199,7 @@ impl PtyManager {
             crate::procjob::bind_pid(pid);
         }
 
+        let before = self.get(id).map(|h| h.seq.load(Ordering::SeqCst)).max(self.last_seq.lock().get(id).copied());
         let reader = pair.master.try_clone_reader().map_err(|e| AppError::other(e.to_string()))?;
         let writer = pair.master.take_writer().map_err(|e| AppError::other(e.to_string()))?;
         let handle = Arc::new(PtyHandle {
@@ -205,7 +216,7 @@ impl PtyManager {
             screen: Mutex::new(vt100::Parser::new(rows.max(2), cols.max(10), 0)),
             url_scan_until: AtomicI64::new(0),
             frontend: AtomicBool::new(self.frontends.lock().contains(id)),
-            seq: AtomicU64::new(0),
+            seq: AtomicU64::new(before.map_or(0, |s| s + SEQ_GAP)),
             replay: Mutex::new(Vec::new()),
             writer: Mutex::new(Some(writer)),
             master: Mutex::new(Some(pair.master)),
@@ -253,19 +264,24 @@ fn read_loop(h: Arc<PtyHandle>, mut reader: Box<dyn Read + Send>, sink: Arc<dyn 
         match reader.read(&mut buf) {
             Ok(0) | Err(_) => break,
             Ok(n) => {
-                let text = utf8.push(&buf[..n]);
+                let mut text = utf8.push(&buf[..n]);
+                // ConPTY asks for the cursor position when it starts and holds the program back
+                // until it is answered. It is answered here, at once: a view may be closed, hidden
+                // or still busy with the process before this one, and an unanswered query hangs
+                // the start forever. The query is not passed on (nor kept for the replay) — the
+                // view would answer it a second time, into the program's input. A program's own
+                // query never gets here, ConPTY answers that itself. Elsewhere the view answers
+                // when there is one.
+                if text.contains(CURSOR_QUERY) && (cfg!(windows) || !h.frontend.load(Ordering::SeqCst)) {
+                    let (row, col) = h.screen.lock().screen().cursor_position();
+                    let _ = h.write(format!("\x1b[{};{}R", row + 1, col + 1).as_bytes());
+                    text = text.replace(CURSOR_QUERY, "");
+                }
                 if text.is_empty() {
                     continue;
                 }
                 let seq = h.push_output(text.as_bytes());
                 h.screen.lock().process(text.as_bytes());
-                // ConPTY asks for the cursor position at startup and waits for the answer.
-                // Normally the UI terminal replies; a session started without one (in the
-                // background, off-screen) would hang forever, so answer on its behalf.
-                if text.contains("\x1b[6n") && !h.frontend.load(Ordering::SeqCst) {
-                    let (row, col) = h.screen.lock().screen().cursor_position();
-                    let _ = h.write(format!("\x1b[{};{}R", row + 1, col + 1).as_bytes());
-                }
                 sink.output(&h.id, seq, &text);
 
                 // Scan for limit/auth messages. Keep the last partial line for context.
@@ -410,6 +426,56 @@ mod tests {
         assert_eq!(wait_exit(&sink), Some(0));
         std::thread::sleep(Duration::from_millis(100));
         assert!(sink.out.lock().contains("headless-ok"));
+    }
+
+    #[test]
+    fn starts_even_when_the_view_never_answers() {
+        // A view is known for this session, but nothing answers the startup query (it is closed,
+        // or still takes the new output for that of the process before).
+        let m = PtyManager::default();
+        m.mark_frontend("t5");
+        let sink = Arc::new(Collect::default());
+        #[cfg(windows)]
+        let script = "echo alone-ok & exit 0";
+        #[cfg(not(windows))]
+        let script = "echo alone-ok; exit 0";
+        m.spawn("t5", &shell_spec(script), 80, 24, sink.clone()).unwrap();
+        assert_eq!(wait_exit(&sink), Some(0));
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(sink.out.lock().contains("alone-ok"));
+        assert!(!sink.out.lock().contains(CURSOR_QUERY), "the view must not answer it a second time");
+    }
+
+    #[test]
+    fn a_restart_numbers_its_output_above_the_process_before() {
+        // The view drops numbers it has seen; the old process still says something while it closes.
+        #[cfg(windows)]
+        let script = "echo run & exit 0";
+        #[cfg(not(windows))]
+        let script = "echo run; exit 0";
+        let m = PtyManager::default();
+        let first = Arc::new(Collect::default());
+        m.spawn("t6", &shell_spec(script), 80, 24, first.clone()).unwrap();
+        wait_exit(&first);
+        std::thread::sleep(Duration::from_millis(100));
+        m.remove("t6");
+        let second = Arc::new(Collect::default());
+        let h = m.spawn("t6", &shell_spec(script), 80, 24, second.clone()).unwrap();
+        wait_exit(&second);
+        std::thread::sleep(Duration::from_millis(100));
+        let last = *first.seqs.lock().last().unwrap();
+        let next = *second.seqs.lock().first().unwrap();
+        assert!(next > last + 1000, "second run starts at {next}, the first ended at {last}");
+        assert_eq!(h.snapshot().0, *second.seqs.lock().last().unwrap());
+        // started again without removing the exited one
+        let third = Arc::new(Collect::default());
+        while !h.exited.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        m.spawn("t6", &shell_spec(script), 80, 24, third.clone()).unwrap();
+        wait_exit(&third);
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(*third.seqs.lock().first().unwrap() > *second.seqs.lock().last().unwrap());
     }
 
     #[test]
