@@ -1,8 +1,13 @@
 // Plan step 0.9 „Deutsch überall“: no view or component keeps fixed English text.
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { untranslated } from "./untranslated";
+
+// Node's fs without Node type definitions in this project (tests run in Node; the open-source
+// build has no ./pro that would bring them) – as settingsKeys.test.ts does it.
+type Fs = { readFileSync(p: URL, e: "utf8"): string; readdirSync(p: URL): string[] };
+const fsName = "node:fs";
+const fs = (await import(/* @vite-ignore */ fsName)) as Fs;
+const src = new URL("../", import.meta.url);
 
 /** Every view and component (relative to src/), except what has a reason below. */
 const SKIP: Record<string, string> = {
@@ -10,7 +15,7 @@ const SKIP: Record<string, string> = {
   "views/VoiceEngines.tsx": "Azure label",
 };
 const GERMAN = ["components", "views"]
-  .flatMap((dir) => fs.readdirSync(path.join(__dirname, "..", dir)).filter((f) => f.endsWith(".tsx")).map((f) => `${dir}/${f}`))
+  .flatMap((dir) => fs.readdirSync(new URL(`${dir}/`, src)).filter((f: string) => f.endsWith(".tsx")).map((f) => `${dir}/${f}`))
   .filter((f) => !SKIP[f])
   .sort();
 
@@ -27,7 +32,7 @@ describe("Deutsch überall", () => {
 
   for (const file of GERMAN) {
     it(`${file} has no fixed English text`, () => {
-      expect(untranslated(fs.readFileSync(path.join(__dirname, "..", file), "utf8"))).toEqual([]);
+      expect(untranslated(fs.readFileSync(new URL(file, src), "utf8"))).toEqual([]);
     });
   }
 });
