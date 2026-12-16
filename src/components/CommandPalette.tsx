@@ -80,7 +80,7 @@ export function CommandPalette() {
     const views: View[] = ["overview", "tasks", "review", "pins", "loops", "workspace", "accounts", "usage", "history", "security", "settings"];
     for (const v of views) list.push({ id: `v-${v}`, group: en ? "Go to" : "Gehe zu", label: viewLabel(v, en), run: () => st.setView(v) });
     const layouts: [LayoutMode, string][] = [["1", L("Ein Fenster", "Single pane")], ...(["2", "3", "4", "5", "6", "7", "8"] as const).map((n): [LayoutMode, string] => [n, L(`${n} Fenster`, `${n} panes`)]), ["tabs", L("Reiter", "Tabs")]];
-    for (const [m, label] of layouts) list.push({ id: `l-${m}`, group: "Layout", label: `Layout: ${label}`, run: () => st.setMode(m) });
+    for (const [m, label] of layouts) list.push({ id: `l-${m}`, group: L("Anordnung", "Layout"), label: `${L("Anordnung", "Layout")}: ${label}`, run: () => st.setMode(m) });
     return list;
   }, [order, sessions, projects, accounts, templates, en]);
 

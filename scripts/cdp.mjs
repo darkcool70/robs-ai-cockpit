@@ -1,10 +1,12 @@
 // Local test WebView integration checks. Use only an isolated test data directory.
 import fs from "node:fs/promises";
 
-export async function connect(port = 9230) {
+export async function connect(port = 9230, hash = null) {
   const tabs = await fetch(`http://127.0.0.1:${port}/json`).then(r => r.json());
-  // The main window, not the heads-up notification window (#hud) of the same app.
-  const tab = tabs.find(t => t.type === "page" && !t.url.includes("#hud") && (t.url.includes("tauri.localhost") || t.url.includes("localhost:1420")));
+  // The main window, not the heads-up window (#hud) or the quick-chat bar (#bar) of the same app –
+  // unless `hash` asks for one of those.
+  const ours = t => t.type === "page" && (t.url.includes("tauri.localhost") || t.url.includes("localhost:1420"));
+  const tab = tabs.find(t => ours(t) && (hash ? t.url.endsWith(hash) : !t.url.includes("#hud") && !t.url.includes("#bar")));
   if (!tab) throw new Error("Cockpit test WebView not found");
   const ws = new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });

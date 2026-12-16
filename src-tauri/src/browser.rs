@@ -42,7 +42,7 @@ pub fn dock(app: &AppHandle, label: &str, url: Option<&str>, x: f64, y: f64, w: 
     let (w, h) = (w.max(40.0), h.max(40.0));
     if let Some(v) = app.get_webview(label) {
         if let Some(u) = url {
-            let u = crate::web::check_url(u).map_err(AppError::invalid)?;
+            let u = crate::web::check_dock_url(u).map_err(AppError::invalid)?;
             if v.url().map(|cur| cur.as_str() != u).unwrap_or(true) {
                 v.navigate(u.parse().map_err(|e| AppError::invalid(format!("not a web address: {e}")))?).map_err(|e| AppError::other(e.to_string()))?;
             }
@@ -55,7 +55,7 @@ pub fn dock(app: &AppHandle, label: &str, url: Option<&str>, x: f64, y: f64, w: 
     if !visible {
         return Ok(());
     }
-    let url = crate::web::check_url(url.ok_or_else(|| AppError::invalid("no address"))?).map_err(AppError::invalid)?;
+    let url = crate::web::check_dock_url(url.ok_or_else(|| AppError::invalid("no address"))?).map_err(AppError::invalid)?;
     let parsed: tauri::Url = url.parse().map_err(|e| AppError::invalid(format!("not a web address: {e}")))?;
     let window = app.get_window("main").ok_or_else(|| AppError::other("no main window"))?;
     window

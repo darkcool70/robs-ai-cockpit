@@ -19,6 +19,8 @@ import { Inspector } from "./Inspector";
 import { AccountChip } from "./AccountChip";
 import { WorkspaceHint } from "@pro/FirstSteps";
 import { useT } from "../lib/lang";
+import { SetupCard, useSetupInput } from "./Onboarding";
+import { setupDone, useOnboardingState } from "../lib/onboarding";
 
 /** Panes per row: up to 3 side by side, then two rows (5 = 3+2, 8 = 4+4). */
 export function rowsFor(n: number): number[] {
@@ -374,6 +376,10 @@ function PaneView({ index, id }: { index: number; id: string | null }) {
   const dropFiles = useApp((s) => s.drag?.id === "__files__");
   const dragging = useApp((s) => !!s.drag);
   const hidden = useApp((s) => s.order.filter((x) => !s.panes.includes(x)).length);
+  const setupInput = useSetupInput();
+  const onbChat = useOnboardingState().chatUsed;
+  const noSessions = useApp((s) => Object.keys(s.sessions).length === 0);
+  const needSetup = index === 0 && !setupDone(setupInput, onbChat) && noSessions;
 
   if (!id || !session) {
     return (
@@ -391,7 +397,7 @@ function PaneView({ index, id }: { index: number; id: string | null }) {
             <X size={13} />
           </IconButton>
         )}
-        <SquareDashed size={22} className={dropHere ? "text-accent" : "text-line-strong"} />
+        {needSetup && !dragging ? <SetupCard /> : <SquareDashed size={22} className={dropHere ? "text-accent" : "text-line-strong"} />}
         {dragging ? (
           <span className="text-[12px] text-accent">{t(`Loslassen, um sie in Fenster ${index + 1} zu zeigen`, `Drop to show it in pane ${index + 1}`)}</span>
         ) : (

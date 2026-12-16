@@ -19,7 +19,6 @@ export function NewSessionDialog() {
   const settings = useApp((s) => s.settings);
   const createSession = useApp((s) => s.createSession);
   const toast = useApp((s) => s.toast);
-  const setView = useApp((s) => s.setView);
   const { t } = useT();
 
   const [accountId, setAccountId] = useState<string>("");
@@ -123,6 +122,20 @@ export function NewSessionDialog() {
     }
   };
 
+  // The store's addProject makes the new project the active one: pick that one in the dialog too.
+  const pickFolder = async () => {
+    const dir = await openDialog({ directory: true, title: t("Projektordner für diese Sitzung", "Project folder for this session") });
+    if (typeof dir !== "string") return;
+    const before = useApp.getState().activeProjectId;
+    await useApp.getState().addProject(dir);
+    const st = useApp.getState();
+    const id = st.activeProjectId;
+    if (id && st.projects.some((p) => p.id === id) && (id !== before || st.projects.find((p) => p.id === id)?.path === dir)) {
+      setProjectId(id);
+      applyDefaults(id);
+    }
+  };
+
   const submit = async () => {
     if (!account || busy) return;
     if (opts.options.autonomy === "full" && !window.confirm(t("Voller Zugriff überspringt jede Rückfrage und jede Sandbox. Nur in einer Wegwerf-Umgebung nutzen. Trotzdem starten?", "Full access skips every permission check and sandbox. Only use it in a disposable environment. Start anyway?"))) return;
@@ -132,7 +145,7 @@ export function NewSessionDialog() {
       if (newWt.trim() && project) {
         const wt = await api.gitWorktreeAdd(project.id, newWt.trim());
         dir = wt.path;
-        toast(t(`Worktree ${wt.branch} angelegt`, `Worktree ${wt.branch} created`), "ok");
+        toast(t(`Arbeitskopie ${wt.branch} angelegt`, `Worktree ${wt.branch} created`), "ok");
       }
       const options = cleanOptions(opts.options);
       if (saveDefault && project) {
@@ -184,7 +197,9 @@ export function NewSessionDialog() {
       {accounts.length === 0 ? (
         <div className="space-y-3 text-[12.5px] text-muted">
           <p>{t("Noch keine Kontoprofile. Leg deine Claude- und Codex-Konten an und melde dich zuerst mit dem offiziellen CLI an.", "No account profiles yet. Add your Claude and Codex accounts and log in with the official CLI first.")}</p>
-          <Button variant="primary" onClick={() => { close(); setView("accounts"); }}>{t("Konten öffnen", "Open Accounts")}</Button>
+          <div className="flex gap-2">
+            <Button variant="primary" onClick={() => { close(); useApp.getState().setView("accounts"); }}>{t("Konto hinzufügen", "Add account")}</Button>
+          </div>
         </div>
       ) : (
         <div
@@ -233,7 +248,15 @@ export function NewSessionDialog() {
             </div>
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label={t("Projektordner", "Project folder")} hint={project ? project.path : t("Kein Projekt: startet in deinem Benutzerordner (nicht empfohlen)", "No project: starts in your home folder (not recommended)")}>
+            <Field
+              label={t("Projektordner", "Project folder")}
+              hint={project ? project.path : (
+                <span className="flex items-center gap-2">
+                  <span>{t("Kein Projekt: startet in deinem Benutzerordner (nicht empfohlen)", "No project: starts in your home folder (not recommended)")}</span>
+                  <Button size="sm" type="button" onClick={() => void pickFolder()}><FolderOpen size={11} /> {t("Ordner wählen", "Choose folder")}</Button>
+                </span>
+              )}
+            >
               <div className="flex gap-1.5">
                 <Select className="min-w-0 flex-1" value={projectId} onChange={(e) => { setProjectId(e.target.value); applyDefaults(e.target.value); }}>
                   <option value="">{t("(keins – Benutzerordner)", "(none — home directory)")}</option>
@@ -254,11 +277,11 @@ export function NewSessionDialog() {
                 <Select value={cwd} onChange={(e) => { setCwd(e.target.value); setNewWt(""); }} disabled={!!newWt}>
                   <option value="">{project.path}</option>
                   {worktrees.filter((w) => !w.isMain).map((w) => (
-                    <option key={w.path} value={w.path}>worktree: {w.branch ?? w.path}</option>
+                    <option key={w.path} value={w.path}>{t("Arbeitskopie", "worktree")}: {w.branch ?? w.path}</option>
                   ))}
                 </Select>
               </Field>
-              <Field label={t("… oder ein eigener Git-Worktree", "…or an isolated git worktree")} hint={worktrees.length ? t(".worktrees/<name> auf einem neuen Branch", `.worktrees/<name> on a new branch`) : t("Das Projekt ist kein Git-Repository", "Project is not a git repository")}>
+              <Field label={t("… oder eine eigene Arbeitskopie (Git-Worktree)", "…or an isolated working copy (git worktree)")} hint={worktrees.length ? t("Eigene Arbeitskopie, damit sich Agenten nicht in die Quere kommen, im Ordner .worktrees auf einem neuen Branch", "Own working copy so agents don't get in each other's way, in the .worktrees folder on a new branch") : t("Das Projekt ist kein Git-Repository", "Project is not a git repository")}>
                 <div className="flex items-center gap-1.5">
                   <GitBranch size={13} className="text-faint" />
                   <Input className="flex-1" value={newWt} onChange={(e) => setNewWt(e.target.value.replace(/[^A-Za-z0-9._-]/g, "-"))} placeholder={t("z. B. claude-feature", "e.g. claude-feature")} disabled={!worktrees.length} />

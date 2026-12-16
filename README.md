@@ -56,6 +56,14 @@ was changed where. The cockpit turns that into one calm dashboard.
 
 ## A tour
 
+### A plain chat — and a chat bar over every program · new in 0.5
+
+Not everyone wants terminals and boards. **Chat** at the top of the sidebar is a normal AI chat:
+conversations on the left, answers as bubbles, dictation, attached files, copy and read aloud,
+settings for speed, answer length and tone. It runs on your own Claude or Codex login.
+**Ctrl+Alt+Space** brings the same chat as a slim bar over whatever program is in front — ask,
+read the answer, press Esc. A first start walks you through it in three steps (“Los geht's”).
+
 ### Atlas: an AI operator you talk to, on a shared whiteboard · *Pro* · new in 0.4
 <img src="docs/images/atlas-room.png" alt="Atlas at work on example data: a board in sections with a live web page, key numbers, a funnel chart, a hypothesis with evidence for and against, two crew agents with live terminals and their changes; on the right the chat with card references and a next step to accept" width="100%" />
 

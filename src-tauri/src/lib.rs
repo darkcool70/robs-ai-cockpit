@@ -11,6 +11,7 @@ pub mod error;
 pub mod extras;
 pub mod failure;
 pub mod git;
+pub mod chatbar;
 pub mod hud;
 pub mod journal;
 pub mod mcp;
@@ -120,9 +121,33 @@ fn cleanup_run_dirs(conn: &rusqlite::Connection) {
     }
 }
 
+/// A message box before the app is up (nothing else can show anything yet).
+fn fatal(text: &str) {
+    eprintln!("{text}");
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+        let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        let (t, c) = (wide(text), wide("Robs AI Cockpit"));
+        unsafe {
+            MessageBoxW(std::ptr::null_mut(), t.as_ptr(), c.as_ptr(), MB_OK | MB_ICONERROR);
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let conn = db::open(&paths::db_path()).expect("failed to open cockpit database");
+    let conn = match db::open(&paths::db_path()) {
+        Ok(c) => c,
+        Err(e) => {
+            // A locked or broken database used to end the app without a word.
+            fatal(&format!(
+                "Robs AI Cockpit kann seine Datenbank nicht öffnen:\n{}\n\n{e}\n\nLäuft das Cockpit schon (Taskleiste, Infobereich)? Sonst den Rechner neu starten und es noch einmal versuchen.",
+                paths::db_path().display()
+            ));
+            std::process::exit(1);
+        }
+    };
     // Remember what was running before it is marked stopped, so the UI can offer to resume it:
     // the list written at a clean exit, plus whatever the database still shows as live (a crash
     // or a Windows restart never reaches the exit hook). Agents only, in folders that still exist.
@@ -311,6 +336,11 @@ pub fn run() {
             commands::delete_app_data,
             commands::hud_layout,
             commands::focus_main,
+            commands::bar_toggle,
+            commands::bar_show,
+            commands::bar_hide,
+            commands::bar_layout,
+            commands::chat_dir,
             commands::activity_recent_files,
             commands::activity_timeline,
             commands::file_open,

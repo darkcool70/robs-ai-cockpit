@@ -14,6 +14,12 @@ export function isMuted(): boolean {
   return useApp.getState().settings.voiceMuted === true;
 }
 
+/** The name to show or speak: the operator, else the first named assistant, else „Computer“. */
+export function assistantName(): string {
+  const list = useApp.getState().assistants;
+  return list.find((a) => a.power === "operator" && a.name)?.name || list.find((a) => a.name)?.name || "Computer";
+}
+
 /** Names the operator answers to, so „Atlas, sei still“ counts. */
 function names(): string[] {
   const op = useApp.getState().assistants.find((a) => a.power === "operator")?.name;
@@ -38,7 +44,7 @@ export async function applySpeechControl(cmd: SpeechControl, opts: { sessionId?:
   }
   const sessionId = opts.sessionId ?? voiceHooks.operatorSession?.() ?? null;
   if (eff.say && !opts.quiet) {
-    const name = (sessionId && useApp.getState().sessions[sessionId]?.name) || "Atlas";
+    const name = (sessionId && useApp.getState().sessions[sessionId]?.name) || assistantName();
     speak(eff.say, { sessionId, name, onEnd: opts.then });
   } else if (opts.then) window.setTimeout(opts.then, 300);
 }

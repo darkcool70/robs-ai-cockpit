@@ -15,6 +15,7 @@ import { ago, agoDe } from "../lib/format";
 import { Badge, Button, Card, Field, Kbd, Meter, SectionTitle, Select, cx } from "../components/ui";
 import { VoiceSettings } from "./VoiceSettings";
 import { VoiceEngines } from "./VoiceEngines";
+import { assistantName } from "../lib/mute";
 import { muteTitle } from "../components/MuteButton";
 import { useT } from "../lib/lang";
 import { catalogDe } from "../lib/catalogDe";
@@ -273,7 +274,7 @@ export function VoiceView() {
             </Toggle>
             {settings.voiceWakeWord === true && (
               <div className="mt-2 grid gap-2">
-                <Field label={t("Weckwort", "Wake phrase")} hint={t("Der Name, auf den es hört – „Hey“ / „Okay“ davor gehen auch. Mehrere durch Komma (z. B. „Atlas, Jarvis, Computer“). Standard: der Name deines Operators – „Computer“ nur, wenn es keinen Operator gibt.", "The name it answers to — “Hey” / “Okay” in front work too. Comma separated for several (e.g. “Atlas, Jarvis, Computer”). Default: your operator's name — “Computer” only when there is no operator.")}>
+                <Field label={t("Weckwort", "Wake phrase")} hint={t(`Der Name, auf den es hört – „Hey“ / „Okay“ davor gehen auch. Mehrere durch Komma (z. B. „${[...new Set([assistantName(), "Jarvis", "Computer"])].join(", ")}“). Standard: der Name deines Operators – „Computer“ nur, wenn es keinen Operator gibt.`, `The name it answers to — “Hey” / “Okay” in front work too. Comma separated for several (e.g. “${[...new Set([assistantName(), "Jarvis", "Computer"])].join(", ")}”). Default: your operator's name — “Computer” only when there is no operator.`)}>
                   <input
                     defaultValue={(settings.voiceWakeWords as string) ?? ""}
                     placeholder={wakeWords().join(", ")}

@@ -1903,6 +1903,8 @@ const SETTING_KEYS: &[&str] = &[
     "eventBundleSeconds",
     // what sessions the cockpit starts do with messages from other Claude sessions: accept / hold / refuse (default)
     "claudeCrossSession",
+    // simple chat and the quick-chat bar over every program (lib/chat.ts, chatbar.rs)
+    "chatThreads", "chatAccountId", "chatModel", "chatLength", "chatTone", "chatSpeak", "chatPartner", "chatBarHotkey", "chatBarOnStart",
 ];
 
 #[tauri::command(async)]
@@ -2051,6 +2053,36 @@ pub fn hud_layout(app: AppHandle, height: f64, width: Option<f64>) -> AppResult<
 #[tauri::command(async)]
 pub fn focus_main(app: AppHandle) -> AppResult<()> {
     crate::hud::focus_main(&app)
+}
+
+/// Quick-chat bar over every program (chatbar.rs): shown and in front → hidden, else shown with the focus.
+#[tauri::command(async)]
+pub fn bar_toggle(app: AppHandle) -> AppResult<bool> {
+    crate::chatbar::toggle(&app)
+}
+
+#[tauri::command(async)]
+pub fn bar_show(app: AppHandle, focus: Option<bool>) -> AppResult<()> {
+    crate::chatbar::show(&app, focus.unwrap_or(true))
+}
+
+#[tauri::command(async)]
+pub fn bar_hide(app: AppHandle) -> AppResult<()> {
+    crate::chatbar::hide(&app)
+}
+
+#[tauri::command(async)]
+pub fn bar_layout(app: AppHandle, width: f64, height: f64) -> AppResult<()> {
+    crate::chatbar::layout(&app, width, height)
+}
+
+/// The folder chats run in (`~/.ai-cockpit/chat`), made on first use: a chat is a CLI
+/// session and needs a working directory of its own, away from any project.
+#[tauri::command(async)]
+pub fn chat_dir() -> AppResult<String> {
+    let dir = paths::root().join("chat");
+    std::fs::create_dir_all(&dir).map_err(|e| AppError::other(format!("could not create {}: {e}", dir.display())))?;
+    Ok(dir.to_string_lossy().into_owned())
 }
 
 // ---------------------------------------------------------------------------

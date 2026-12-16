@@ -104,8 +104,12 @@ pub fn claude_session_settings(exe: &Path, run_dir: &Path, statusline: bool, det
     };
     let mut hooks = Map::new();
     let extra = http.map(|_| PERMISSION_EVENT);
+    // Claude Code runs SessionStart only as a command hook (seen with 2.1.336: never over HTTP) –
+    // without it the cockpit took a running session for one that never started.
+    let command = json!({ "type": "command", "command": hook_cmd, "timeout": 10 });
     for ev in HOOK_EVENTS.iter().copied().filter(|e| stop_failure || *e != "StopFailure").chain(extra) {
-        hooks.insert(ev.to_string(), json!([{ "hooks": [handler.clone()] }]));
+        let h = if ev == "SessionStart" { &command } else { &handler };
+        hooks.insert(ev.to_string(), json!([{ "hooks": [h.clone()] }]));
     }
     let mut v = json!({ "hooks": hooks });
     if statusline {
@@ -334,7 +338,7 @@ mod tests {
     #[test]
     fn the_hook_bus_sends_every_event_over_http_with_the_token_from_the_environment() {
         let v = claude_session_settings(Path::new("a"), Path::new("b"), true, false, true, Some("http://127.0.0.1:5000/hook"));
-        for ev in HOOK_EVENTS.iter().chain([&PERMISSION_EVENT]) {
+        for ev in HOOK_EVENTS.iter().chain([&PERMISSION_EVENT]).filter(|e| **e != "SessionStart") {
             let h = &v["hooks"][*ev][0]["hooks"][0];
             assert_eq!(h["type"], "http", "{ev}");
             assert_eq!(h["url"], "http://127.0.0.1:5000/hook");
@@ -342,7 +346,12 @@ mod tests {
             assert_eq!(h["allowedEnvVars"][0], HOOK_TOKEN_ENV);
             assert!(h["timeout"].as_u64().unwrap() <= 5, "a dead endpoint must not hold the CLI");
         }
-        assert!(!v.to_string().contains("sink hook"), "no process per event");
+        // SessionStart: once per start, and only as a command hook does Claude run it
+        let start = &v["hooks"]["SessionStart"][0]["hooks"][0];
+        assert_eq!(start["type"], "command");
+        assert!(start["command"].as_str().unwrap().contains("sink hook"));
+        let per_event = v.to_string().matches("sink hook").count();
+        assert_eq!(per_event, 1, "no process per event – only the start");
         assert!(v["statusLine"]["command"].as_str().unwrap().contains("sink statusline"), "the status line stays a command");
         assert!(supports_http_hooks(Some("2.1.330 (Claude Code)")) && !supports_http_hooks(Some("2.0.10")) && !supports_http_hooks(None));
     }

@@ -6,6 +6,7 @@ import { reconcileTasks, useApp } from "../store";
 import { pushNow } from "./notify";
 import { buildReport } from "./report";
 import { duration } from "./format";
+import { isChatSession } from "./chatModel";
 
 // ---------------------------------------------------------------------------
 // Settings shapes
@@ -45,7 +46,7 @@ export function budgets(settings: Record<string, unknown>): Budgets {
 /** Is this agent free for the next task? Running, idle or waiting, nothing queued, no task. */
 export function agentFree(s: Session, tasks: Task[]): boolean {
   const rt = s.runtime;
-  if (s.kind !== "agent" || !rt?.running || rt.pendingInput) return false;
+  if (s.kind !== "agent" || isChatSession(s) || !rt?.running || rt.pendingInput) return false;
   if (rt.status !== "waiting-for-input" && rt.status !== "idle") return false;
   return !tasks.some((t) => t.status === "running" && t.sessionId === s.id);
 }
@@ -271,7 +272,7 @@ export function initWorkflow() {
     if (st.tasks !== prev.tasks || st.sessions !== prev.sessions) reconcileTasks();
     void dispatchTick();
     for (const s of Object.values(st.sessions)) {
-      if (s.kind === "agent" && turnJustEnded(s, prev.sessions[s.id])) void runTestsFor(s);
+      if (s.kind === "agent" && !isChatSession(s) && turnJustEnded(s, prev.sessions[s.id])) void runTestsFor(s);
     }
   });
   window.setInterval(() => {

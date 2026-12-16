@@ -67,6 +67,8 @@ jobs:
             The installer is not code-signed yet — Windows SmartScreen may warn: *More info → Run anyway*.
 
             Requires Windows 11 and at least one of the official CLIs (`claude`, `codex`) on your PATH.
+
+            **First start:** install Claude Code (`npm i -g @anthropic-ai/claude-code` or the native installer) or Codex (`npm i -g @openai/codex`) and log in once in a terminal. Then open the cockpit: “Los geht's” walks you through account and first chat. **Ctrl+Alt+Space** opens the quick chat over any program.
           releaseDraft: true
           prerelease: false
           args: ${{ env.HAS_PRO_TOKEN == 'true' && '--features pro' || '' }}

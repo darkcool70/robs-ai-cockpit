@@ -729,6 +729,13 @@ export const api = {
   accountStatusTerminal: (id: string, cols: number, rows: number) =>
     invoke<Session>("account_status_terminal", { id, cols, rows }),
 
+  /** Quick-chat bar over every program (chatbar.rs). */
+  barToggle: () => invoke<boolean>("bar_toggle"),
+  barShow: (focus = true) => invoke<void>("bar_show", { focus }),
+  barHide: () => invoke<void>("bar_hide"),
+  barLayout: (width: number, height: number) => invoke<void>("bar_layout", { width, height }),
+  /** The folder chats run in (made on first use). */
+  chatDir: () => invoke<string>("chat_dir"),
   sessionCreate: (input: {
     accountId: string;
     projectId?: string | null;

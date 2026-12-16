@@ -45,8 +45,8 @@ export function Cheatsheet() {
     [t("Alt + ziehen", "Alt + drag"), t("Karte ohne Einrasten an Hilfslinien bewegen", "Move a card without snapping to the guides")],
   ];
   const voice: [string, string][] = [
-    ["Ctrl Shift M", t("Stumm / Ton an – nur die Stimme, das Mikrofon arbeitet weiter", "Stumm / Ton an — the voice only, the microphone keeps working")],
-    ...(stop ? [[prettyHotkey(stop), t("Stopp, in jedem Programm: alles still (läuft nichts: stumm / Ton an)", "Stopp, in any program: silence everything (nothing running: mute / unmute)")] as [string, string]] : []),
+    ["Ctrl Shift M", t("Stumm / Ton an – nur die Stimme, das Mikrofon arbeitet weiter", "Mute / unmute — the voice only, the microphone keeps working")],
+    ...(stop ? [[prettyHotkey(stop), t("Stopp, in jedem Programm: alles still (läuft nichts: stumm / Ton an)", "Stop, in any program: silence everything (nothing running: mute / unmute)")] as [string, string]] : []),
     ...(main ? [[prettyHotkey(main), t("Diktieren (antippen = Start/Stopp, halten = Sprechtaste)", "Dictate (tap = start/stop, hold = push-to-talk)")] as [string, string]] : []),
     ...(mod ? [[`${prettyHotkey(mod)} + 1 … 8`, t("In Fenster 1 … 8 diktieren", "Dictate into pane 1 … 8")] as [string, string]] : []),
     ...(settings.voicePickWhileRecording !== false ? [["1 … 8 · ← →", t("Während der Aufnahme: Ziel wechseln", "While recording: switch the target")] as [string, string], ["Enter / Esc", t("Während der Aufnahme: senden / abbrechen", "While recording: send / cancel")] as [string, string]] : []),

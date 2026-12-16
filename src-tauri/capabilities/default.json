@@ -5,6 +5,7 @@
   "windows": [
     "main",
     "hud",
+    "bar",
     "presenter"
   ],
   "permissions": [
@@ -15,6 +16,7 @@
     "dialog:allow-message",
     "core:window:allow-request-user-attention",
     "core:window:allow-set-title",
+    "core:window:allow-start-dragging",
     "core:window:allow-destroy",
     "global-shortcut:allow-register",
     "global-shortcut:allow-unregister",

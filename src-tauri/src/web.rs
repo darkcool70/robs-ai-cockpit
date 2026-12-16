@@ -53,6 +53,25 @@ pub fn check_url(u: &str) -> Result<String, String> {
     Ok(u.to_string())
 }
 
+/// The address of a browser card on the board (`browser::dock`): everything `check_url` lets through, plus
+/// the machine's own dev server — `http://localhost:<port>`, `http://127.0.0.1:<port>`, `http://[::1]:<port>`
+/// (the port is required: a dev server always has one). Nothing else local, no `file:`. Not for
+/// fetching: `check_url` stays the border of the web search and the link previews.
+pub fn check_dock_url(u: &str) -> Result<String, String> {
+    let t = u.trim();
+    if let Some(rest) = t.strip_prefix("http://") {
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or("").to_lowercase();
+        let host_port = if let Some(v6) = authority.strip_prefix("[::1]:") { Some(("::1", v6)) } else { authority.split_once(':') };
+        if let Some((host, port)) = host_port {
+            let port_ok = !port.is_empty() && port.len() <= 5 && port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok_and(|p| p > 0);
+            if matches!(host, "localhost" | "127.0.0.1" | "::1") && port_ok {
+                return Ok(t.to_string());
+            }
+        }
+    }
+    check_url(u)
+}
+
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(15))).http_status_as_error(false).max_redirects(5).build().new_agent()
 }
@@ -491,6 +510,33 @@ mod tests {
             assert!(check_url(bad).is_err(), "{bad}");
         }
         assert!(check_url("http://172.40.0.1").is_ok(), "172.40 is public");
+    }
+
+    #[test]
+    fn a_browser_card_may_show_the_local_dev_server() {
+        for ok in ["http://localhost:3000", "http://localhost:5173/", "http://127.0.0.1:8080/index.html?x=1#top", "http://[::1]:4321/", "  http://LOCALHOST:3000/a  ", "http://localhost:65535"] {
+            assert_eq!(check_dock_url(ok).as_deref(), Ok(ok.trim()), "{ok}");
+        }
+        // the public web as before
+        assert!(check_dock_url("https://developer.mozilla.org/").is_ok());
+        assert!(check_dock_url("http://example.com:8080/x").is_ok());
+    }
+
+    #[test]
+    fn a_browser_card_may_not_show_anything_else_local() {
+        for bad in [
+            "http://localhost", "http://localhost/", "http://127.0.0.1", "http://[::1]", "http://[::1]/x",
+            "http://localhost:", "http://localhost:0", "http://localhost:70000", "http://localhost:80a", "http://localhost:3000.evil.example",
+            "https://localhost:3000", "http://evil.example@localhost:3000", "http://user:pw@127.0.0.1:3000",
+            "http://127.0.0.2:3000", "http://0.0.0.0:3000", "http://192.168.1.1:80", "http://10.0.0.8:3000", "http://172.20.0.1:8080", "http://intranet:3000", "http://app.localhost:3000", "http://printer.local:631",
+            "file:///C:/site/index.html", "ftp://a.b", "javascript:alert(1)", "data:text/html,hi", "",
+        ] {
+            assert!(check_dock_url(bad).is_err(), "{bad}");
+        }
+        // the search border is untouched
+        for local in ["http://localhost:3000", "http://127.0.0.1:5173", "http://[::1]:8080"] {
+            assert!(check_url(local).is_err(), "{local} stays closed for search and previews");
+        }
     }
 
     #[test]

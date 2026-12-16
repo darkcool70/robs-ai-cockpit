@@ -2,6 +2,7 @@ import type { View } from "../store";
 
 /** Names of the main views: German unless the voice language is English (as elsewhere in the app). */
 const LABELS: Partial<Record<View, [de: string, en: string]>> = {
+  chat: ["Chat", "Chat"],
   overview: ["Übersicht", "Overview"],
   workspace: ["Arbeitsbereich", "Workspace"],
   assistants: ["Assistenten", "Assistants"],

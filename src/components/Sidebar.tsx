@@ -1,5 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { BarChart3, FolderPlus, History, LayoutGrid, Settings, Shield, Users, FolderOpen, Trash2, Gauge, Repeat, KanbanSquare, GitPullRequestDraft, Pin, Sparkles, AudioLines } from "lucide-react";
+import { BarChart3, FolderPlus, History, LayoutGrid, Settings, Shield, Users, FolderOpen, Trash2, Gauge, Repeat, KanbanSquare, GitPullRequestDraft, Pin, Sparkles, AudioLines, MessageCircle } from "lucide-react";
 import { useApp, type View } from "../store";
 import { api } from "../lib/api";
 import { sessionDrag } from "../lib/drag";
@@ -10,6 +10,7 @@ import { viewLabel } from "../lib/viewLabels";
 import logo from "../logo.png";
 
 const NAV: { view: View; icon: typeof LayoutGrid }[] = [
+  { view: "chat", icon: MessageCircle },
   { view: "overview", icon: Gauge },
   { view: "workspace", icon: LayoutGrid },
   { view: "assistants", icon: Sparkles },

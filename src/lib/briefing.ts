@@ -5,6 +5,7 @@ import { useApp } from "../store";
 import { turnJustEnded } from "./workflow";
 import { phrase, speak } from "./tts";
 import { speakModeOf, spokenText } from "./speakPolicy";
+import { isChatSession } from "./chatModel";
 
 export interface AwayLog {
   finished: string[];
@@ -56,7 +57,7 @@ export function initBriefing() {
   useApp.subscribe((st, prev) => {
     if (awaySince === null || st.sessions === prev.sessions) return;
     for (const s of Object.values(st.sessions)) {
-      if (s.kind !== "agent") continue;
+      if (s.kind !== "agent" || isChatSession(s)) continue;
       const before = prev.sessions[s.id];
       if (s.runtime?.notice && s.runtime.notice !== before?.runtime?.notice) log.asking.push(s.name);
       else if (turnJustEnded(s, before)) log.finished.push(s.name);

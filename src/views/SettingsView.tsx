@@ -9,6 +9,7 @@ import { AUTONOMY } from "../lib/models";
 import { PROVIDERS } from "../lib/providers";
 import { ProSettings } from "@pro/ProSettings";
 import { useT } from "../lib/lang";
+import { assistantName } from "../lib/mute";
 import { AppearanceSettings, BudgetSettings, RemoteSettings, TestsSettings, UpdateSettings } from "./SettingsExtras";
 
 export function SettingsView() {
@@ -19,6 +20,7 @@ export function SettingsView() {
   const [settings, setSettings] = useState<Record<string, unknown>>({});
   const [prices, setPrices] = useState<Price[]>([]);
   const [dirty, setDirty] = useState(false);
+  const [pathOpen, setPathOpen] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     api.settingsGet().then(setSettings).catch(() => {});
@@ -59,34 +61,40 @@ export function SettingsView() {
       <div className="mx-auto max-w-[900px] space-y-4 p-5">
         <h1 className="text-[16px] font-semibold">{t("Einstellungen", "Settings")}</h1>
 
-        <ProSettings />
+        <AppearanceSettings settings={settings} put={put} />
 
-        {__PRO__ && (
-          <Card className="space-y-3 p-3 text-[12.5px]">
-            <SectionTitle>Whiteboard</SectionTitle>
-            <label className="flex items-start gap-2">
-              <input type="checkbox" checked={bool("boardWheelZoom", false)} onChange={(e) => void put("boardWheelZoom", e.target.checked)} className="mt-0.5" />
-              <span>
-                {t("Mausrad zoomt das Board (wie Miro)", "Mouse wheel zooms the board (like Miro)")}
-                <span className="block text-[11.5px] text-faint">{t("Aus: Das Rad schiebt das Board, Strg + Rad zoomt. An: Das Rad zoomt um den Zeiger, Umschalt + Rad schiebt seitwärts.", "Off: the wheel moves the board and Ctrl + wheel zooms. On: the wheel zooms around the pointer and Shift + wheel moves sideways.")}</span>
-              </span>
-            </label>
-          </Card>
-        )}
-
-        <Card className="space-y-3 p-3">
-          <SectionTitle>{t("CLI-Programme", "CLI binaries")}</SectionTitle>
+        <Card className="space-y-2 p-3">
+          <SectionTitle>{t("KI-Programme", "AI programs")}</SectionTitle>
           {(["claude", "codex", "copilot", "antigravity"] as const).map((p) => {
             const info = clis.find((c) => c.provider === p);
+            const found = !!info?.path;
             return (
-              <Field key={p} label={t(`Pfad zu ${PROVIDERS[p].label}`, `${PROVIDERS[p].label} path`)} hint={info?.path ? `${t("Gefunden", "Detected")}: ${info.path} (${info.source})` : t("Nicht gefunden", "Not found")}>
-                <Input
-                  className="font-mono"
-                  defaultValue={(settings[`${p}Path`] as string) ?? ""}
-                  placeholder={t("automatisch suchen (PATH und bekannte Installationsorte)", "auto-detect (PATH and known install locations)")}
-                  onBlur={(e) => void put(`${p}Path`, e.target.value.trim())}
-                />
-              </Field>
+              <div key={p} className="space-y-1.5 text-[12.5px]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="w-28 shrink-0 font-medium">{PROVIDERS[p].label}</span>
+                  {found ? (
+                    <span className="text-ok" title={`${info.path} (${info.source})`}>✓ {t("gefunden", "found")}</span>
+                  ) : (
+                    <>
+                      <span className="text-err">✗ {t("nicht gefunden", "not found")}</span>
+                      <code className="truncate text-[11.5px] text-faint">{PROVIDERS[p].install}</code>
+                    </>
+                  )}
+                  <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setPathOpen((o) => ({ ...o, [p]: !o[p] }))}>
+                    {t("Pfad ändern", "Change path")}
+                  </Button>
+                </div>
+                {pathOpen[p] && (
+                  <Field label={t(`Pfad zu ${PROVIDERS[p].label}`, `${PROVIDERS[p].label} path`)} hint={found ? `${t("Gefunden", "Detected")}: ${info.path} (${info.source})` : t("Nicht gefunden", "Not found")}>
+                    <Input
+                      className="font-mono"
+                      defaultValue={(settings[`${p}Path`] as string) ?? ""}
+                      placeholder={t("automatisch suchen (PATH und bekannte Installationsorte)", "auto-detect (PATH and known install locations)")}
+                      onBlur={(e) => void put(`${p}Path`, e.target.value.trim())}
+                    />
+                  </Field>
+                )}
+              </div>
             );
           })}
         </Card>
@@ -195,11 +203,25 @@ export function SettingsView() {
           </label>
         </Card>
 
+        <ProSettings />
+
+        {__PRO__ && (
+          <Card className="space-y-3 p-3 text-[12.5px]">
+            <SectionTitle>Whiteboard</SectionTitle>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" checked={bool("boardWheelZoom", false)} onChange={(e) => void put("boardWheelZoom", e.target.checked)} className="mt-0.5" />
+              <span>
+                {t("Mausrad zoomt das Board (wie Miro)", "Mouse wheel zooms the board (like Miro)")}
+                <span className="block text-[11.5px] text-faint">{t("Aus: Das Rad schiebt das Board, Strg + Rad zoomt. An: Das Rad zoomt um den Zeiger, Umschalt + Rad schiebt seitwärts.", "Off: the wheel moves the board and Ctrl + wheel zooms. On: the wheel zooms around the pointer and Shift + wheel moves sideways.")}</span>
+              </span>
+            </label>
+          </Card>
+        )}
+
         <PushSettings settings={settings} put={put} bool={bool} />
         <TestsSettings settings={settings} put={put} />
         <BudgetSettings settings={settings} put={put} />
         <RemoteSettings settings={settings} put={put} />
-        <AppearanceSettings settings={settings} put={put} />
         <UpdateSettings />
 
         <Card className="space-y-3 p-3 text-[12.5px]">
@@ -329,6 +351,8 @@ export function SettingsView() {
 function PushSettings({ settings, put, bool }: { settings: Record<string, unknown>; put: (k: string, v: unknown) => Promise<void>; bool: (k: string, d?: boolean) => boolean }) {
   const toast = useApp((s) => s.toast);
   const { en, t } = useT();
+  useApp((st) => st.assistants);
+  const name = assistantName();
   const url = typeof settings.pushUrl === "string" ? settings.pushUrl : "";
   const test = async () => {
     try {
@@ -375,8 +399,8 @@ function PushSettings({ settings, put, bool }: { settings: Record<string, unknow
         <input type="checkbox" className="mt-0.5" checked={bool("pushAway")} onChange={(e) => void put("pushAway", e.target.checked)} />
         <span>
           {t(
-            "Eine kurze Zusammenfassung, solange du weg bist („Atlas ist fertig“, „Crew fertig – 2 Änderungen warten auf dich“, rote Tests, eine wartende Frage)",
-            "One short digest while you are away („Atlas ist fertig“, „Crew fertig – 2 Änderungen warten auf dich“, red tests, a question waiting)",
+            `Eine kurze Zusammenfassung, solange du weg bist („${name} ist fertig“, „Crew fertig – 2 Änderungen warten auf dich“, rote Tests, eine wartende Frage)`,
+            `One short digest while you are away („${name} ist fertig“, „Crew fertig – 2 Änderungen warten auf dich“, red tests, a question waiting)`,
           )}
           <span className="block text-[11.5px] text-faint">{t("Nach den Minuten oben ohne Cockpit; höchstens ein Push alle 8 Minuten, jedes Ding einmal. Ersetzt den Warte-Push.", "After the minutes above away from the cockpit; at most one push every 8 minutes, each thing once. Replaces the waiting push.")}</span>
         </span>

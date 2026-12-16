@@ -526,6 +526,11 @@ fn poll_claude(rt: &mut Runtime, db: &Db) {
                 "SessionStart" => rt.session_started = true,
                 _ => {}
             }
+            // any other hook proves the session runs too (a missing SessionStart must not leave it
+            // "not started" while it works)
+            if matches!(event, "UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "Stop" | "StopFailure" | "Notification" | "PermissionRequest") {
+                rt.session_started = true;
+            }
             // a new turn (or a normal end) means the last error is over; StopFailure sets one
             if matches!(event, "UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "Stop") {
                 rt.turn_error = None;
@@ -1524,6 +1529,10 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
             // The journal says what it took along.
             rt.pending_input = None;
             rt.ways.dropped(&rt.id, now, "exit");
+        }
+        // a dialog of a process that is gone cannot be answered any more ("No, exit" was taken)
+        if exited && rt.view.notice.as_deref() == Some(DIALOG_NOTICE) {
+            rt.view.notice = None;
         }
         // --- the journal for CLIs that report no prompt: a turn that began after the typing
         // took what was typed, its end answered it (precise CLIs said so already)

@@ -22,6 +22,7 @@ import { authRecovered, clearIssue, healthUpdate, readIssues, troubledAccounts, 
 import { shouldNotify, type SentLog } from "./lib/notifyDedup";
 import type { Voice } from "./lib/voice";
 import { friendlyError } from "./lib/friendlyError";
+import { readThreads } from "./lib/chatModel";
 
 /** Tray/taskbar attention; unavailable in tests and plain browsers. */
 async function requestAttention() {
@@ -58,7 +59,7 @@ const startedAt: Record<string, number> = {};
 /** Last automatic account switch per session (avoid ping-pong between exhausted accounts). */
 const failoverAt: Record<string, number> = {};
 
-export type View = "overview" | "workspace" | "assistants" | "voice" | "tasks" | "review" | "pins" | "loops" | "accounts" | "history" | "usage" | "security" | "settings";
+export type View = "chat" | "overview" | "workspace" | "assistants" | "voice" | "tasks" | "review" | "pins" | "loops" | "accounts" | "history" | "usage" | "security" | "settings";
 export type LayoutMode = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "tabs";
 
 export const MAX_PANES = 8;
@@ -454,14 +455,16 @@ export const useApp = create<State>((set, get) => ({
     ]);
     const sessions: Record<string, Session> = {};
     for (const s of open) sessions[s.id] = s;
-    const order = open.map((s) => s.id);
+    // chats (Chat view, quick-chat bar) are sessions too, but no panes or sidebar entries
+    const chats = new Set(readThreads(settings.chatThreads).map((t) => t.id));
+    const order = open.map((s) => s.id).filter((id) => !chats.has(id));
     let mode: LayoutMode = "2";
     let panes: (string | null)[] = [];
     if (layout) {
       mode = isLayoutMode(layout.mode) ? layout.mode : "2";
       panes = Array.isArray(layout.panes) ? (layout.panes as (string | null)[]) : [];
     }
-    panes = fitPanes(panes.map((p) => (p && sessions[p] ? p : null)), mode);
+    panes = fitPanes(panes.map((p) => (p && sessions[p] && !chats.has(p) ? p : null)), mode);
     // Fill empty slots with open sessions not yet shown.
     for (const id of order) {
       if (panes.includes(id)) continue;

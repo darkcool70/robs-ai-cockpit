@@ -6,7 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
 ### Added
+- **Chat:** a plain AI chat at the top of the sidebar for everyone who just wants to ask — conversations on the left, answers as bubbles with Markdown, copy and read aloud, dictation, attached files, stop. Settings for account, speed (fast · balanced · thorough), answer length, tone and reading aloud. Each conversation runs as its own Claude or Codex session in `~/.ai-cockpit/chat` (no pane, no sidebar entry) and goes on after a restart; when the AI asks for permission, “Ja / Nein / Ansehen” right in the chat.
+- **Quick-chat bar over every program:** Ctrl+Alt+Space shows a slim chat field bottom centre above the taskbar, over whatever program is in front — type or dictate, the answer appears above it; “Größer” shows the whole conversation, “Im Cockpit öffnen” jumps into the chat, Esc hides it. Shortcut and “show at start” in the chat settings.
+- **“Los geht's” — first start in three steps:** AI program found? (else the install line to copy and “Erneut suchen”) → account logged in → ask in the chat or pick a folder and start an agent. A chip “Einrichtung 1/3” in the status bar until everything is set; the empty workspace shows the next step instead of a dead end. The tour is down to five steps.
+- **Quieter assistant (Pro):** the operator acts first and says in one sentence what changed; it asks only before something irreversible or costly, then as a quick choice; no closing questions, no “Shall I …?”, typed answers at most three sentences. Up to three one-click suggestions under its last answer (never delete, merge, push or stop).
+- **Project command centre (Pro):** “Mit Vorlage beginnen: Projekt-Lagezentrum” — or just tell the assistant you want to build a website — lays out the project like a wall in an investigation room: the running site in the middle (a browser card that may now show your own dev server on `http://localhost:<port>`; web search and pop-outs stay closed to local addresses) and calm zones around it: Plan (Kanban), Ideen, Mindmap, Stichworte, Design & Farben, Entscheidungen, Offene Fragen, Quellen. The tidiness hint now counts per zone.
+- **Colour palette card (Pro):** swatches with names; a click copies the colour value.
 - **Boards with a method (Pro):** three new shapes — Kanban (state and column belong together: tick a task and it moves, drag it and its state follows; the heading says “4 von 3” when too much is in progress), data project (CRISP-DM) and argument (the answer first). Their sections stand there even when empty.
 - **Boards within boards (Pro):** a card that leads to another board shows what is behind it — its result in a sentence, its sections, open questions, tasks done — and “Eintauchen →”. Inside, the way back is at the top, every level one click.
 - **Knowledge folder (Pro):** “Ordnen → Wissensordner” makes real folders in the project (`.cockpit/wissen/`). Put notes and tables in; the cockpit reads their heads (no model, no tokens), writes a one-line-per-file map and a small ontology, and draws them on the board “Wissen” with their connections — stated ones and inferred ones (`kunden_id` ↔ `kunden`), marked as such. Agents look at the map first and read only what fits; the file being read lights up.
@@ -58,6 +66,10 @@ All notable changes to this project are documented here. The format follows
 - **Accounts, usage, history, security and settings speak German too,** as do the status bar, the sidebar's project and session lists, the charts and the Pro license card. English stays one setting away (voice language „en“). The test for text fixed in English now lives in the main app and covers these views.
 
 ### Fixed
+- **“Do you trust this folder?” with Claude Code 2.1:** its cursor starts on “No, exit”, so a plain Enter ended Claude. The cockpit now reads the dialog and moves to the answer you chose: the chat trusts its own empty folder by itself, the assistant's room shows “Ja, vertrauen / Nein” for a new project folder, and the chat's “Ja” picks yes. A dialog of a process that has ended no longer shows as a question.
+- **Chat answers are not agent events:** a chat conversation never pops up “ready for your next command”, is not read out as an agent, gets no tasks or tests and is not a target for voice routing (“weiter an alle”); only its permission questions show up.
+- **A database that cannot be opened** (locked, broken) used to end the app without a word; now a message says what happened and what to try.
+- **Settings for a first start:** appearance and the AI programs first (✓ found / ✗ not found with the install line, the path folded away), licence and whiteboard further down; “update from the source folder” only where that folder exists. “Neue Sitzung” without an account or project offers “Konto hinzufügen” and “Ordner wählen”. The wake word and texts use the operator's name instead of a fixed “Atlas”. Remaining English words in the palette and cheat sheet are German.
 - **Messages sent in quick succession are no longer lost:** the cockpit no longer types a new message into the terminal while the previous one still sits unsent in the CLI's input box; it waits until the CLI took it.
 - **Auto-continue after a usage limit no longer replaces a message you queued meanwhile:** your message goes first and continues the work.
 - **Switching boards no longer loses the last changes (Pro):** every board keeps its own save. The board you leave is written at once (a change on the next board used to cancel its pending save), a board is read only after its own saves are through, and nothing is written while a board is still loading — the assistant is told to try again in a moment instead of writing onto a board that is not there yet.
@@ -628,7 +640,8 @@ First public release.
 - Codex's "Update available" prompt now counts as a dialog: queued text is never typed into it
   (Enter there would run `npm install -g`), and the pane asks you to answer it.
 
-[Unreleased]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.3.1...v0.4.0

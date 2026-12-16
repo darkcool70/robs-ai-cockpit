@@ -89,7 +89,7 @@ async function onWake(command: string) {
   }
   const id = await target();
   if (!id) {
-    useApp.getState().toast("Heard you — but there is no operator and no agent in the focused pane", "info");
+    useApp.getState().toast(useApp.getState().settings.voiceLanguage === "en" ? "Heard you — but there is no operator and no agent in the focused pane" : "Gehört – aber es gibt keinen Operator und keinen Agenten im aktiven Fenster", "info");
     return;
   }
   if (!text) {

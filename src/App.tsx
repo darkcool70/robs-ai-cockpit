@@ -33,6 +33,9 @@ import { VoiceView } from "./views/VoiceView";
 import { initPro } from "@pro/boot";
 import { ReviewView } from "./views/ReviewView";
 import { PinsView } from "./views/PinsView";
+import { ChatView } from "./views/ChatView";
+import { Onboarding } from "./components/Onboarding";
+import { initChat } from "./lib/chat";
 import { Cheatsheet } from "./components/Cheatsheet";
 import { Tour, TOUR_VERSION } from "./components/Tour";
 import { CloseGuard } from "./components/CloseGuard";
@@ -148,6 +151,7 @@ export default function App() {
     initWake().catch(() => {});
     initPro();
     initFileDrop().catch(() => {});
+    initChat().catch(() => {});
     // First start (or an update with new tour steps): show the tour once.
     if (Number(useApp.getState().settings.tourSeen ?? 0) < TOUR_VERSION) window.setTimeout(() => useApp.getState().setTourOpen(true), 800);
     // Phone remote: back on after a restart if it was on — with the keys' expiry (an expired key
@@ -181,6 +185,7 @@ export default function App() {
             <div className={cx("h-full", view !== "workspace" && "hidden")}>
               <Workspace />
             </div>
+            {view === "chat" && <ChatView />}
             {view === "overview" && <OverviewView />}
             {view === "assistants" && <AssistantsView />}
             {view === "voice" && <VoiceView />}
@@ -207,6 +212,7 @@ export default function App() {
       <CommandPalette />
       <Cheatsheet />
       <Tour />
+      <Onboarding />
       <CloseGuard />
       <div className="pointer-events-none fixed right-3 bottom-8 z-[60] flex w-[380px] flex-col gap-2">
         {toasts.map((t) => (

@@ -64,7 +64,7 @@ pub fn layout(app: &AppHandle, height: f64, width: Option<f64>) -> AppResult<()>
 }
 
 #[cfg(windows)]
-fn show_no_activate(w: &tauri::WebviewWindow, x: i32, y: i32, width: i32, height: i32) -> AppResult<()> {
+pub(crate) fn show_no_activate(w: &tauri::WebviewWindow, x: i32, y: i32, width: i32, height: i32) -> AppResult<()> {
     use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_SHOWNOACTIVATE};
     let hwnd = w.hwnd().map_err(|e| AppError::other(e.to_string()))?.0 as _;
     unsafe {
@@ -75,7 +75,7 @@ fn show_no_activate(w: &tauri::WebviewWindow, x: i32, y: i32, width: i32, height
 }
 
 #[cfg(not(windows))]
-fn show_no_activate(w: &tauri::WebviewWindow, x: i32, y: i32, width: i32, height: i32) -> AppResult<()> {
+pub(crate) fn show_no_activate(w: &tauri::WebviewWindow, x: i32, y: i32, width: i32, height: i32) -> AppResult<()> {
     let _ = w.set_size(tauri::PhysicalSize::new(width as u32, height as u32));
     let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
     w.show().map_err(|e| AppError::other(e.to_string()))

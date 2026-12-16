@@ -15,6 +15,7 @@ import { applySpeechControl, isMuted, spokenSpeechControl } from "./mute";
 import { DEFAULT_STOP_HOTKEY, stopActions } from "./stopKey";
 import { closingRemark } from "./talkFlow";
 import { isNoise } from "./noise";
+import { isChatSession } from "./chatModel";
 import { cantAnswer, cantAnswerSpeech, continueLabel, failoverHooks, holdsMessages } from "./cantAnswer";
 
 // Ctrl+Alt+Space is often taken (IMEs, overlays); Alt+Shift+Space is free and clashes with no editor.
@@ -180,7 +181,7 @@ export function routeSpoken(text: string, candidates: RouteCandidate[]): { id: s
 /** Name candidates for spoken routing: session names, unique account names, "pane N". */
 export function routeCandidates(): RouteCandidate[] {
   const st = useApp.getState();
-  const running = Object.values(st.sessions).filter((s) => s.kind === "agent" && s.runtime?.running);
+  const running = Object.values(st.sessions).filter((s) => s.kind === "agent" && !isChatSession(s) && s.runtime?.running);
   const accountCount = new Map<string, number>();
   for (const s of running) if (s.accountId) accountCount.set(s.accountId, (accountCount.get(s.accountId) ?? 0) + 1);
   return running.map((s) => {
@@ -264,7 +265,7 @@ export function pauseOrResume(text: string): "pause" | "resume" | null {
 export function statusReport(): string {
   const st = useApp.getState();
   const en = st.settings.voiceLanguage === "en";
-  const agents = Object.values(st.sessions).filter((s) => s.kind === "agent" && s.runtime?.running);
+  const agents = Object.values(st.sessions).filter((s) => s.kind === "agent" && !isChatSession(s) && s.runtime?.running);
   if (!agents.length) return en ? "No agent is running." : "Es läuft gerade kein Agent.";
   const working = agents.filter((s) => s.runtime?.status === "working");
   const waiting = agents.filter((s) => s.runtime?.status === "waiting-for-input" && s.runtime?.notice);
@@ -373,7 +374,7 @@ export async function runControl(cmd: ControlCommand, then?: () => void): Promis
     case "continue-all": {
       after();
       const msg = typeof st.settings.autoContinueMessage === "string" && st.settings.autoContinueMessage.trim() ? st.settings.autoContinueMessage : "weiter";
-      const waiting = Object.values(st.sessions).filter((s) => s.kind === "agent" && s.runtime?.running && s.runtime.status === "waiting-for-input");
+      const waiting = Object.values(st.sessions).filter((s) => s.kind === "agent" && !isChatSession(s) && s.runtime?.running && s.runtime.status === "waiting-for-input");
       for (const s of waiting) await st.queueInput(s.id, msg);
       return waiting.length ? `"${msg}" → ${waiting.map((s) => s.name).join(", ")}` : "No agent is waiting";
     }
@@ -410,6 +411,9 @@ function desired(): Map<string, string> {
   const map = new Map<string, string>();
   // The stop key works even with dictation off: the assistant can still talk.
   const stop = typeof st.settings.voiceStopHotkey === "string" ? st.settings.voiceStopHotkey : DEFAULT_STOP_HOTKEY;
+  // the quick-chat bar over every program (chatbar.rs) works with dictation off too
+  const bar = typeof st.settings.chatBarHotkey === "string" ? st.settings.chatBarHotkey : DEFAULT_BAR_HOTKEY;
+  if (bar) map.set(bar, "bar");
   if (st.settings.voiceEnabled === false) {
     if (stop) map.set(stop, "stop");
     return map;
@@ -493,6 +497,24 @@ export function voiceChoices(): VoiceChoice[] {
 
 /** Dictation into a text field of the cockpit (task, chat, search…) instead of a terminal. */
 export const FIELD_TARGET = "field";
+/** Dictation for the chat (Chat view, quick-chat bar): the text goes to the chat's field, nothing is sent. */
+export const CHAT_TARGET = "chat";
+let chatSink: ((text: string) => void) | null = null;
+/** The quick-chat bar's shortcut: Ctrl+Alt+Space (AltGr+Space on a German keyboard types nothing). */
+export const DEFAULT_BAR_HOTKEY = "Control+Alt+Space";
+
+/** Microphone of the chat: first call listens, the second (or silence) stops; the text goes to `sink`. */
+export async function dictateToChat(sink: (text: string) => void) {
+  const v = useApp.getState().voice;
+  if (v.state === "recording" && v.target === CHAT_TARGET) {
+    await stopDictation();
+    return;
+  }
+  if (v.state !== "idle") return;
+  chatSink = sink;
+  pressedAt = 0;
+  await startDictation(CHAT_TARGET);
+}
 let field: HTMLInputElement | HTMLTextAreaElement | HTMLElement | null = null;
 
 /** A text field the user is typing in (not the terminal's hidden input). */
@@ -545,7 +567,7 @@ function resolveTarget(target: string): string | null {
   if (pref === "waiting") {
     // The agent that finished most recently is usually the one you want to answer.
     const waiting = Object.values(st.sessions)
-      .filter((s) => s.kind === "agent" && s.runtime?.running && s.runtime.status === "waiting-for-input")
+      .filter((s) => s.kind === "agent" && !isChatSession(s) && s.runtime?.running && s.runtime.status === "waiting-for-input")
       .sort((a, b) => (b.runtime?.turnEndedAt ?? 0) - (a.runtime?.turnEndedAt ?? 0));
     if (waiting[0]) return waiting[0].id;
   }
@@ -660,6 +682,10 @@ export async function stopEverything() {
 }
 
 async function onShortcut(target: string, ev: ShortcutEvent) {
+  if (target === "bar") {
+    if (ev.state === "Pressed") await api.barToggle().catch((e) => useApp.getState().toast(errMsg(e), "error"));
+    return;
+  }
   if (target === "stop") {
     if (ev.state === "Pressed") await stopEverything();
     return;
@@ -930,6 +956,13 @@ export async function stopDictation(send = false) {
     // noise heard in a conversation counts like silence (3 in a row: standby), so it must not reset the count
     const noisy = !!r.text && inTalk && isNoise(r.text, { inConversation: true, names: spokenNames() }).noise;
     if (r.text && !noisy) emptyTurns = 0;
+    if (chosen === CHAT_TARGET) {
+      const sink = chatSink;
+      chatSink = null;
+      if (!r.text) useApp.getState().toast(useApp.getState().settings.voiceLanguage !== "en" ? "Nichts verstanden – nichts eingetragen" : "Didn't catch that — nothing was typed", "info");
+      else sink?.(r.text);
+      return;
+    }
     if (chosen === FIELD_TARGET) {
       const el = field;
       field = null;

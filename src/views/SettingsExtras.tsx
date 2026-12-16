@@ -311,14 +311,14 @@ export function UpdateSettings() {
     if (running && !window.confirm(t(`${running} Sitzung(en) laufen. Sie halten jetzt an und lassen sich nach dem Neustart fortsetzen. Neu starten?`, `${running} session(s) are running. They stop now and can be resumed after the restart. Restart?`))) return;
     await api.updateApply(ready).catch((e) => toast(errMsg(e), "error"));
   };
+  // Without a source folder (any other PC) the card has no use: hide it completely
+  if (!info?.repo) return null;
   return (
     <Card className="space-y-2 p-3 text-[12.5px]">
       <SectionTitle right={<Button size="sm" variant="ghost" disabled={checking} onClick={() => void check(true)}><RefreshCw size={11} className={cx(checking && "animate-spin")} /> {t("Prüfen", "Check")}</Button>}>
         {t("Aus dem Quellordner aktualisieren", "Update from source")}
       </SectionTitle>
-      {!info?.repo ? (
-        <p className="text-[11.5px] text-faint">{t("Der Quellordner dieses Builds ist auf diesem Rechner nicht vorhanden.", "The source folder this build came from is not available on this computer.")}</p>
-      ) : (
+      {info.repo && (
         <>
           <dl className="grid grid-cols-[110px_1fr] gap-y-0.5 text-[11.5px]">
             <dt className="text-faint">{t("Quelle", "Source")}</dt><dd className="truncate font-mono" title={info.repo}>{info.repo}</dd>

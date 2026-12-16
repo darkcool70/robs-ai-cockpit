@@ -20,6 +20,7 @@ import { briefSpeech } from "./speechControl";
 import { expectsReply, followUpMs } from "./talkFlow";
 import { saidOnce, speakMode, turnKind } from "./speakTurn";
 import { ownNotice } from "./notices";
+import { isChatSession } from "./chatModel";
 
 export type VoiceFx = "natural" | "jarvis" | "robot";
 export const DEFAULT_NEURAL: Record<"de" | "en", string> = { de: "de_DE-thorsten-medium", en: "en_GB-alan-medium" };
@@ -946,7 +947,7 @@ export function initTts() {
   useApp.subscribe((st, prev) => {
     if (st.sessions === prev.sessions) return;
     for (const s of Object.values(st.sessions)) {
-      if (s.kind !== "agent" || s.id === st.talkSession || !turnJustEnded(s, prev.sessions[s.id])) continue;
+      if (s.kind !== "agent" || isChatSession(s) || s.id === st.talkSession || !turnJustEnded(s, prev.sessions[s.id])) continue;
       if (voiceHooks.speaksItself?.(s.id)) continue;
       if (st.voice.state !== "idle") continue; // never talk over your own dictation
       const set = st.settings;

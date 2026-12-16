@@ -6,6 +6,7 @@ import { useApp } from "../store";
 import { toggleDictation, voiceChoices } from "./voice";
 import { duration } from "./format";
 import { assistantOf } from "./assistants";
+import { isChatSession } from "./chatModel";
 import { shouldNotify, type SentLog } from "./notifyDedup";
 
 /** Face animation in the pop-up for each kind of notice. */
@@ -144,7 +145,7 @@ function checkWaitingForPush() {
   if (!pushUrl() || !after || hasFocus() || pushHooks.ownsWaiting?.()) return;
   for (const s of Object.values(st.sessions)) {
     const rt = s.runtime;
-    if (s.kind !== "agent" || !rt?.running || rt.status !== "waiting-for-input" || !rt.turnEndedAt) continue;
+    if (s.kind !== "agent" || isChatSession(s) || !rt?.running || rt.status !== "waiting-for-input" || !rt.turnEndedAt) continue;
     if (Date.now() - rt.turnEndedAt < after * 60_000 || pushedTurn[s.id] === rt.turnEndedAt) continue;
     pushedTurn[s.id] = rt.turnEndedAt;
     void pushNow(`${s.name} is waiting for you (${Math.round((Date.now() - rt.turnEndedAt) / 60_000)} min)`, rt.notice ?? rt.lastMessage ?? "Ready for the next command");
@@ -187,7 +188,8 @@ function onSessions() {
     }
     if (before === "working" && cur === "waiting-for-input") {
       // A running loop or goal goes on by itself: only its end (or a question) is worth a pop-up.
-      if (rt?.notice || rt?.automation?.state !== "running") void send(s, rt?.notice ? "input" : "done", rt?.notice ?? rt?.lastMessage ?? "");
+      // A chat answer is right there in the chat (and the bar): only its questions pop up.
+      if (!(isChatSession(s) && !rt?.notice) && (rt?.notice || rt?.automation?.state !== "running")) void send(s, rt?.notice ? "input" : "done", rt?.notice ?? rt?.lastMessage ?? "");
     } else if (cur === "rate-limited" && before !== "rate-limited") {
       const when = rt?.autoContinueAt ? ` Continues automatically.` : "";
       void send(s, "limit", `${rt?.attention ?? "Usage limit reached."}${when}`);

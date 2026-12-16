@@ -1,139 +1,92 @@
 import { useEffect, useState } from "react";
-import {
-  ArrowLeft, ArrowRight, Bot, Gauge, GitPullRequestDraft, KanbanSquare, Keyboard, LayoutGrid, Mic, Pin, Settings, Smartphone, Sparkles,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Keyboard, LayoutGrid, MessageCircle, Mic, Sparkles } from "lucide-react";
 import { useApp, type View } from "../store";
+import { useT } from "../lib/lang";
+import { onboardingVisible, setupDone, useOnboardingState } from "../lib/onboarding";
 import { Button, Kbd, cx } from "./ui";
 
 /** Bump when the tour gains steps worth showing again after an update. */
-export const TOUR_VERSION = 2;
+export const TOUR_VERSION = 3;
 
 interface Step {
-  icon: typeof Gauge;
+  icon: typeof Keyboard;
   title: string;
   body: React.ReactNode;
   view?: View;
   cta?: string;
 }
 
-const STEPS: Step[] = [
-  {
-    icon: Sparkles,
-    title: "Willkommen im Robs AI Cockpit",
-    body: (
-      <>
-        <p>Claude, Codex und andere KI-CLIs nebeneinander — mit Aufgaben, Automatik und Überblick über Tokens und Limits.</p>
-        <p className="mt-2 text-muted">Diese Tour zeigt in 2 Minuten, was wo ist. Jeder Schritt hat „Zeig mir“; mit <Kbd>←</Kbd> <Kbd>→</Kbd> blätterst du, <Kbd>Esc</Kbd> schließt. Später wieder aufrufbar über <Kbd>F1</Kbd>.</p>
-      </>
-    ),
-  },
-  {
-    icon: LayoutGrid,
-    title: "Arbeitsbereich: bis zu 8 Fenster",
-    view: "workspace",
-    body: (
-      <ul className="list-disc space-y-1 pl-4">
-        <li>Oben rechts <b>− / +</b> oder den Layout-Wähler für 1–8 Fenster. Gespeicherte Arbeitsplätze findest du im selben Menü.</li>
-        <li>Unten die <b>Sitzungsleiste</b>: Sitzung auf ein Fenster ziehen; Fensterkopf (⠿) auf ein anderes Fenster ziehen = tauschen.</li>
-        <li>Sind alle Fenster voll, fragt das Cockpit, <b>welches Platz machen soll</b> — nichts wird mehr rausgeworfen.</li>
-        <li><b>Doppelklick</b> auf den Fensterkopf oder <Kbd>Strg Umschalt F</Kbd>: nur dieses Fenster groß. <Kbd>Strg</Kbd>+Mausrad: Schriftgröße pro Fenster.</li>
-        <li>Dateien oder Screenshots aus dem Explorer <b>auf ein Fenster ziehen</b> → der Pfad wird eingetippt.</li>
-      </ul>
-    ),
-  },
-  {
-    icon: Gauge,
-    title: "Übersicht: Tokens, Limits, Resets",
-    view: "overview",
-    body: (
-      <ul className="list-disc space-y-1 pl-4">
-        <li>Kachel <b>Tokens</b>: heute, 7 Tage, 30 Tage, gesamt — Klick öffnet Details mit Zeitraum, Konten, Modellen und API-Gegenwert.</li>
-        <li>Pro Konto: Auslastung, <b>Reset-Countdown</b>, Tempo und Warnung „Limit vor dem Reset erreicht“. Ist ein Konto im Limit, wird die Karte rot mit Reset-Zeit.</li>
-        <li>An jeder Agenten-Karte: antworten (<Kbd>↑</Kbd> holt frühere Befehle), ★ Favoriten, 🔊 vorlesen, 📌 anpinnen, Antwort an einen anderen Agenten weitergeben.</li>
-      </ul>
-    ),
-  },
-  {
-    icon: KanbanSquare,
-    title: "Aufgaben: Arbeit verteilen",
-    view: "tasks",
-    body: (
-      <ul className="list-disc space-y-1 pl-4">
-        <li>Aufgabe anlegen, auf einen Agenten rechts ziehen oder „Geben an …“ — die Antwort kommt automatisch in <b>Prüfen</b> zurück.</li>
-        <li>⚡ an einem Agenten + <b>Selbst verteilen</b>: freie Agenten holen sich die nächste Aufgabe selbst (Reihenfolge mit ↑/↓).</li>
-        <li><b>Nachtschicht</b>: die ⚡-Agenten arbeiten bis zur Uhrzeit alles ab, warten Limits aus, morgens Bericht + Push.</li>
-        <li>„Geben an … → Neuer Agent im eigenen Worktree“: eigener Git-Branch pro Aufgabe, danach <b>Mergen & erledigt</b>.</li>
-      </ul>
-    ),
-  },
-  {
-    icon: GitPullRequestDraft,
-    title: "Prüfen & Angeheftet",
-    view: "review",
-    body: (
-      <ul className="list-disc space-y-1 pl-4">
-        <li><b>Prüfen & Commit</b>: alle Änderungen eines Repos als Diff — mit welchem Agenten sie zuletzt bearbeitet wurden. Selbst committen oder den Agenten committen lassen.</li>
-        <li><b>Angeheftet</b> (<Pin size={11} className="inline" />): wichtige Antworten mit Notizen sammeln, als Markdown exportieren.</li>
-        <li><b>Verlauf</b>: Volltextsuche über alle Unterhaltungen. <b>Verbrauch → Bericht</b>: Wochen-/Monatsbericht.</li>
-      </ul>
-    ),
-  },
-  {
-    icon: Mic,
-    title: "Sprache: sprechen statt tippen",
-    view: "voice",
-    cta: "Stimme öffnen",
-    body: (
-      <ul className="list-disc space-y-1 pl-4">
-        <li>Sprechen, kurz Pause – der Text geht von selbst raus (<Kbd>Esc</Kbd> behält ihn), die Antwort wird vorgelesen. Natürliche Stimmen unter <b>Stimme</b>.</li>
-        <li>„Status“ / „Was ist los?“ liefert sofort einen gesprochenen Lagebericht aller Agenten.</li>
-        <li>Pro: ein <b>Operator</b>-Assistent steuert alle Agenten per Sprache – startet, verteilt, beobachtet und meldet sich, wenn etwas fertig ist.</li>
-        <li>Hauptkürzel diktiert ins aktive Fenster; <Kbd>Alt Umschalt 1…8</Kbd> direkt in Fenster 1–8.</li>
-        <li>Während der Aufnahme: <Kbd>1</Kbd>–<Kbd>8</Kbd> oder <Kbd>←</Kbd> <Kbd>→</Kbd> wechselt das Ziel, <Kbd>Enter</Kbd> sendet, <Kbd>Esc</Kbd> bricht ab.</li>
-        <li>Sprachbefehle: „Fenster 3 stopp“, „Fenster 2 groß“, „alle weiter“, „zeig Aufgaben“. Mit Namen ansprechen: „Claude B, …“.</li>
-      </ul>
-    ),
-  },
-  {
-    icon: Bot,
-    title: "Weitere KI-Tools",
-    view: "accounts",
-    body: (
-      <p>
-        Unter <b>Konten → Andere CLIs</b> kannst du Gemini CLI, Qwen Code, Aider, OpenCode oder ein lokales Modell (Ollama) als Agenten hinzufügen. Sie laufen wie Claude und
-        Codex in Fenstern und nehmen Aufgaben an — nur ohne Token- und Limitdaten.
-      </p>
-    ),
-  },
-  {
-    icon: Smartphone,
-    title: "Automatik & Handy",
-    view: "settings",
-    cta: "Einstellungen öffnen",
-    body: (
-      <ul className="list-disc space-y-1 pl-4">
-        <li><b>Tests nach jeder Antwort</b> (Befehl je Projekt) mit grün/rot an Karte und Aufgabe.</li>
-        <li>Warnungen: voller Kontext (/compact), hängender Agent, zwei Agenten an derselben Datei, <b>Token-Budget</b> pro Projekt.</li>
-        <li><b>Push aufs Handy</b> (ntfy) und <b>Handy-Fernbedienung</b> im Heimnetz: Status sehen und antworten.</li>
-        <li>Helles Design, Vorlesen, <b>Aus dem Quellordner aktualisieren</b> (neu bauen & neu starten per Klick).</li>
-      </ul>
-    ),
-  },
-  {
-    icon: Keyboard,
-    title: "Das Wichtigste auf einen Blick",
-    body: (
-      <>
-        <p><Kbd>F1</Kbd> zeigt alle Tasten- und Sprachkürzel, <Kbd>Strg P</Kbd> die Befehlspalette (auch „Tour“), <Kbd>Strg 0</Kbd> wechselt zur Übersicht.</p>
-        <p className="mt-2 text-muted">Viel Spaß beim Testen!</p>
-      </>
-    ),
-  },
-];
+type T = (de: string, en: string) => string;
+
+function buildSteps(t: T): Step[] {
+  return [
+    {
+      icon: Sparkles,
+      title: t("Willkommen – das brauchst du", "Welcome — what you need"),
+      view: "chat",
+      cta: t("Chat öffnen", "Open the chat"),
+      body: (
+        <>
+          <p>{t("Das Cockpit steuert KI-Programme auf deinem PC. Du brauchst ein KI-Programm wie Claude Code oder Codex – installiert und mit deinem Konto angemeldet.", "The cockpit drives AI tools on your PC. You need an AI tool such as Claude Code or Codex — installed and signed in with your account.")}</p>
+          <p className="mt-2 text-muted">{t("Danach: im Chat einfach fragen. Mit ← → blätterst du, Esc schließt die Tour.", "Then just ask in the chat. Use ← → to page, Esc closes the tour.")}</p>
+        </>
+      ),
+    },
+    {
+      icon: LayoutGrid,
+      title: t("Arbeitsbereich mit Sitzungen", "Workspace with sessions"),
+      view: "workspace",
+      body: (
+        <ul className="list-disc space-y-1 pl-4">
+          <li>{t("Wähle einen Projektordner und starte eine Sitzung: Ein Agent arbeitet dort in einem eigenen Fenster.", "Pick a project folder and start a session: an agent works there in its own pane.")}</li>
+          <li>{t("Bis zu 8 Fenster nebeneinander; Sitzungen unten aus der Leiste auf ein Fenster ziehen.", "Up to 8 panes side by side; drag sessions from the bar below onto a pane.")}</li>
+        </ul>
+      ),
+    },
+    {
+      icon: Keyboard,
+      title: t("Befehlspalette", "Command palette"),
+      body: (
+        <p>
+          <Kbd>{t("Strg", "Ctrl")} K</Kbd> {t("oder", "or")} <Kbd>{t("Strg", "Ctrl")} P</Kbd> {t("öffnet die Befehlspalette: tippen, was du willst – Ansichten, Sitzungen und Aktionen.", "opens the command palette: type what you want — views, sessions and actions.")}
+        </p>
+      ),
+    },
+    {
+      icon: Mic,
+      title: t("Stimme: sprechen statt tippen", "Voice: speak instead of typing"),
+      view: "voice",
+      cta: t("Stimme öffnen", "Open voice"),
+      body: (
+        <ul className="list-disc space-y-1 pl-4">
+          <li>{t("Sprechen, kurz Pause – der Text geht von selbst raus, die Antwort wird vorgelesen.", "Speak, pause briefly — the text goes out by itself and the answer is read aloud.")}</li>
+          <li>{t("„Status“ liefert einen gesprochenen Lagebericht aller Agenten.", "“Status” gives a spoken report on all agents.")}</li>
+        </ul>
+      ),
+    },
+    {
+      icon: MessageCircle,
+      title: t("Hilfe jederzeit: F1", "Help any time: F1"),
+      body: (
+        <>
+          <p><Kbd>F1</Kbd> {t("zeigt alle Tasten- und Sprachkürzel; dort startest du auch diese Tour neu. Den Einstieg findest du unten links als Chip „Einrichtung“.", "shows all keyboard and voice shortcuts; you can restart this tour there too. The setup guide is the “Setup” chip at the bottom left.")}</p>
+          <p className="mt-2 text-muted">{t("Viel Spaß beim Testen!", "Have fun!")}</p>
+        </>
+      ),
+    },
+  ];
+}
 
 /** First-start tour (and "what's new" after updates that bump TOUR_VERSION). */
 export function Tour() {
-  const open = useApp((s) => s.tourOpen);
+  const { t } = useT();
+  const STEPS = buildSteps(t);
+  const tourOpen = useApp((s) => s.tourOpen);
+  // The guided setup comes first: while it shows (or setup is still open and not dismissed), the tour waits.
+  const setup = { clis: useApp((s) => s.clis), accounts: useApp((s) => s.accounts), projects: useApp((s) => s.projects) };
+  const onb = useOnboardingState();
+  const waitForSetup = onboardingVisible(onb, setupDone(setup, onb.chatUsed));
+  const open = tourOpen && !waitForSetup;
   const [i, setI] = useState(0);
   const close = () => {
     useApp.getState().setTourOpen(false);
@@ -162,7 +115,7 @@ export function Tour() {
   const last = i === STEPS.length - 1;
   return (
     // Bottom-right card, not a blocking modal: "Zeig mir" shows the real view behind it.
-    <div className="fixed right-4 bottom-10 z-[75] w-[440px] rounded-lg border border-accent/50 bg-panel shadow-2xl">
+    <div className="fixed top-14 right-4 z-[75] w-[440px] rounded-lg border border-accent/50 bg-panel shadow-2xl">
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
         <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent/15 text-accent"><Icon size={15} /></span>
         <b className="flex-1 text-[14px]">{step.title}</b>
@@ -177,16 +130,16 @@ export function Tour() {
         </div>
         {step.view && (
           <Button size="sm" onClick={() => useApp.getState().setView(step.view!)}>
-            {step.view === "settings" ? <Settings size={11} /> : null} {step.cta ?? "Zeig mir"}
+            {step.cta ?? t("Zeig mir", "Show me")}
           </Button>
         )}
         <Button size="sm" variant="ghost" disabled={i === 0} onClick={() => setI(i - 1)}><ArrowLeft size={11} /></Button>
         {last ? (
-          <Button size="sm" variant="primary" onClick={close}>Los geht's</Button>
+          <Button size="sm" variant="primary" onClick={close}>{t("Los geht's", "Let's go")}</Button>
         ) : (
-          <Button size="sm" variant="primary" onClick={() => setI(i + 1)}>Weiter <ArrowRight size={11} /></Button>
+          <Button size="sm" variant="primary" onClick={() => setI(i + 1)}>{t("Weiter", "Next")} <ArrowRight size={11} /></Button>
         )}
-        {!last && <Button size="sm" variant="ghost" onClick={close} title="Später über F1 wieder aufrufbar">Überspringen</Button>}
+        {!last && <Button size="sm" variant="ghost" onClick={close} title={t("Später über F1 wieder aufrufbar", "Reopen later with F1")}>{t("Überspringen", "Skip")}</Button>}
       </div>
     </div>
   );
