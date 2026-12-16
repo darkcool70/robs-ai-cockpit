@@ -522,7 +522,7 @@ fn poll_claude(rt: &mut Runtime, db: &Db) {
             }
             match event {
                 "UserPromptSubmit" | "PreToolUse" | "PostToolUse" => rt.last_hook = Some((true, ts)),
-                "Stop" | "StopFailure" | "Notification" | "SessionEnd" => rt.last_hook = Some((false, ts)),
+                "Stop" | "StopFailure" | "Notification" | "SessionEnd" | "PermissionRequest" => rt.last_hook = Some((false, ts)),
                 "SessionStart" => rt.session_started = true,
                 _ => {}
             }
@@ -674,6 +674,13 @@ fn claude_activity(rt: &mut Runtime, v: &Value, event: &str, ts: i64) {
             if let Some(f) = file {
                 apply_activity(rt, Activity::new(ts, "file", label, Some(f)));
             }
+        }
+        "PermissionRequest" => {
+            // the hook bus: the approval is asked before its dialog shows – in the words of the
+            // Notification that follows, so everything that knows that one knows this (no timeline
+            // entry here: the Notification brings it)
+            let tool = v.get("tool_name").and_then(|x| x.as_str()).unwrap_or("a tool");
+            rt.view.notice = Some(format!("Claude needs your permission to use {tool}"));
         }
         "Notification" => {
             // "Claude is waiting for your input" (idle reminder) repeats the done signal;
@@ -1231,12 +1238,30 @@ fn turn_error_view(provider: Option<&crate::failure::TurnError>, status: &str, d
     }
 }
 
-/// Background loop: one tick per second.
+/// Set when a hook event came in over the hook bus (`mcp.rs` `/hook`): the next tick runs now.
+static WAKE: (std::sync::Mutex<bool>, std::sync::Condvar) = (std::sync::Mutex::new(false), std::sync::Condvar::new());
+
+/// A hook event is waiting: tick now, not at the next full second (plan 0.6, hook bus).
+pub fn wake() {
+    let (flag, cv) = &WAKE;
+    *flag.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    cv.notify_one();
+}
+
+/// Wait until the next tick is due: a second after the last one, or at once when woken.
+fn wait_for_tick() {
+    let (flag, cv) = &WAKE;
+    let guard = flag.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut woken, _) = cv.wait_timeout_while(guard, std::time::Duration::from_millis(1000), |w| !*w).unwrap_or_else(|e| e.into_inner());
+    *woken = false;
+}
+
+/// Background loop: one tick per second, and at once when a hook event came in.
 pub fn spawn_monitor(app: AppHandle, db: Arc<Db>, pty: Arc<PtyManager>, runtimes: Runtimes) {
     std::thread::Builder::new()
         .name("session-monitor".into())
         .spawn(move || loop {
-            std::thread::sleep(std::time::Duration::from_millis(1000));
+            wait_for_tick();
             tick(&app, &db, &pty, &runtimes);
         })
         .expect("spawn monitor");

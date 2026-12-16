@@ -7,9 +7,14 @@
 //!
 //! Only 127.0.0.1, only peers on loopback, and every request needs `Authorization: Bearer <token>`
 //! with a token issued for one session (`issue_token`) — the token also tells who is calling.
+//!
+//! The same server takes Claude Code's HTTP hooks (`POST /hook`, plan step 0.6, hook bus): the
+//! event is cleaned like the command hook's (`sink::sanitize_hook`), appended to that session's
+//! `events.jsonl`, and the session monitor is woken at once instead of at its next tick.
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
+use std::path::PathBuf;
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
@@ -40,6 +45,23 @@ pub struct Mcp {
     scopes: Mutex<HashMap<String, Vec<String>>>,
     pending: Mutex<HashMap<u64, mpsc::Sender<Value>>>,
     next: AtomicU64,
+    /// session → where its hook events go (its run dir) and whether details are kept
+    hooks: Mutex<HashMap<String, HookRoute>>,
+    hook_write: Mutex<()>,
+}
+
+#[derive(Debug, Clone)]
+struct HookRoute {
+    run_dir: PathBuf,
+    details: bool,
+}
+
+/// What a session needs for HTTP hooks: the address and its token (given to the CLI in its
+/// environment, `sink::HOOK_TOKEN_ENV`, never written into a file).
+#[derive(Debug, Clone)]
+pub struct HookAccess {
+    pub url: String,
+    pub token: String,
 }
 
 static MCP: OnceCell<Mcp> = OnceCell::new();
@@ -126,6 +148,27 @@ impl Mcp {
         Ok(McpAccess { url: format!("http://127.0.0.1:{port}/mcp"), token })
     }
 
+    /// Hook events of this session are taken at `/hook` and go to `run_dir/events.jsonl`.
+    pub fn hook_route(&self, caller: &str, run_dir: PathBuf, details: bool) -> AppResult<HookAccess> {
+        let access = self.issue_token(caller)?;
+        self.hooks.lock().insert(caller.to_string(), HookRoute { run_dir, details });
+        Ok(HookAccess { url: access.url.trim_end_matches("/mcp").to_string() + "/hook", token: access.token })
+    }
+
+    /// One hook event of a session: cleaned, appended to its event log, the monitor woken.
+    fn take_hook(&self, caller: &str, body: &[u8]) -> bool {
+        let Some(route) = self.hooks.lock().get(caller).cloned() else { return false };
+        let Ok(v) = serde_json::from_slice::<Value>(body) else { return true };
+        let line = crate::sink::sanitize_hook(&v, route.details).to_string() + "\n";
+        // one write per line, one writer at a time: the monitor reads only complete lines
+        let _one = self.hook_write.lock();
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(route.run_dir.join("events.jsonl")) {
+            let _ = f.write_all(line.as_bytes());
+        }
+        crate::monitor::wake();
+        true
+    }
+
     /// Only these tools for this session (empty: all of them again). Set before the session starts.
     pub fn scope(&self, caller: &str, tools: &[String]) {
         let mut scopes = self.scopes.lock();
@@ -162,6 +205,14 @@ impl Mcp {
         let Some(caller) = self.caller_of(req.auth.as_deref()) else {
             return respond(&mut stream, "401 Unauthorized", "text/plain", b"unauthorized");
         };
+        if req.path == "/hook" && req.method == "POST" {
+            // an empty 2xx answer: the CLI goes on as without the hook (observe only)
+            return if self.take_hook(&caller, &req.body) {
+                respond(&mut stream, "200 OK", "application/json", b"")
+            } else {
+                respond(&mut stream, "404 Not Found", "text/plain", b"no hooks for this session")
+            };
+        }
         if req.path != "/mcp" {
             return respond(&mut stream, "404 Not Found", "text/plain", b"not found");
         }
@@ -325,8 +376,12 @@ mod tests {
     }
 
     fn post(port: u16, token: &str, body: &str) -> (String, String) {
+        post_to(port, "/mcp", token, body)
+    }
+
+    fn post_to(port: u16, path: &str, token: &str, body: &str) -> (String, String) {
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        let req = format!("POST /mcp HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+        let req = format!("POST {path} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len());
         s.write_all(req.as_bytes()).unwrap();
         let mut out = String::new();
         s.read_to_string(&mut out).unwrap();
@@ -384,6 +439,34 @@ mod tests {
         assert!(m.allowed("test-operator", "act"));
         m.scope("test-crew", &[]);
         assert!(m.allowed("test-crew", "act"), "an empty scope means all tools again");
+    }
+
+    #[test]
+    fn hook_events_land_cleaned_in_the_session_log_and_answer_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let m = get();
+        let access = m.hook_route("test-hooks", dir.path().to_path_buf(), false).unwrap();
+        assert!(access.url.ends_with("/hook"));
+        let port: u16 = access.url.split(':').nth(2).unwrap().trim_end_matches("/hook").parse().unwrap();
+        let ev = r#"{"hook_event_name":"UserPromptSubmit","session_id":"s1","prompt":"my secret prompt"}"#;
+
+        let (status, _) = post_to(port, "/hook", "wrong", ev);
+        assert!(status.contains("401"), "no token, no entry");
+        let other = m.issue_token("test-no-hooks").unwrap();
+        let (status, _) = post_to(port, "/hook", &other.token, ev);
+        assert!(status.contains("404"), "a session without hooks");
+
+        let (status, body) = post_to(port, "/hook", &access.token, ev);
+        assert!(status.contains("200") && body.is_empty(), "empty 2xx: the CLI goes on as without the hook");
+        let (status, _) = post_to(port, "/hook", &access.token, r#"{"hook_event_name":"PermissionRequest","tool_name":"WebSearch","tool_input":{"query":"q"}}"#);
+        assert!(status.contains("200"));
+        let log = std::fs::read_to_string(dir.path().join("events.jsonl")).unwrap();
+        let lines: Vec<Value> = log.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0]["hook_event_name"], "UserPromptSubmit");
+        assert!(!log.contains("secret"), "cleaned like the command hook");
+        assert_eq!(lines[1]["tool_name"], "WebSearch");
+        assert!(lines[0]["ts"].is_i64());
     }
 
     #[test]

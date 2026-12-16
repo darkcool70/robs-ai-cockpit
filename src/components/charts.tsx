@@ -2,21 +2,23 @@
 import { useState } from "react";
 import type { Point } from "../lib/api";
 import { compact, localDateKey } from "../lib/format";
+import { useT } from "../lib/lang";
 
 const SERIES = [
-  { key: "input", label: "Input", color: "#6ea8fe" },
-  { key: "output", label: "Output", color: "#c792ea" },
-  { key: "cacheRead", label: "Cache read", color: "#3f5f86" },
-  { key: "cacheWrite", label: "Cache write", color: "#e6c07b" },
+  { key: "input", label: "Input", de: "Eingabe", color: "#6ea8fe" },
+  { key: "output", label: "Output", de: "Ausgabe", color: "#c792ea" },
+  { key: "cacheRead", label: "Cache read", de: "Cache gelesen", color: "#3f5f86" },
+  { key: "cacheWrite", label: "Cache write", de: "Cache geschrieben", color: "#e6c07b" },
 ] as const;
 
 export function Legend() {
+  const { en } = useT();
   return (
     <div className="flex gap-3 text-[11px] text-muted">
       {SERIES.map((s) => (
         <span key={s.key} className="flex items-center gap-1">
           <span className="h-2 w-2 rounded-sm" style={{ background: s.color }} />
-          {s.label}
+          {en ? s.label : s.de}
         </span>
       ))}
     </div>
@@ -26,7 +28,8 @@ export function Legend() {
 /** Stacked bars (input/output/cache) over a categorical x-axis. */
 export function StackedBars({ data, height = 160, labelEvery }: { data: Point[]; height?: number; labelEvery?: number }) {
   const [hover, setHover] = useState<number | null>(null);
-  if (data.length === 0) return <div className="flex items-center justify-center text-[12px] text-faint" style={{ height }}>No data</div>;
+  const { t } = useT();
+  if (data.length === 0) return <div className="flex items-center justify-center text-[12px] text-faint" style={{ height }}>{t("Keine Daten", "No data")}</div>;
   const max = Math.max(1, ...data.map((d) => d.total));
   const W = 1000;
   const H = height;
@@ -78,8 +81,8 @@ export function StackedBars({ data, height = 160, labelEvery }: { data: Point[];
       {h && (
         <div className="pointer-events-none absolute top-0 right-0 rounded border border-line-strong bg-raised px-2 py-1 text-[11px] tabular shadow">
           <div className="font-medium">{h.key}</div>
-          <div>Total {compact(h.total)}</div>
-          <div className="text-faint">in {compact(h.input)} · out {compact(h.output)} · cr {compact(h.cacheRead)} · cw {compact(h.cacheWrite)}</div>
+          <div>{t("Gesamt", "Total")} {compact(h.total)}</div>
+          <div className="text-faint">{t("ein", "in")} {compact(h.input)} · {t("aus", "out")} {compact(h.output)} · cr {compact(h.cacheRead)} · cw {compact(h.cacheWrite)}</div>
         </div>
       )}
     </div>
@@ -95,7 +98,8 @@ function shortKey(k: string) {
 /** Horizontal bar list for breakdowns. */
 export function HBars({ rows, max, color = "#6ea8fe" }: { rows: { label: string; value: number; sub?: string; color?: string; title?: string }[]; max?: number; color?: string }) {
   const m = max ?? Math.max(1, ...rows.map((r) => r.value));
-  if (!rows.length) return <div className="py-3 text-[12px] text-faint">No data</div>;
+  const { t } = useT();
+  if (!rows.length) return <div className="py-3 text-[12px] text-faint">{t("Keine Daten", "No data")}</div>;
   return (
     <div className="space-y-1.5">
       {rows.map((r, i) => (

@@ -769,11 +769,21 @@ fn start_inner(app: &AppHandle, state: &AppState, id: &str, cols: u16, rows: u16
     };
     // the cockpit's own tools (the board, mcp.rs) for sessions that asked for them — once the UI registered them
     let cockpit_tools = s.options.cockpit_tools && matches!(provider, Provider::Claude | Provider::Codex) && crate::mcp::get().has_tools();
+    // the hook bus (plan 0.6): events over HTTP to mcp.rs for new enough CLIs; if its server does
+    // not start, the command hooks of before
+    let details = setting_bool(&state.db, "activityDetails", true);
+    let hook_bus = if hooks && setting_bool(&state.db, "claudeHttpHooks", true) && sink::supports_http_hooks(
+        state.clis.lock().iter().find(|c| c.provider == provider.as_str()).and_then(|c| c.version.clone()).as_deref(),
+    ) {
+        crate::mcp::get().hook_route(id, run_dir.clone(), details).ok()
+    } else {
+        None
+    };
     let settings_file = if hooks {
         let exe = std::env::current_exe()?;
-        let mut settings = sink::claude_session_settings(&exe, &run_dir, statusline, setting_bool(&state.db, "activityDetails", true), stop_failure);
+        let mut settings = sink::claude_session_settings(&exe, &run_dir, statusline, details, stop_failure, hook_bus.as_ref().map(|h| h.url.as_str()));
         settings["crossSessionInbound"] = sink::cross_session_inbound(setting_str(&state.db, "claudeCrossSession").as_deref()).into();
-        if let Some(allow) = sink::session_permissions(cockpit_tools, s.options.web_free) {
+        if let Some(allow) = sink::session_permissions(cockpit_tools, s.options.web_free || s.options.web_search_free, s.options.web_free) {
             settings["permissions"] = allow;
         }
         let f = run_dir.join("settings.json");
@@ -814,6 +824,10 @@ fn start_inner(app: &AppHandle, state: &AppState, id: &str, cols: u16, rows: u16
         options: &s.options,
         extra_args: &extra_args,
     });
+    if let Some(h) = &hook_bus {
+        // only in this session's environment; Claude Code puts it into the header (allowedEnvVars)
+        spec.env_set.push((sink::HOOK_TOKEN_ENV.to_string(), h.token.clone()));
+    }
     if cockpit_tools {
         // a crew agent sees only its own tools (its findings on the board), the operator all of them
         crate::mcp::get().scope(id, &s.options.cockpit_scope);
@@ -1026,6 +1040,35 @@ pub fn journal_messages(state: State<AppState>, id: String, limit: Option<usize>
     crate::journal::messages(&state.db.0.lock(), &id, limit.unwrap_or(60).clamp(1, 500))
 }
 
+/// Everyone who works here, with name and colour (actors.rs).
+#[tauri::command(async)]
+pub fn actors_sync(state: State<AppState>) -> AppResult<Vec<crate::actors::Actor>> {
+    crate::actors::sync(&mut state.db.0.lock(), &crate::db::now_iso())
+}
+
+/// Your name and colour for someone; returns the register as it is then.
+#[tauri::command(async)]
+pub fn actor_set(state: State<AppState>, id: String, name: Option<String>, tone: Option<i64>) -> AppResult<Vec<crate::actors::Actor>> {
+    let mut c = state.db.0.lock();
+    crate::actors::set(&c, &id, name.as_deref(), tone)?;
+    crate::actors::sync(&mut c, &crate::db::now_iso())
+}
+
+/// Who changed which cards of a board (journal).
+#[tauri::command(async)]
+pub fn cards_log(state: State<AppState>, board: String, steps: Vec<crate::actors::CardStep>) -> AppResult<()> {
+    if !board_scope_ok(&board) {
+        return Err(AppError::invalid("Invalid board"));
+    }
+    crate::actors::log_cards(&mut state.db.0.lock(), &board, &steps, crate::db::now_ms())
+}
+
+/// „Wer hat das gemacht?“: the last steps of a card, newest first.
+#[tauri::command(async)]
+pub fn card_history(state: State<AppState>, board: String, card: String) -> AppResult<Vec<crate::actors::CardStep>> {
+    crate::actors::card_history(&state.db.0.lock(), &board, &card, 40)
+}
+
 /// „Warum wartet das?“: what the cockpit knows about a session right now (monitor::Diagnosis),
 /// with the last lines of its terminal when `screen` is set.
 #[tauri::command(async)]
@@ -1051,11 +1094,20 @@ pub fn session_queue_input(app: AppHandle, state: State<AppState>, id: String, t
     if text.len() > 100_000 {
         return Err(AppError::invalid("Text is too long"));
     }
-    let view = {
+    let try_queue = |text: &str| -> Option<crate::monitor::RuntimeView> {
         let mut rts = state.runtimes.lock();
-        let rt = rts.get_mut(&id).filter(|r| r.view.running && r.kind == "agent").ok_or_else(|| AppError::invalid("Session is not running"))?;
-        rt.queue(text);
-        rt.view.clone()
+        let rt = rts.get_mut(&id).filter(|r| r.view.running && r.kind == "agent")?;
+        rt.queue(text.to_string());
+        Some(rt.view.clone())
+    };
+    let view = match try_queue(&text) {
+        Some(v) => v,
+        None => {
+            // a restart (model switch) or start may be under way: it holds the lifecycle lock until
+            // the new process runs – then the message is taken, not refused (scenario A, plan 0.13)
+            drop(state.lifecycle.lock());
+            try_queue(&text).ok_or_else(|| AppError::invalid("Session is not running"))?
+        }
     };
     // shown as on its way at once (the tick only reports what it changed itself)
     let _ = app.emit("session-runtime", &view);
@@ -1597,9 +1649,9 @@ fn review_dir(state: &AppState, dir: &str) -> AppResult<PathBuf> {
 }
 
 #[tauri::command(async)]
-pub fn review_get(state: State<AppState>, dir: String) -> AppResult<crate::extras::Review> {
+pub fn review_get(state: State<AppState>, dir: String, base: Option<String>) -> AppResult<crate::extras::Review> {
     let d = review_dir(&state, &dir)?;
-    crate::extras::review(&d)
+    crate::extras::review_since(&d, base.as_deref())
 }
 
 #[tauri::command(async)]
@@ -1818,7 +1870,7 @@ pub fn quota_history(state: State<AppState>, hours: Option<i64>) -> AppResult<Va
 // ---------------------------------------------------------------------------
 
 const SETTING_KEYS: &[&str] = &[
-    "claudePath", "codexPath", "copilotPath", "antigravityPath", "claudeHooks", "claudeStatusLine", "terminalFontSize",
+    "claudePath", "codexPath", "copilotPath", "antigravityPath", "claudeHooks", "claudeHttpHooks", "claudeStatusLine", "terminalFontSize",
     "terminalFontFamily", "indexIntervalSec", "defaultLayout", "orchestration",
     "autoContinueDefault", "autoContinueMessage", "autoContinueRetryMin", "autoFailover",
     "notifyOnWaiting", "defaultAutonomy", "defaultProjectId",
@@ -1843,9 +1895,9 @@ const SETTING_KEYS: &[&str] = &[
     "voiceMuted", "voiceBrief",
     // assistants, operator and board (Pro)
     "assistantVoices", "operatorConfirm", "operatorReview", "planMaxAgents", "planMaxUsed", "operatorSpeaks", "boardAutoShare", "boardWheelZoom", "operatorMemory", "ambientOrb",
-    // Atlas starts on the fast model when it has no model of its own ("Schnell starten")
+    // Atlas starts on the fast model instead of Sonnet when it has no model of its own ("Schnell starten")
     "atlasFastStart",
-    // the operator may search and read the web without a prompt (off unless switched on)
+    // the operator's web without a prompt: "search" = WebSearch only, true = WebFetch too (off unless chosen)
     "atlasWebFree",
     // how long news of the agents is gathered into one turn of the operator (Pro, eventBundle.ts)
     "eventBundleSeconds",

@@ -4,6 +4,7 @@ import { useApp } from "../store";
 import { api, errMsg, type GitStatus, type UsageSummary, type Worktree } from "../lib/api";
 import { compact, shortPath } from "../lib/format";
 import { Badge, Button, Empty, IconButton, SectionTitle } from "./ui";
+import { useT } from "../lib/lang";
 
 /** Right-hand panel: git state + usage of the focused session. */
 export function Inspector() {
@@ -12,6 +13,7 @@ export function Inspector() {
   const project = useApp((s) => s.projects.find((p) => p.id === (session?.projectId ?? s.activeProjectId)));
   const usageVersion = useApp((s) => s.usageVersion);
   const toast = useApp((s) => s.toast);
+  const { t } = useT();
   const dir = session?.cwd ?? project?.path;
 
   const [git, setGit] = useState<GitStatus | null>(null);
@@ -41,13 +43,13 @@ export function Inspector() {
 
   const sessionTotals = usage?.bySession.find((g) => g.key === session?.providerSessionId)?.totals;
 
-  if (!dir) return <Empty>Select a project or focus a session.</Empty>;
+  if (!dir) return <Empty>{t("Wähl ein Projekt oder ein Fenster mit einer Sitzung.", "Select a project or focus a session.")}</Empty>;
   return (
     <div className="flex h-full flex-col gap-4 overflow-auto p-3 text-[12px]">
       <section>
-        <SectionTitle right={<IconButton title="Refresh" onClick={() => void load()}><RefreshCw size={12} /></IconButton>}>Git</SectionTitle>
+        <SectionTitle right={<IconButton title={t("Aktualisieren", "Refresh")} onClick={() => void load()}><RefreshCw size={12} /></IconButton>}>Git</SectionTitle>
         {!git?.isRepo ? (
-          <p className="text-faint">{shortPath(dir)} is not a git repository.</p>
+          <p className="text-faint">{shortPath(dir)} {t("ist kein Git-Repository.", "is not a git repository.")}</p>
         ) : (
           <div className="space-y-2">
             <div className="flex items-center gap-2">
@@ -58,15 +60,15 @@ export function Inspector() {
             <div className="flex flex-wrap gap-1">
               {git.ahead > 0 && <Badge tone="accent">↑{git.ahead}</Badge>}
               {git.behind > 0 && <Badge tone="warn">↓{git.behind}</Badge>}
-              <Badge tone={git.staged ? "ok" : "neutral"}>{git.staged} staged</Badge>
-              <Badge tone={git.modified ? "warn" : "neutral"}>{git.modified} modified</Badge>
-              <Badge>{git.untracked} untracked</Badge>
-              {git.conflicted > 0 && <Badge tone="err">{git.conflicted} conflicts</Badge>}
+              <Badge tone={git.staged ? "ok" : "neutral"}>{git.staged} {t("vorgemerkt", "staged")}</Badge>
+              <Badge tone={git.modified ? "warn" : "neutral"}>{git.modified} {t("geändert", "modified")}</Badge>
+              <Badge>{git.untracked} {t("unverfolgt", "untracked")}</Badge>
+              {git.conflicted > 0 && <Badge tone="err">{git.conflicted} {t("Konflikte", "conflicts")}</Badge>}
             </div>
             {(git.insertions > 0 || git.deletions > 0) && (
               <div className="font-mono text-[11.5px]">
                 <span className="text-ok">+{git.insertions}</span> <span className="text-err">−{git.deletions}</span>
-                <span className="text-faint"> vs HEAD</span>
+                <span className="text-faint">{t(" ggü. HEAD", " vs HEAD")}</span>
               </div>
             )}
             <ul className="max-h-48 overflow-auto font-mono text-[11px]">
@@ -87,16 +89,16 @@ export function Inspector() {
           <ul className="space-y-1">
             {wts.map((w) => (
               <li key={w.path} className="flex items-center gap-2">
-                <span className="flex-1 truncate font-mono text-[11.5px]" title={w.path}>{w.branch ?? "(detached)"}</span>
+                <span className="flex-1 truncate font-mono text-[11.5px]" title={w.path}>{w.branch ?? t("(losgelöst)", "(detached)")}</span>
                 {w.isMain ? (
                   <Badge>main</Badge>
                 ) : (
                   <IconButton
-                    title="Remove worktree (only if clean; branch is kept)"
+                    title={t("Worktree entfernen (nur wenn sauber; der Branch bleibt)", "Remove worktree (only if clean; branch is kept)")}
                     onClick={async () => {
                       try {
                         await api.gitWorktreeRemove(project.id, w.path);
-                        toast("Worktree removed (branch kept)", "ok");
+                        toast(t("Worktree entfernt (Branch bleibt)", "Worktree removed (branch kept)"), "ok");
                         void load();
                       } catch (e) {
                         toast(errMsg(e), "error");
@@ -114,12 +116,12 @@ export function Inspector() {
 
       {session && (
         <section>
-          <SectionTitle>Session</SectionTitle>
+          <SectionTitle>{t("Sitzung", "Session")}</SectionTitle>
           <dl className="grid grid-cols-[88px_1fr] gap-y-1 text-[11.5px]">
-            <dt className="text-faint">Directory</dt><dd className="truncate" title={session.cwd}>{shortPath(session.cwd, 34)}</dd>
-            <dt className="text-faint">Model</dt><dd>{session.runtime?.model ?? session.model ?? "–"}</dd>
-            <dt className="text-faint">Conversation</dt><dd className="truncate font-mono text-[10.5px]" title={session.providerSessionId ?? ""}>{session.providerSessionId ?? "–"}</dd>
-            <dt className="text-faint">Transcript</dt><dd className="truncate text-[10.5px]" title={session.runtime?.transcriptPath ?? session.transcriptPath ?? ""}>{shortPath(session.runtime?.transcriptPath ?? session.transcriptPath ?? "–", 34)}</dd>
+            <dt className="text-faint">{t("Ordner", "Directory")}</dt><dd className="truncate" title={session.cwd}>{shortPath(session.cwd, 34)}</dd>
+            <dt className="text-faint">{t("Modell", "Model")}</dt><dd>{session.runtime?.model ?? session.model ?? "–"}</dd>
+            <dt className="text-faint">{t("Gespräch", "Conversation")}</dt><dd className="truncate font-mono text-[10.5px]" title={session.providerSessionId ?? ""}>{session.providerSessionId ?? "–"}</dd>
+            <dt className="text-faint">{t("Protokoll", "Transcript")}</dt><dd className="truncate text-[10.5px]" title={session.runtime?.transcriptPath ?? session.transcriptPath ?? ""}>{shortPath(session.runtime?.transcriptPath ?? session.transcriptPath ?? "–", 34)}</dd>
             <dt className="text-faint">PID</dt><dd>{session.runtime?.pid ?? "–"}</dd>
           </dl>
         </section>
@@ -127,21 +129,21 @@ export function Inspector() {
 
       {session && (
         <section>
-          <SectionTitle>Tokens (measured, today)</SectionTitle>
+          <SectionTitle>{t("Tokens (gemessen, heute)", "Tokens (measured, today)")}</SectionTitle>
           {sessionTotals ? (
             <dl className="grid grid-cols-2 gap-y-1 tabular text-[11.5px]">
-              <dt className="text-faint">This session</dt><dd className="text-right">{compact(sessionTotals.total)}</dd>
-              <dt className="text-faint">Input</dt><dd className="text-right">{compact(sessionTotals.input)}</dd>
-              <dt className="text-faint">Output</dt><dd className="text-right">{compact(sessionTotals.output)}</dd>
-              <dt className="text-faint">Cache read</dt><dd className="text-right">{compact(sessionTotals.cacheRead)}</dd>
-              <dt className="text-faint">Cache write</dt><dd className="text-right">{compact(sessionTotals.cacheWrite)}</dd>
+              <dt className="text-faint">{t("Diese Sitzung", "This session")}</dt><dd className="text-right">{compact(sessionTotals.total)}</dd>
+              <dt className="text-faint">{t("Eingabe", "Input")}</dt><dd className="text-right">{compact(sessionTotals.input)}</dd>
+              <dt className="text-faint">{t("Ausgabe", "Output")}</dt><dd className="text-right">{compact(sessionTotals.output)}</dd>
+              <dt className="text-faint">{t("Cache gelesen", "Cache read")}</dt><dd className="text-right">{compact(sessionTotals.cacheRead)}</dd>
+              <dt className="text-faint">{t("Cache geschrieben", "Cache write")}</dt><dd className="text-right">{compact(sessionTotals.cacheWrite)}</dd>
             </dl>
           ) : (
-            <p className="text-faint">No indexed usage for this conversation yet. Logs are indexed every minute.</p>
+            <p className="text-faint">{t("Für dieses Gespräch ist noch kein Verbrauch eingelesen. Die Logs werden jede Minute eingelesen.", "No indexed usage for this conversation yet. Logs are indexed every minute.")}</p>
           )}
-          {usage && <p className="mt-2 text-faint">Account today: <span className="text-muted tabular">{compact(usage.totals.total)}</span></p>}
-          <Button size="sm" variant="ghost" className="mt-1 -ml-2" onClick={() => void api.usageReindex().then(() => toast("Usage re-indexed", "ok"))}>
-            <RefreshCw size={11} /> Index now
+          {usage && <p className="mt-2 text-faint">{t("Konto heute:", "Account today:")} <span className="text-muted tabular">{compact(usage.totals.total)}</span></p>}
+          <Button size="sm" variant="ghost" className="mt-1 -ml-2" onClick={() => void api.usageReindex().then(() => toast(t("Verbrauch neu eingelesen", "Usage re-indexed"), "ok"))}>
+            <RefreshCw size={11} /> {t("Jetzt einlesen", "Index now")}
           </Button>
         </section>
       )}

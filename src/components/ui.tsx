@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 import type { Provider, SessionStatus } from "../lib/api";
 import { isFreeTier, providerInfo } from "../lib/providers";
+import { useT } from "../lib/lang";
 
 export const cx = clsx;
 
@@ -102,27 +103,30 @@ export function ProviderMark({ provider, className }: { provider: Provider; clas
 
 /** Small "free" label for accounts on a free tier (Copilot Free, Antigravity's free quota). */
 export function FreeBadge({ provider }: { provider: Provider }) {
+  const { t } = useT();
   if (!isFreeTier(provider)) return null;
   return (
-    <span className="rounded-sm bg-ok/15 px-1 text-[9.5px] font-semibold uppercase tracking-wide text-ok" title="Free tier: small quota, used first for simple work and research crews">
-      free
+    <span className="rounded-sm bg-ok/15 px-1 text-[9.5px] font-semibold uppercase tracking-wide text-ok" title={t("Gratis-Stufe: kleines Kontingent, zuerst für einfache Arbeit und Recherche-Trupps genutzt", "Free tier: small quota, used first for simple work and research crews")}>
+      {t("gratis", "free")}
     </span>
   );
 }
 
-const STATUS_STYLE: Record<string, { dot: string; label: string }> = {
-  idle: { dot: "bg-faint", label: "idle" },
-  starting: { dot: "bg-accent animate-pulse", label: "starting" },
-  working: { dot: "bg-accent animate-pulse", label: "working" },
-  "waiting-for-input": { dot: "bg-ok", label: "waiting for input" },
-  "rate-limited": { dot: "bg-warn", label: "rate limited" },
-  error: { dot: "bg-err", label: "error" },
-  stopped: { dot: "bg-line-strong", label: "stopped" },
-  failed: { dot: "bg-err", label: "failed" },
+const STATUS_STYLE: Record<string, { dot: string; label: string; de: string }> = {
+  idle: { dot: "bg-faint", label: "idle", de: "ruht" },
+  starting: { dot: "bg-accent animate-pulse", label: "starting", de: "startet" },
+  working: { dot: "bg-accent animate-pulse", label: "working", de: "arbeitet" },
+  "waiting-for-input": { dot: "bg-ok", label: "waiting for input", de: "wartet auf dich" },
+  "rate-limited": { dot: "bg-warn", label: "rate limited", de: "Limit erreicht" },
+  error: { dot: "bg-err", label: "error", de: "Fehler" },
+  stopped: { dot: "bg-line-strong", label: "stopped", de: "gestoppt" },
+  failed: { dot: "bg-err", label: "failed", de: "gescheitert" },
 };
 
 export function StatusDot({ status, withLabel = false }: { status: SessionStatus | string; withLabel?: boolean }) {
-  const s = STATUS_STYLE[status] ?? STATUS_STYLE.idle;
+  const st = STATUS_STYLE[status] ?? STATUS_STYLE.idle;
+  const { en } = useT();
+  const s = { ...st, label: en ? st.label : st.de };
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5" title={s.label}>
       <span className={cx("h-2 w-2 shrink-0 rounded-full", s.dot)} />

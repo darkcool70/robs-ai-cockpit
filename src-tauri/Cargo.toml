@@ -45,6 +45,8 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
 # Pro edition only (license tokens): see docs/PRO.md
 ed25519-dalek = { version = "2", optional = true }
+# Pro edition only: titles of PDF files in the knowledge folder
+flate2 = { version = "1", optional = true }
 # board: pictures from the web as data URLs
 base64 = "0.22"
 # Supertonic voices: ONNX Runtime loaded at run time from the cockpit's own pinned copy (no build-time download)
@@ -53,7 +55,7 @@ unicode-normalization = "0.1"
 
 [features]
 # Robs AI Cockpit Pro: needs the private `pro/` checkout.
-pro = ["dep:ed25519-dalek"]
+pro = ["dep:ed25519-dalek", "dep:flate2"]
 
 [dev-dependencies]
 tempfile = "3"

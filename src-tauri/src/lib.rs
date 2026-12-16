@@ -1,4 +1,5 @@
 pub mod activity;
+pub mod actors;
 pub mod automation;
 pub mod cli;
 pub mod copilot;
@@ -252,6 +253,10 @@ pub fn run() {
             commands::session_set_auto_continue,
             commands::session_queue_input,
             commands::journal_messages,
+            commands::actors_sync,
+            commands::actor_set,
+            commands::cards_log,
+            commands::card_history,
             commands::session_diagnose,
             commands::session_handoff,
             commands::login_open_private,
@@ -342,6 +347,22 @@ pub fn run() {
             pro::presenter::presenter_open,
             #[cfg(feature = "pro")]
             pro::presenter::presenter_close,
+            #[cfg(feature = "pro")]
+            pro::knowledge::knowledge_scan,
+            #[cfg(feature = "pro")]
+            pro::knowledge::knowledge_init,
+            #[cfg(feature = "pro")]
+            pro::knowledge::knowledge_write,
+            #[cfg(feature = "pro")]
+            pro::knowledge::knowledge_read,
+            #[cfg(feature = "pro")]
+            pro::knowledge::knowledge_open,
+            #[cfg(feature = "pro")]
+            pro::knowledge::knowledge_add,
+            #[cfg(feature = "pro")]
+            pro::knowledge::knowledge_import,
+            #[cfg(feature = "pro")]
+            pro::knowledge::knowledge_stamp,
             commands::stt_status,
             commands::stt_install,
             commands::stt_warmup,

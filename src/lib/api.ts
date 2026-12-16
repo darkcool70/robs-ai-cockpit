@@ -69,6 +69,8 @@ export interface SessionOptions {
   cockpitScope?: string[];
   /** Claude: WebSearch and WebFetch without a permission prompt (read only). */
   webFree?: boolean;
+  /** Claude: WebSearch alone without a permission prompt; opening a page still asks. */
+  webSearchFree?: boolean;
 }
 
 export interface ProjectDefaults {
@@ -153,6 +155,28 @@ export interface Inflight {
   /** since when it is in that state (epoch ms) */
   since: number;
   queuedAt: number;
+}
+
+/** Someone who works here (actors.rs): "you", "cockpit", "assistant:<id>" or "agent:<session>". */
+export interface Actor {
+  id: string;
+  /** empty for you and the cockpit until you give a name */
+  name: string;
+  /** 0–7: the colour (--who-0 … in the CSS); -1: none */
+  tone: number;
+  provider: string | null;
+  model: string | null;
+  session: string | null;
+  custom: boolean;
+}
+
+export interface CardStep {
+  card: string;
+  actor: string;
+  state: "added" | "changed" | "removed";
+  ts: number;
+  title: string;
+  fields: string[];
 }
 
 /** What the cockpit knows about a session right now (monitor.rs Diagnosis): the facts behind „Warum wartet das?“. */
@@ -729,6 +753,12 @@ export const api = {
   sessionQueueInput: (id: string, text: string) => invoke<void>("session_queue_input", { id, text }),
   /** The way of the last messages sent to a session (journal), oldest first. */
   journalMessages: (id: string, limit = 60) => invoke<JournalWay[]>("journal_messages", { id, limit }),
+  /** Everyone who works here, with name and colour; `actorSet` changes one (an empty name gives the own one back). */
+  actorsSync: () => invoke<Actor[]>("actors_sync"),
+  actorSet: (id: string, name: string | null, tone: number | null) => invoke<Actor[]>("actor_set", { id, name, tone }),
+  /** Who changed which cards of a board, and the last steps of one card (newest first). */
+  cardsLog: (board: string, steps: CardStep[]) => invoke<void>("cards_log", { board, steps }),
+  cardHistory: (board: string, card: string) => invoke<CardStep[]>("card_history", { board, card }),
   sessionDiagnose: (id: string, screen = false) => invoke<Diagnosis>("session_diagnose", { id, screen }),
   sessionHandoff: (id: string, accountId: string, message?: string) => invoke<Session>("session_handoff", { id, accountId, message }),
   loginOpenPrivate: (id: string) => invoke<void>("login_open_private", { id }),
@@ -754,7 +784,8 @@ export const api = {
   layoutNamedDelete: (name: string) => invoke<void>("layout_named_delete", { name }),
   activityStats: (fromMs: number) => invoke<SessionStats[]>("activity_stats", { fromMs }),
   transcriptSearch: (query: string, limit?: number) => invoke<SearchHit[]>("transcript_search", { query, limit }),
-  reviewGet: (dir: string) => invoke<Review>("review_get", { dir }),
+  /** `base`: a start commit – then what was committed since counts too (a plan step's agent). */
+  reviewGet: (dir: string, base?: string) => invoke<Review>("review_get", { dir, base: base ?? null }),
   reviewCommit: (dir: string, message: string) => invoke<string>("review_commit", { dir, message }),
   pushSend: (url: string, title: string, message: string, priority?: string) => invoke<void>("push_send", { url, title, message, priority }),
   saveTextFile: (path: string, content: string) => invoke<void>("save_text_file", { path, content }),

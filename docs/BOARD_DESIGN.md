@@ -38,6 +38,59 @@ rechts: ‚Umsetzung‘“). Eigene Abschnitte stehen **rechts** neben den Stand
 Reihenfolge, in der sie geöffnet wurden. Rahmen von Atlas sind ebenfalls Kapitel: Sie stehen rechts,
 und ihre Karten sind innen nach derselben Grammatik in Spalten geordnet.
 
+### Ein Board beantwortet eine Frage – und ist nach einem Prinzip aufgeteilt
+
+| Die Frage | Prinzip | Form |
+|---|---|---|
+| Wie erreichen wir das? | Zeit | `plan` |
+| Was läuft, was hängt? | Stand der Arbeit (Kanban) | `flow` |
+| Was sagen uns die Daten? | Ablauf eines Datenprojekts (CRISP-DM) | `data` |
+| Warum sollte man das tun? | Argument, Kernaussage zuerst (Pyramide) | `argue` |
+| Was nehmen wir? | Merkmale | `decide`, `compare` |
+| Wie funktioniert das? | Teile | `explain` |
+
+- **Methoden zeigen ihre Abschnitte auch leer** – das Fehlende ist die Aussage.
+- **Kanban:** Stand und Spalte gehören zusammen, in beide Richtungen. Die Überschrift „In Arbeit“ sagt
+  „4 von 3“, wenn zu viel gleichzeitig läuft. Sie mahnt, sie sperrt nicht.
+- **Strukturen in Strukturen:** Ab etwa sieben Karten bekommt ein Teil mit eigener Frage sein eigenes Board
+  hinter einer Karte. Die Karte zeigt das Ergebnis in einem Satz, die Abschnitte dahinter, offene
+  Fragen und „Eintauchen →“; drinnen steht oben der Weg zurück. Höchstens drei Ebenen tief.
+- **Für Menschen Tiefe, für Agenten eine flache Liste:** `board_map` nennt jedes Board in einer Zeile
+  mit seinem ganzen Weg; gelesen wird dann nur das passende.
+- **Lesekarte:** der eine Absatz, der ein Thema trägt, steht breit und in 15 px ganz auf dem Board.
+
+- **Eigenes Board:** Ab acht Karten bietet ein Abschnitt an, auf ein eigenes Board zu ziehen. Nur auf
+  Klick; hier bleibt eine Eintauch-Karte mit dem Ergebnis, und die Karten lassen sich zurückholen.
+
+### Wer was gemacht hat
+
+- Arbeitet nur eine KI auf dem Board, zeigt es keine Gesichter. Ab der zweiten trägt jede Karte oben
+  rechts das Gesicht ihres Urhebers: Anfangsbuchstabe in seiner Farbe.
+- Acht Farbtöne, hell und dunkel mit lesbarem Buchstaben (4,5 : 1, geprüft in `contrast.test.ts`). Die
+  Farbe ist nie das einzige Zeichen; der Name steht beim Darüberfahren.
+
+- **Hände:** Jeder Schreibende hat einen eigenen Zeiger mit Gesicht und Namen. Er gleitet zur Karte, die er
+  gerade berührt, und blendet nach 5 s Ruhe aus. Janas Hand folgt nur Jana.
+- **Zurücknehmen je Akteur:** „Änderungen von X der letzten 10 Min. zurücknehmen“ nimmt nur Xs
+  Änderungen zurück; was danach jemand anderes an derselben Stelle geändert hat, bleibt – die Meldung
+  sagt, wie viel. Strg+Z geht über Board-Wechsel und Neustart hinweg weiter (60 Schritte je Board).
+- **Jeder auf seinem Board:** Ein Agent schreibt auf dem Board, auf dem er anfing, auch wenn du ein
+  anderes öffnest; was er schreibt, siehst du, wenn du hingehst. Jana arbeitet auf dem Board vor dir.
+
+### Der Wissensordner
+
+„Ordnen → Wissensordner“ legt `.cockpit/wissen/` im Projekt an. Aus den Köpfen der Notizen und Tabellen
+entstehen ohne Modell eine Karte (`KARTE.md`, eine Zeile je Datei), eine Ontologie (`ontologie.json`)
+und das Board „Wissen“: Ordner sind Abschnitte, Dateien Karten, Verbindungen Pfeile. Verbindungen
+sind angegeben (Verweise, Links) oder **vermutet** (`kunden_id` ↔ Tabelle `kunden`) und so
+beschriftet. Agenten lesen zuerst die Karte; die Datei, die sie gerade lesen, leuchtet.
+
+Der **Data Agent** beantwortet eine Frage aus diesem Ordner. Seine **Lesespur** bleibt auf dem Board
+„Wissen“ stehen: Nummern in Lesereihenfolge, Ungelesenes tritt zurück. Funde liegen bei der Frage.
+
+Das offene Board folgt seinem Ordner von selbst. Wer Dateien daraufzieht, legt Kopien in das Thema,
+auf das sie fallen. Excel-Dateien zeigen ihre Blätter und Felder, PDFs Titel und Seitenzahl.
+
 ## 3. Die Wachstumsregel
 
 1. **Nichts wird zufällig platziert.** Jede neue Karte bekommt einen Abschnitt – ausdrücklich

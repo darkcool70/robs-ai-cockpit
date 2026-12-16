@@ -5,6 +5,7 @@ import { api, type Account, type Autonomy, type ModelInfo, type Provider, type S
 import { AUTONOMY } from "../lib/models";
 import { isFreeTier, providerInfo } from "../lib/providers";
 import { Field, IconButton, Input, Select, cx } from "./ui";
+import { useT } from "../lib/lang";
 
 /** Models + effort levels offered for an account (cached per account for the app lifetime). */
 const catalogCache = new Map<string, ModelInfo[]>();
@@ -26,6 +27,13 @@ export function useModelCatalog(account: Account | undefined): ModelInfo[] {
 
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
+const MODEL_HINT_DE: Partial<Record<Provider, string>> = {
+  claude: "Alias = neuestes Modell der Familie. Leer = dein Standard.",
+  codex: "Leer = Modell aus deiner Codex-Konfiguration.",
+  copilot: "Copilot Free kann nur Auto. Bezahlte Tarife: jede Modell-ID.",
+  antigravity: "Leer = Standard von agy. `agy models` listet die IDs.",
+};
+
 const MODEL_HINT: Partial<Record<Provider, string>> = {
   claude: "Alias = newest of that family. Empty = your default.",
   codex: "Empty = model from your Codex config.",
@@ -43,11 +51,12 @@ export function effortsFor(provider: Provider, models: ModelInfo[], model: strin
 
 /** Segmented autonomy picker with a provider-specific explanation. */
 export function AutonomyPicker({ value, onChange, provider }: { value: Autonomy; onChange: (a: Autonomy) => void; provider: Provider }) {
+  const { en, t } = useT();
   if (provider === "custom") {
-    return <span className="text-[11.5px] text-faint">Custom CLIs start exactly as configured in their profile — permissions are handled inside the tool.</span>;
+    return <span className="text-[11.5px] text-faint">{t("Eigene CLIs starten genau so, wie ihr Profil es sagt – Freigaben regelt das Werkzeug selbst.", "Custom CLIs start exactly as configured in their profile — permissions are handled inside the tool.")}</span>;
   }
   if (provider === "copilot" || provider === "antigravity") {
-    return <span className="text-[11.5px] text-faint">{providerInfo(provider)?.label} keeps its own approvals: it asks before running tools, and the session shows “needs you” until you (or the operator) answer.</span>;
+    return <span className="text-[11.5px] text-faint">{providerInfo(provider)?.label} {t("hat eigene Freigaben: Es fragt vor Werkzeugen, und die Sitzung zeigt „braucht dich“, bis du (oder die Leitstelle) antwortest.", "keeps its own approvals: it asks before running tools, and the session shows “needs you” until you (or the operator) answer.")}</span>;
   }
   const current = AUTONOMY.find((a) => a.value === value) ?? AUTONOMY[0];
   return (
@@ -58,7 +67,7 @@ export function AutonomyPicker({ value, onChange, provider }: { value: Autonomy;
             key={a.value || "default"}
             type="button"
             onClick={() => onChange(a.value)}
-            title={a.hint[provider as "claude" | "codex"]}
+            title={(en ? a.hint : a.hintDe)[provider as "claude" | "codex"]}
             className={cx(
               "h-6 rounded border px-2 text-[11.5px]",
               value === a.value
@@ -66,11 +75,11 @@ export function AutonomyPicker({ value, onChange, provider }: { value: Autonomy;
                 : "border-line-strong text-muted hover:bg-hover hover:text-fg",
             )}
           >
-            {a.label}
+            {en ? a.label : a.de}
           </button>
         ))}
       </div>
-      <span className={cx("text-[11px]", value === "full" ? "text-err" : "text-faint")}>{current.hint[provider as "claude" | "codex"]}</span>
+      <span className={cx("text-[11px]", value === "full" ? "text-err" : "text-faint")}>{(en ? current.hint : current.hintDe)[provider as "claude" | "codex"]}</span>
     </div>
   );
 }
@@ -96,6 +105,7 @@ export function ModelAndAdvanced({
   showTask?: boolean;
 }) {
   const models = useModelCatalog(account);
+  const { en, t } = useT();
   const [advanced, setAdvanced] = useState(false);
   const o = state.options;
   const setOpt = (patch: Partial<SessionOptions>) => onChange({ options: { ...o, ...patch } });
@@ -103,33 +113,33 @@ export function ModelAndAdvanced({
   const listId = `models-${account?.id ?? provider}`;
 
   const addDir = async () => {
-    const d = await openDialog({ directory: true, title: "Additional directory the agent may use" });
+    const d = await openDialog({ directory: true, title: t("Weiterer Ordner, den der Agent nutzen darf", "Additional directory the agent may use") });
     if (typeof d === "string" && !(o.addDirs ?? []).includes(d)) setOpt({ addDirs: [...(o.addDirs ?? []), d] });
   };
 
   return (
     <div className="grid gap-3">
       {provider !== "custom" && <div className="grid grid-cols-2 gap-3">
-        <Field label="Model" hint={MODEL_HINT[provider] ?? ""}>
-          <Input list={listId} value={state.model} onChange={(e) => onChange({ model: e.target.value.trim() })} placeholder="CLI default" />
+        <Field label={t("Modell", "Model")} hint={(en ? MODEL_HINT : MODEL_HINT_DE)[provider] ?? ""}>
+          <Input list={listId} value={state.model} onChange={(e) => onChange({ model: e.target.value.trim() })} placeholder={t("Standard des CLIs", "CLI default")} />
           <datalist id={listId}>
             {models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
           </datalist>
         </Field>
-        {!isFreeTier(provider) && <Field label={provider === "claude" ? "Effort" : "Reasoning effort"}>
+        {!isFreeTier(provider) && <Field label={provider === "claude" ? t("Aufwand", "Effort") : t("Denkaufwand", "Reasoning effort")}>
           <Select value={o.effort ?? ""} onChange={(e) => setOpt({ effort: e.target.value || null })}>
-            <option value="">CLI default</option>
+            <option value="">{t("Standard des CLIs", "CLI default")}</option>
             {efforts.map((e) => <option key={e} value={e}>{e}</option>)}
           </Select>
         </Field>}
       </div>}
       {showTask && (
-        <Field label="Task to start with (optional)" hint="Typed into the session as soon as it is ready — then it just runs.">
+        <Field label={t("Aufgabe zum Start (freiwillig)", "Task to start with (optional)")} hint={t("Wird in die Sitzung getippt, sobald sie bereit ist – dann läuft sie einfach.", "Typed into the session as soon as it is ready — then it just runs.")}>
           <textarea
             value={o.initialPrompt ?? ""}
             onChange={(e) => setOpt({ initialPrompt: e.target.value })}
             rows={3}
-            placeholder="e.g. Fix the failing tests in src/, then summarise what you changed."
+            placeholder={t("z. B. Repariere die roten Tests in src/ und fasse zusammen, was du geändert hast.", "e.g. Fix the failing tests in src/, then summarise what you changed.")}
             className="rounded border border-line-strong bg-bg px-2 py-1.5 text-[12.5px] placeholder:text-faint focus:border-accent focus:outline-none"
           />
         </Field>
@@ -137,36 +147,36 @@ export function ModelAndAdvanced({
       <label className="flex items-start gap-2 text-[12.5px]">
         <input type="checkbox" checked={state.autoContinue} onChange={(e) => onChange({ autoContinue: e.target.checked })} className="mt-0.5" />
         <span>
-          Continue automatically after a usage limit
-          <span className="block text-[11px] text-faint">Waits for the reset time the CLI prints (or the quota data), then sends "continue". Optionally switches to another account (Settings).</span>
+          {t("Nach einem Limit automatisch weitermachen", "Continue automatically after a usage limit")}
+          <span className="block text-[11px] text-faint">{t("Wartet bis zur Zeit, die das CLI nennt (oder laut Kontingent), und schickt dann „continue“. Wechselt auf Wunsch das Konto (Einstellungen).", 'Waits for the reset time the CLI prints (or the quota data), then sends "continue". Optionally switches to another account (Settings).')}</span>
         </span>
       </label>
       <button type="button" className="flex items-center gap-1 text-left text-[11.5px] font-medium text-muted hover:text-fg" onClick={() => setAdvanced((a) => !a)}>
-        {advanced ? <ChevronDown size={13} /> : <ChevronRight size={13} />} Advanced
+        {advanced ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {t("Erweitert", "Advanced")}
       </button>
       {advanced && (
         <div className="grid gap-3 rounded border border-line p-2.5">
-          <Field label="Additional directories" hint="The agent may read and edit these too (--add-dir).">
+          <Field label={t("Weitere Ordner", "Additional directories")} hint={t("Die darf der Agent auch lesen und ändern (--add-dir).", "The agent may read and edit these too (--add-dir).")}>
             <div className="flex flex-col gap-1">
               {(o.addDirs ?? []).map((d) => (
                 <div key={d} className="flex items-center gap-1 rounded bg-hover px-2 py-0.5 font-mono text-[11px]">
                   <span className="flex-1 truncate" title={d}>{d}</span>
-                  <IconButton title="Remove" onClick={() => setOpt({ addDirs: (o.addDirs ?? []).filter((x) => x !== d) })}><X size={11} /></IconButton>
+                  <IconButton title={t("Entfernen", "Remove")} onClick={() => setOpt({ addDirs: (o.addDirs ?? []).filter((x) => x !== d) })}><X size={11} /></IconButton>
                 </div>
               ))}
               <button type="button" onClick={addDir} className="flex h-6 items-center gap-1 self-start rounded border border-line-strong px-2 text-[11.5px] text-muted hover:bg-hover hover:text-fg">
-                <FolderPlus size={12} /> Add directory…
+                <FolderPlus size={12} /> {t("Ordner hinzufügen …", "Add directory…")}
               </button>
             </div>
           </Field>
           {provider === "claude" ? (
             <>
-              <Field label="Extra system instructions" hint="Appended to Claude's system prompt (--append-system-prompt).">
-                <Input value={o.appendSystemPrompt ?? ""} onChange={(e) => setOpt({ appendSystemPrompt: e.target.value })} placeholder="e.g. Answer in German. Run the tests before finishing." />
+              <Field label={t("Zusätzliche Anweisungen", "Extra system instructions")} hint={t("Wird an die Systemanweisung von Claude angehängt (--append-system-prompt).", "Appended to Claude's system prompt (--append-system-prompt).")}>
+                <Input value={o.appendSystemPrompt ?? ""} onChange={(e) => setOpt({ appendSystemPrompt: e.target.value })} placeholder={t("z. B. Antworte auf Deutsch. Lass vor dem Abschluss die Tests laufen.", "e.g. Answer in German. Run the tests before finishing.")} />
               </Field>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Fallback model" hint="Used when the main model is overloaded.">
-                  <Input list={listId} value={o.fallbackModel ?? ""} onChange={(e) => setOpt({ fallbackModel: e.target.value.trim() })} placeholder="e.g. sonnet" />
+                <Field label={t("Ersatzmodell", "Fallback model")} hint={t("Springt ein, wenn das Hauptmodell überlastet ist.", "Used when the main model is overloaded.")}>
+                  <Input list={listId} value={o.fallbackModel ?? ""} onChange={(e) => setOpt({ fallbackModel: e.target.value.trim() })} placeholder={t("z. B. sonnet", "e.g. sonnet")} />
                 </Field>
                 <label className="flex items-center gap-2 pt-4 text-[12.5px]">
                   <input type="checkbox" checked={!!o.chrome} onChange={(e) => setOpt({ chrome: e.target.checked })} />
@@ -177,7 +187,7 @@ export function ModelAndAdvanced({
           ) : provider === "codex" ? (
             <label className="flex items-center gap-2 text-[12.5px]">
               <input type="checkbox" checked={!!o.webSearch} onChange={(e) => setOpt({ webSearch: e.target.checked })} />
-              Live web search (--search)
+              {t("Live-Websuche (--search)", "Live web search (--search)")}
             </label>
           ) : null}
         </div>

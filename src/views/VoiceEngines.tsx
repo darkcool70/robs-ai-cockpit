@@ -6,6 +6,8 @@ import { useApp } from "../store";
 import { api, errMsg, type TtsEngineId, type TtsStatus, type TtsVoice } from "../lib/api";
 import { DEFAULT_NEURAL, engineOf, refreshNeural, speak } from "../lib/tts";
 import { Badge, Button, Field, cx } from "../components/ui";
+import { useT } from "../lib/lang";
+import { catalogDe } from "../lib/catalogDe";
 
 const SAMPLE = {
   de: "Hallo Rob, ich habe das Dashboard fertig. Drei Agenten arbeiten noch, zwei Änderungen warten auf deine Prüfung. Soll ich weitermachen?",
@@ -34,6 +36,7 @@ export function VoiceEngines({
   install: (id: string) => Promise<void>;
   reload: () => Promise<void>;
 }) {
+  const { en, t } = useT();
   const settings = useApp((s) => s.settings);
   const setSetting = useApp((s) => s.setSetting);
   const shown: TtsEngineId = (["piper", "supertonic", "azure"] as const).find((e) => e === settings.ttsVoiceEngine) ?? (active ? engineOf(active) : "supertonic");
@@ -131,9 +134,9 @@ export function VoiceEngines({
             <div key={v.id} className={cx("flex items-center gap-2 rounded border px-2 py-1.5", chosen ? "border-accent bg-accent/5" : "border-line")}>
               <input type="radio" disabled={!v.installed} checked={chosen} onChange={() => choose(v)} />
               <span className="min-w-0 flex-1">
-                <span className="font-medium">{v.label}</span>
-                {(v.id === DEFAULT_NEURAL[v.lang] || v.id === "st-M4" || v.id === "st-F1") && <span className="ml-1.5 text-[10.5px] text-accent">empfohlen</span>}
-                <span className="block text-[11px] text-faint">{v.hint}</span>
+                <span className="font-medium">{en ? v.label : catalogDe(v.label)}</span>
+                {(v.id === DEFAULT_NEURAL[v.lang] || v.id === "st-M4" || v.id === "st-F1") && <span className="ml-1.5 text-[10.5px] text-accent">{t("empfohlen", "recommended")}</span>}
+                <span className="block text-[11px] text-faint">{en ? v.hint : catalogDe(v.hint)}</span>
               </span>
               {v.installed ? (
                 <>

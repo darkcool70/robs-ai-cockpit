@@ -1,5 +1,6 @@
 // A render error stays where it happened: one card, the board, a view — never the whole window.
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { tr } from "../lib/lang";
 
 interface Props {
   children: ReactNode;
@@ -41,11 +42,11 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.props.fallback) return this.props.fallback(error, this.reset);
     return (
       <div className="m-4 rounded-lg border border-err/40 bg-err/5 p-4 text-[12.5px]">
-        <div className="font-semibold text-err">Something went wrong here{this.props.where ? ` (${this.props.where})` : ""}.</div>
+        <div className="font-semibold text-err">{tr("Hier ist etwas schiefgegangen", "Something went wrong here")}{this.props.where ? ` (${this.props.where})` : ""}.</div>
         <div className="mt-1 font-mono text-[11px] text-muted">{error.message}</div>
         <div className="mt-3 flex gap-2">
-          <button className="rounded border border-line px-2 py-1 hover:bg-white/5" onClick={this.reset}>Try again</button>
-          <button className="rounded border border-line px-2 py-1 hover:bg-white/5" onClick={() => location.reload()}>Reload the window</button>
+          <button className="rounded border border-line px-2 py-1 hover:bg-white/5" onClick={this.reset}>{tr("Erneut versuchen", "Try again")}</button>
+          <button className="rounded border border-line px-2 py-1 hover:bg-white/5" onClick={() => location.reload()}>{tr("Fenster neu laden", "Reload the window")}</button>
         </div>
       </div>
     );

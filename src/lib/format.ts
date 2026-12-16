@@ -91,6 +91,17 @@ export function windowLabel(w: string, minutes: number | null): string {
   return w;
 }
 
+/** A window label or time left (`windowLabel`, `untilLabel`) in German. */
+export function quotaDe(label: string): string {
+  return label
+    .replace(/^5-hour window$/, "5-Stunden-Fenster")
+    .replace(/^Weekly$/, "Woche")
+    .replace(/^(\d+)-day window$/, "$1-Tage-Fenster")
+    .replace(/^(\d+)-hour window$/, "$1-Stunden-Fenster")
+    .replace(/^now$/, "jetzt")
+    .replace(/(\d+)d /, "$1 T. ");
+}
+
 export function shortPath(p: string, max = 42): string {
   if (p.length <= max) return p;
   const parts = p.split(/[\\/]/);

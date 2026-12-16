@@ -4,18 +4,19 @@ import { ArrowRightLeft, ChevronDown, RefreshCw, Settings2, Terminal, UserRound 
 import { useApp } from "../store";
 import { api, errMsg, type Account, type QuotaWindow } from "../lib/api";
 import { accountSummary, planOf, tightest, windowInfos, type WindowInfo } from "../lib/accountInfo";
-import { ago, resetLabel, shortPath } from "../lib/format";
+import { ago, agoDe, quotaDe, resetLabel, shortPath } from "../lib/format";
 import { autonomyLabel } from "../lib/models";
 import { providerInfo } from "../lib/providers";
 import { Badge, Meter, cx } from "./ui";
+import { useT } from "../lib/lang";
 
-const AUTH_TONE: Record<string, { label: string; tone: "ok" | "warn" | "err" | "neutral" }> = {
-  connected: { label: "Connected", tone: "ok" },
-  "connected-api": { label: "API login", tone: "warn" },
-  "logged-out": { label: "Logged out", tone: "err" },
-  expired: { label: "Login expired", tone: "err" },
-  error: { label: "Error", tone: "err" },
-  unknown: { label: "Not checked", tone: "neutral" },
+const AUTH_TONE: Record<string, { label: string; de: string; tone: "ok" | "warn" | "err" | "neutral" }> = {
+  connected: { label: "Connected", de: "Verbunden", tone: "ok" },
+  "connected-api": { label: "API login", de: "API-Anmeldung", tone: "warn" },
+  "logged-out": { label: "Logged out", de: "Abgemeldet", tone: "err" },
+  expired: { label: "Login expired", de: "Anmeldung abgelaufen", tone: "err" },
+  error: { label: "Error", de: "Fehler", tone: "err" },
+  unknown: { label: "Not checked", de: "Nicht geprüft", tone: "neutral" },
 };
 
 const WIDTH = 340;
@@ -30,6 +31,7 @@ export function AccountChip({ sessionId }: { sessionId: string }) {
   const windows = useApp((st) => (acc ? st.quota[acc.id] : undefined));
   // The chip element while the panel is open (it anchors the panel); null when closed.
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const { en } = useT();
   const open = !!anchor;
   if (!s || !acc) return null;
   const infos = windowInfos(windows);
@@ -39,7 +41,7 @@ export function AccountChip({ sessionId }: { sessionId: string }) {
     <>
       <button
         onClick={(e) => setAnchor(open ? null : e.currentTarget)}
-        title={open ? undefined : accountSummary(acc, infos)}
+        title={open ? undefined : accountSummary(acc, infos, Date.now(), !en)}
         className={cx(
           "flex min-w-0 shrink items-center gap-1 rounded px-1 text-muted hover:bg-hover hover:text-fg @max-[420px]:hidden",
           open && "bg-hover text-fg",
@@ -47,7 +49,7 @@ export function AccountChip({ sessionId }: { sessionId: string }) {
       >
         <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: acc.color ?? providerInfo(acc.provider)?.color ?? "var(--color-faint)" }} />
         <span className="min-w-0 truncate">{acc.name}</span>
-        {auth.tone === "err" && <span className="shrink-0 text-[10.5px] text-err">{auth.label.toLowerCase()}</span>}
+        {auth.tone === "err" && <span className="shrink-0 text-[10.5px] text-err">{(en ? auth.label : auth.de).toLowerCase()}</span>}
         {top && (
           <span className={cx("shrink-0 tabular text-[10.5px] @max-[620px]:hidden", top.used >= 90 || top.runsOut ? "text-err" : top.used >= 70 ? "text-warn" : "text-faint")}>
             {top.short} {top.used.toFixed(0)}%
@@ -68,6 +70,7 @@ function AccountPanel({ sessionId, account: a, anchor, onClose }: { sessionId: s
   const [checking, setChecking] = useState(false);
   const [pos, setPos] = useState({ top: 0, left: 0 });
   const panel = useRef<HTMLDivElement>(null);
+  const { en, t } = useT();
 
   useEffect(() => {
     api.quotaHistory(6).then(setHistory).catch(() => {});
@@ -116,20 +119,20 @@ function AccountPanel({ sessionId, account: a, anchor, onClose }: { sessionId: s
     }
   };
   const switchTo = (target: Account) => {
-    if (!window.confirm(`Stop "${s.name}" and continue the same conversation on ${target.name}?`)) return;
+    if (!window.confirm(t(`„${s.name}“ stoppen und dasselbe Gespräch auf ${target.name} fortsetzen?`, `Stop "${s.name}" and continue the same conversation on ${target.name}?`))) return;
     onClose();
     void st.handoffSession(sessionId, target.id, "continue");
   };
   const opts = s.options ?? {};
   const settings: [string, string][] = [
-    ["Model", rt?.model ?? s.model ?? s.requestedModel ?? "CLI default"],
-    ...(opts.effort ? [["Effort", opts.effort] as [string, string]] : []),
-    ["Autonomy", autonomyLabel(opts.autonomy) ?? "CLI default"],
-    ["Folder", s.worktreePath ? `${shortPath(s.worktreePath, 34)} (worktree)` : shortPath(s.cwd, 34)],
-    ...(rt?.gitBranch ? [["Branch", rt.gitBranch] as [string, string]] : []),
-    ["Auto-continue", s.autoContinue ? "on after limits" : "off"],
-    ...(opts.fallbackModel ? [["Fallback", opts.fallbackModel] as [string, string]] : []),
-    ...(opts.webSearch || opts.chrome ? [["Tools", [opts.webSearch && "web search", opts.chrome && "Chrome"].filter(Boolean).join(", ")] as [string, string]] : []),
+    [t("Modell", "Model"), rt?.model ?? s.model ?? s.requestedModel ?? t("CLI-Standard", "CLI default")],
+    ...(opts.effort ? [[t("Aufwand", "Effort"), opts.effort] as [string, string]] : []),
+    [t("Autonomie", "Autonomy"), autonomyLabel(opts.autonomy, !en) ?? t("CLI-Standard", "CLI default")],
+    [t("Ordner", "Folder"), s.worktreePath ? `${shortPath(s.worktreePath, 34)} (worktree)` : shortPath(s.cwd, 34)],
+    ...(rt?.gitBranch ? [[t("Branch", "Branch"), rt.gitBranch] as [string, string]] : []),
+    [t("Weitermachen", "Auto-continue"), s.autoContinue ? t("an, nach Limits", "on after limits") : t("aus", "off")],
+    ...(opts.fallbackModel ? [[t("Ersatzmodell", "Fallback"), opts.fallbackModel] as [string, string]] : []),
+    ...(opts.webSearch || opts.chrome ? [[t("Werkzeuge", "Tools"), [opts.webSearch && t("Websuche", "web search"), opts.chrome && "Chrome"].filter(Boolean).join(", ")] as [string, string]] : []),
   ];
 
   return createPortal(
@@ -144,29 +147,33 @@ function AccountPanel({ sessionId, account: a, anchor, onClose }: { sessionId: s
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <b className="text-[13px]">{a.name}</b>
-            {plan && <Badge tone="accent" title="Plan reported by the CLI">{plan}</Badge>}
-            <Badge tone={auth.tone} title={a.authDetail ?? ""}>● {auth.label}</Badge>
+            {plan && <Badge tone="accent" title={t("Tarif laut CLI", "Plan reported by the CLI")}>{plan}</Badge>}
+            <Badge tone={auth.tone} title={a.authDetail ?? ""}>● {en ? auth.label : auth.de}</Badge>
           </div>
           <div className="truncate text-[11px] text-muted" title={a.authOrg ?? undefined}>
-            {a.authEmail ? <>{a.authEmail}{a.authOrg && <span className="text-faint"> · {a.authOrg}</span>}</> : <span className="text-faint">{a.authDetail ?? "Login not checked yet"}</span>}
+            {a.authEmail ? <>{a.authEmail}{a.authOrg && <span className="text-faint"> · {a.authOrg}</span>}</> : <span className="text-faint">{a.authDetail ?? t("Anmeldung noch nicht geprüft", "Login not checked yet")}</span>}
           </div>
           <div className="text-[10.5px] text-faint">
-            Login checked {ago(a.authCheckedAt)} · {sameAccount} running session{sameAccount === 1 ? "" : "s"} on this account
+            {en ? (
+              <>Login checked {ago(a.authCheckedAt)} · {sameAccount} running session{sameAccount === 1 ? "" : "s"} on this account</>
+            ) : (
+              <>Anmeldung geprüft {agoDe(a.authCheckedAt)} · {sameAccount} {sameAccount === 1 ? "laufende Sitzung" : "laufende Sitzungen"} auf diesem Konto</>
+            )}
           </div>
         </div>
       </div>
 
-      <Section title="Quota">
+      <Section title={t("Kontingent", "Quota")}>
         {infos.length === 0 ? (
           <p className="text-[11.5px] text-faint">
-            {a.provider === "claude" ? "Appears after the first reply of a session." : a.provider === "codex" ? "Appears once Codex writes its rate limits." : "This CLI does not report its allowance."}
+            {a.provider === "claude" ? t("Erscheint nach der ersten Antwort einer Sitzung.", "Appears after the first reply of a session.") : a.provider === "codex" ? t("Erscheint, sobald Codex seine Limits schreibt.", "Appears once Codex writes its rate limits.") : t("Dieses CLI meldet sein Kontingent nicht.", "This CLI does not report its allowance.")}
           </p>
         ) : (
           infos.map((w) => <QuotaRow key={w.key} w={w} />)
         )}
       </Section>
 
-      <Section title="This session">
+      <Section title={t("Diese Sitzung", "This session")}>
         <dl className="grid grid-cols-[92px_1fr] gap-y-0.5 text-[11.5px]">
           {settings.map(([k, v]) => (
             <Row key={k} k={k} v={v} />
@@ -175,12 +182,12 @@ function AccountPanel({ sessionId, account: a, anchor, onClose }: { sessionId: s
       </Section>
 
       {s.kind === "agent" && (
-        <Section title="Continue on another account">
+        <Section title={t("Auf anderem Konto fortsetzen", "Continue on another account")}>
           {others.length === 0 ? (
-            <p className="text-[11.5px] text-faint">No other {providerInfo(s.provider)?.label ?? ""} account. Add one under Accounts.</p>
+            <p className="text-[11.5px] text-faint">{en ? `No other ${providerInfo(s.provider)?.label ?? ""} account. Add one under Accounts.` : `Kein weiteres ${providerInfo(s.provider)?.label ?? ""}-Konto. Leg eins unter Konten an.`}</p>
           ) : (
             <>
-              {!hasConversation && <p className="mb-1 text-[11px] text-faint">Send a first message before moving the conversation.</p>}
+              {!hasConversation && <p className="mb-1 text-[11px] text-faint">{t("Schick erst eine Nachricht, bevor du das Gespräch umziehst.", "Send a first message before moving the conversation.")}</p>}
               {others.map((o) => {
                 const oi = windowInfos(quota[o.id]);
                 const ok = o.authStatus === "connected";
@@ -189,29 +196,29 @@ function AccountPanel({ sessionId, account: a, anchor, onClose }: { sessionId: s
                     key={o.id}
                     disabled={!hasConversation || !ok}
                     onClick={() => switchTo(o)}
-                    title={ok ? `Stop this session and resume the conversation on ${o.name}` : "Log in to this account first"}
+                    title={ok ? t(`Diese Sitzung stoppen und das Gespräch auf ${o.name} fortsetzen`, `Stop this session and resume the conversation on ${o.name}`) : t("Erst bei diesem Konto anmelden", "Log in to this account first")}
                     className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent"
                   >
                     <ArrowRightLeft size={12} className="shrink-0 text-faint" />
                     <span className={cx("h-1.5 w-1.5 shrink-0 rounded-full", ok ? "bg-ok" : "bg-err")} />
                     <span className="min-w-0 flex-1 truncate">{o.name}{planOf(o) && <span className="text-faint"> · {planOf(o)}</span>}</span>
-                    {o.id === best && <Badge tone="ok">most left</Badge>}
-                    <span className="shrink-0 tabular text-[10.5px] text-faint">{oi.map((w) => `${w.short} ${w.used.toFixed(0)}%`).join(" · ") || "no data"}</span>
+                    {o.id === best && <Badge tone="ok">{t("am meisten frei", "most left")}</Badge>}
+                    <span className="shrink-0 tabular text-[10.5px] text-faint">{oi.map((w) => `${w.short} ${w.used.toFixed(0)}%`).join(" · ") || t("keine Daten", "no data")}</span>
                   </button>
                 );
               })}
-              <p className="mt-1 text-[10.5px] text-faint">The transcript is copied locally into the other profile and resumed there.</p>
+              <p className="mt-1 text-[10.5px] text-faint">{t("Das Protokoll wird lokal ins andere Profil kopiert und dort fortgesetzt.", "The transcript is copied locally into the other profile and resumed there.")}</p>
             </>
           )}
         </Section>
       )}
 
       <div className="flex flex-wrap gap-1 px-2 py-2">
-        <PanelButton onClick={() => void recheck()} disabled={checking}><RefreshCw size={12} className={cx(checking && "animate-spin")} /> Re-check login</PanelButton>
+        <PanelButton onClick={() => void recheck()} disabled={checking}><RefreshCw size={12} className={cx(checking && "animate-spin")} /> {t("Anmeldung neu prüfen", "Re-check login")}</PanelButton>
         {a.provider !== "custom" && (
           <PanelButton onClick={() => { onClose(); void st.openUtility("status", a.id); }}><Terminal size={12} /> {a.provider === "claude" || a.provider === "codex" ? "/status" : "/usage"}</PanelButton>
         )}
-        <PanelButton onClick={() => { onClose(); st.setView("accounts"); }}><Settings2 size={12} /> All accounts</PanelButton>
+        <PanelButton onClick={() => { onClose(); st.setView("accounts"); }}><Settings2 size={12} /> {t("Alle Konten", "All accounts")}</PanelButton>
       </div>
     </div>,
     document.body,
@@ -219,19 +226,20 @@ function AccountPanel({ sessionId, account: a, anchor, onClose }: { sessionId: s
 }
 
 function QuotaRow({ w }: { w: WindowInfo }) {
+  const { en, t } = useT();
   const full = w.pace.fullAt ? new Date(w.pace.fullAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : null;
   return (
     <div className="mb-2 last:mb-0">
       <div className="mb-1 flex items-baseline justify-between gap-2">
-        <span className="text-muted">{w.label}</span>
-        <span className="tabular"><b>{w.used.toFixed(0)}%</b> used</span>
+        <span className="text-muted">{en ? w.label : quotaDe(w.label)}</span>
+        <span className="tabular"><b>{w.used.toFixed(0)}%</b> {t("verbraucht", "used")}</span>
       </div>
       <Meter value={w.used} tone={w.runsOut ? "err" : undefined} />
       <div className="mt-0.5 flex justify-between gap-2 text-[10.5px] text-faint">
-        <span>{w.resetsAt ? `Resets ${resetLabel(w.resetsAt)} · ${w.until}` : "Reset time unknown"}</span>
+        <span>{w.resetsAt ? `${t("Reset", "Resets")} ${resetLabel(w.resetsAt)} · ${en ? w.until : quotaDe(w.until)}` : t("Reset-Zeit unbekannt", "Reset time unknown")}</span>
         {w.pace.perHour != null && <span className="tabular">+{w.pace.perHour.toFixed(1)}%/h</span>}
       </div>
-      {w.runsOut && full && <div className="text-[10.5px] text-err">At this pace it runs out around {full}, before the reset.</div>}
+      {w.runsOut && full && <div className="text-[10.5px] text-err">{t(`In diesem Tempo ist es gegen ${full} aufgebraucht, vor dem Reset.`, `At this pace it runs out around ${full}, before the reset.`)}</div>}
     </div>
   );
 }

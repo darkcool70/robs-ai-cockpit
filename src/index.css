@@ -334,7 +334,8 @@ g:hover > foreignObject .board-edge-handle, .board-edge-handle:hover { opacity: 
 .board-cursor { display: flex; align-items: center; transition: left 0.6s cubic-bezier(0.3, 0.8, 0.3, 1), top 0.6s cubic-bezier(0.3, 0.8, 0.3, 1); z-index: 4; filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.7)); }
 /* Atlas' pointer glides on the camera's spring too (camera.ts springEasing) */
 .board-cursor { transition: left 0.6s linear(0, 0.072, 0.22, 0.38, 0.526, 0.647, 0.743, 0.816, 0.87, 0.91, 0.939, 0.96, 0.974, 0.985, 0.992, 0.997, 1), top 0.6s linear(0, 0.072, 0.22, 0.38, 0.526, 0.647, 0.743, 0.816, 0.87, 0.91, 0.939, 0.96, 0.974, 0.985, 0.992, 0.997, 1); }
-.board-cursor-ring { position: absolute; left: -5px; top: -5px; width: 36px; height: 36px; border-radius: 9999px; border: 2px solid #38bdf8; animation: board-point 1.2s ease-in-out infinite; }
+.board-cursor-out { opacity: 0; transition: opacity 0.8s ease, left 0.6s ease, top 0.6s ease; }
+.board-cursor-ring { position: absolute; left: -5px; top: -5px; width: 36px; height: 36px; border-radius: 9999px; border: 2px solid var(--hand, #38bdf8); animation: board-point 1.2s ease-in-out infinite; }
 .board-subtitle { background: rgba(4, 8, 16, 0.78); border: 1px solid rgba(56, 189, 248, 0.25); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); animation: msg-in 0.25s ease-out; }
 .board-frame { background: color-mix(in srgb, var(--nc) 5%, transparent); border-color: color-mix(in srgb, var(--nc) 45%, transparent); }
 .board-edge { fill: none; stroke: rgba(125, 180, 255, 0.55); stroke-width: 2; }
@@ -355,6 +356,16 @@ g:hover > foreignObject .board-edge-handle, .board-edge-handle:hover { opacity: 
 .board-hit { position: relative; }
 .board-hit::after { content: ""; position: absolute; inset: -8px; }
 /* Board 3.0, 6.3: a card Atlas is reading right now — a fine rim in his colour, no glow */
+/* a section that grew too big offers itself a board of its own */
+.board-lane-split { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 2px 8px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--b-accent) 45%, transparent); color: var(--b-link); font-size: 11.5px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.board-lane-split:hover { background: color-mix(in srgb, var(--b-accent) 14%, transparent); }
+.group\/lane .ml-auto + .board-lane-split { margin-left: 0; }
+.board-lane-ask { background: var(--b-card-hi); border-color: var(--b-hair-hi); box-shadow: var(--b-shadow-xs), 0 12px 32px rgb(0 0 0 / 0.35); }
+.board-lane-asking { z-index: 40; }
+/* the Data Agent's reading order on the files' cards; what it did not open steps back a little */
+.board-trail-no { position: absolute; top: -9px; left: -9px; z-index: 3; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--b-accent); color: #fff; font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.board-trail-no.is-row { position: static; min-width: 18px; height: 18px; font-size: 10px; }
+.board-node.board-trail-rest { opacity: 0.6; }
 .board-node.board-atlas-reads { outline: 1.5px solid color-mix(in oklab, var(--b-link) 60%, transparent); outline-offset: 3px; }
 /* Board 3.0, 6.6: an answer reached from a card („Im Gespräch erwähnt“) lights up once */
 @keyframes msg-flash { 0%, 30% { background: color-mix(in oklab, var(--color-accent, #0a84ff) 16%, transparent); } 100% { background: transparent; } }
@@ -506,6 +517,16 @@ button.board-legend:hover { color: #fff; background: rgba(255, 255, 255, 0.05); 
    =========================================================================== */
 .board-bg, .board-portal {
   --b-canvas: #141518;
+  /* eight tones for who made what (actors.ts): the letter on them reads at 4.5:1, dark and light */
+  --who-0: #f5b73d;
+  --who-1: #6cb2ff;
+  --who-2: #ff9466;
+  --who-3: #5fd39a;
+  --who-4: #c59bff;
+  --who-5: #ff8fb8;
+  --who-6: #4fd0d6;
+  --who-7: #c3cf5a;
+  --who-ink: #16171a;
   --b-dot: rgba(255, 255, 255, 0.085);
   --b-card: #1f2127;
   --b-card-hi: #262930;
@@ -585,6 +606,15 @@ button.board-legend:hover { color: #fff; background: rgba(255, 255, 255, 0.05); 
 /* the light board: paper-white cards on a soft grey canvas, the same calm in daylight */
 :root[data-theme="light"] :is(.board-bg, .board-portal) {
   --b-canvas: #f5f5f7;
+  --who-0: #8a5a00;
+  --who-1: #0b63c4;
+  --who-2: #b4430f;
+  --who-3: #177245;
+  --who-4: #7a3fd0;
+  --who-5: #b8255f;
+  --who-6: #0b6f78;
+  --who-7: #5d6a08;
+  --who-ink: #ffffff;
   --b-dot: rgba(0, 0, 0, 0.11);
   --b-card: #ffffff;
   --b-card-hi: #ffffff;
@@ -681,6 +711,8 @@ button.board-legend:hover { color: #fff; background: rgba(255, 255, 255, 0.05); 
 .board-title { font-size: 13px; font-weight: 600; letter-spacing: -0.005em; color: var(--b-ink); }
 .board-kind { font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; color: var(--b-ink3); }
 .board-text { font-size: 12.5px; line-height: 18px; color: var(--b-ink2); }
+/* a reading card: a paragraph in full, larger and in the main ink (cardText.ts READ_*) */
+.board-text.board-read { font-size: 15px; line-height: 24px; color: var(--b-ink); }
 /* long German words break with a hyphen, nothing runs out of its card */
 .board-hyphen, .board-node .board-title, .board-reader { -webkit-hyphens: auto; hyphens: auto; overflow-wrap: anywhere; }
 /* a card appears quietly (no flash, no sweep, no sparks) */
@@ -756,6 +788,10 @@ button.board-legend:hover { color: #fff; background: rgba(255, 255, 255, 0.05); 
 .board-lane-count { font-size: 13px; color: var(--b-ink3); font-variant-numeric: tabular-nums; }
 /* a section's heading kept at the top while its cards are on screen (Board 3.0) */
 .board-sticky-head { padding: 4px 11px; border-radius: 10px; border: 1px solid var(--b-hair-hi); background: var(--b-glass-hi); box-shadow: var(--b-shadow); backdrop-filter: blur(14px); font-size: 14px; font-weight: 600; letter-spacing: -0.01em; color: var(--b-ink); white-space: nowrap; }
+.board-lane-over { color: var(--b-amber, #c77700); font-weight: 600; }
+/* a door to another board: more boards lie under it, and they spread when you are about to go in */
+.board-door { box-shadow: var(--b-shadow), 0 6px 0 -3px var(--b-card), 0 6px 0 -2px var(--b-hair-hi), 0 12px 0 -7px var(--b-card), 0 12px 0 -6px var(--b-hair-hi); transition: box-shadow 0.25s ease; }
+.board-door:hover { box-shadow: var(--b-shadow-hi), 0 9px 0 -3px var(--b-card), 0 9px 0 -2px var(--b-accent), 0 17px 0 -7px var(--b-card), 0 17px 0 -6px var(--b-accent); }
 .board-lane-empty { margin-top: 26px; font-size: 12.5px; color: var(--b-ink3); }
 .board-lane-far { font-weight: 700; letter-spacing: -0.01em; color: var(--b-ink2); white-space: nowrap; }
 /* the board's title block (Board 3.0): a document heading on the board */
@@ -871,6 +907,7 @@ button.board-legend:hover { color: var(--b-ink); background: var(--b-fill); }
 .board-thinkpill { background: var(--b-glass-hi); border-color: var(--b-hair-hi); box-shadow: var(--b-shadow-panel); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); animation: msg-in 0.2s ease-out; }
 .board-think-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--b-red, #ff453a); box-shadow: 0 0 0 0 color-mix(in srgb, var(--b-red, #ff453a) 60%, transparent); animation: board-think-pulse 1.6s ease-out infinite; }
 @keyframes board-think-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--b-red, #ff453a) 55%, transparent); } 100% { box-shadow: 0 0 0 9px transparent; } }
+.board-who { color: var(--who-ink); line-height: 1; box-shadow: 0 0 0 2px var(--b-card); }
 .board-layerbar { background: var(--b-glass-hi); border-color: var(--b-hair-hi); box-shadow: var(--b-shadow-panel); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); animation: msg-in 0.2s ease-out; scrollbar-width: none; }
 .board-layer { color: var(--b-ink2); transition: background 0.15s ease, color 0.15s ease; }
 .board-layer:hover { background: var(--b-fill); color: var(--b-ink); }
@@ -884,7 +921,7 @@ button.board-legend:hover { color: var(--b-ink); background: var(--b-fill); }
 .board-slide-title { background: radial-gradient(ellipse at center, color-mix(in srgb, var(--b-canvas) 90%, transparent) 0%, color-mix(in srgb, var(--b-canvas) 60%, transparent) 45%, transparent 80%); }
 .board-spot-veil { background: radial-gradient(ellipse at center, transparent 30%, color-mix(in srgb, var(--b-canvas) 60%, transparent) 100%); }
 .board-cursor { filter: none; }
-.board-cursor-ring { border-color: var(--b-accent); }
+.board-cursor-ring { border-color: var(--hand, var(--b-accent)); }
 .board-trail { width: 5px; height: 5px; background: var(--b-accent); box-shadow: none; opacity: 0.5; }
 .board-aurora { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--b-accent) 18%, transparent), transparent); filter: blur(24px); }
 .board-pen { filter: none; }

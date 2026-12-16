@@ -9,10 +9,10 @@ import { Button, Card, SectionTitle, Select, cx } from "../components/ui";
 import { HBars, Heatmap, Legend, StackedBars } from "../components/charts";
 
 const RANGES = [
-  { id: "today", label: "Today" },
-  { id: "7d", label: "7 days" },
-  { id: "30d", label: "30 days" },
-  { id: "all", label: "All time" },
+  { id: "today", label: "Today", de: "Heute" },
+  { id: "7d", label: "7 days", de: "7 Tage" },
+  { id: "30d", label: "30 days", de: "30 Tage" },
+  { id: "all", label: "All time", de: "Gesamt" },
 ];
 
 export function UsageView() {
@@ -20,6 +20,8 @@ export function UsageView() {
   const usageVersion = useApp((s) => s.usageVersion);
   const toast = useApp((s) => s.toast);
   const setView = useApp((s) => s.setView);
+  const en = useApp((s) => s.settings.voiceLanguage === "en");
+  const tx = (de: string, english: string) => (en ? english : de);
   const [range, setRange] = useState("7d");
   const [accountId, setAccountId] = useState("");
   const [provider, setProvider] = useState("");
@@ -37,7 +39,7 @@ export function UsageView() {
     setBusy(true);
     try {
       const r = await api.usageReindex();
-      toast(`Indexed ${r.filesRead} changed file(s), ${r.records} record(s)${r.errors.length ? `, ${r.errors.length} error(s)` : ""}`, r.errors.length ? "warn" : "ok");
+      toast(en ? `Indexed ${r.filesRead} changed file(s), ${r.records} record(s)${r.errors.length ? `, ${r.errors.length} error(s)` : ""}` : `${r.filesRead} geänderte Datei(en) gelesen, ${r.records} Einträge${r.errors.length ? `, ${r.errors.length} Fehler` : ""}`, r.errors.length ? "warn" : "ok");
     } catch (e) {
       toast(errMsg(e), "error");
     } finally {
@@ -53,10 +55,10 @@ export function UsageView() {
       const stats = await api.activityStats(from.getTime());
       const title = r === "30d" ? "Monatsbericht" : "Wochenbericht";
       const md = buildReport({ title, from, to: new Date(), summary, stats, tasks: useApp.getState().tasks });
-      const path = await saveDialog({ title: "Save report", defaultPath: `${title}-${new Date().toISOString().slice(0, 10)}.md`, filters: [{ name: "Markdown", extensions: ["md"] }] });
+      const path = await saveDialog({ title: tx("Bericht speichern", "Save report"), defaultPath: `${title}-${new Date().toISOString().slice(0, 10)}.md`, filters: [{ name: "Markdown", extensions: ["md"] }] });
       if (!path) return;
       await api.saveTextFile(path, md);
-      toast(`Report saved: ${path}`, "ok");
+      toast(tx(`Bericht gespeichert: ${path}`, `Report saved: ${path}`), "ok");
     } catch (e) {
       toast(errMsg(e), "error");
     }
@@ -69,46 +71,55 @@ export function UsageView() {
     <div className="h-full overflow-auto">
       <div className="mx-auto max-w-[1280px] space-y-4 p-5">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="mr-2 text-[16px] font-semibold">Usage analytics</h1>
+          <h1 className="mr-2 text-[16px] font-semibold">{tx("Verbrauch", "Usage analytics")}</h1>
           <div className="flex rounded border border-line-strong">
             {RANGES.map((r) => (
               <button key={r.id} onClick={() => setRange(r.id)} className={cx("h-7 px-2.5 text-[12px]", range === r.id ? "bg-hover text-fg" : "text-muted hover:text-fg")}>
-                {r.label}
+                {en ? r.label : r.de}
               </button>
             ))}
           </div>
           <Select value={provider} onChange={(e) => setProvider(e.target.value)}>
-            <option value="">All providers</option>
+            <option value="">{tx("Alle Anbieter", "All providers")}</option>
             <option value="claude">Claude</option>
             <option value="codex">Codex</option>
           </Select>
           <Select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-            <option value="">All accounts</option>
+            <option value="">{tx("Alle Konten", "All accounts")}</option>
             {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </Select>
-          <Button className="ml-auto" onClick={() => void exportReport()} title="Markdown report for the last 7 days (or the selected range): tokens, accounts, models, agents, tasks">
-            <FileDown size={12} /> Report
+          <Button className="ml-auto" onClick={() => void exportReport()} title={tx("Markdown-Bericht der letzten 7 Tage (oder des gewählten Zeitraums): Tokens, Konten, Modelle, Agenten, Aufgaben", "Markdown report for the last 7 days (or the selected range): tokens, accounts, models, agents, tasks")}>
+            <FileDown size={12} /> {tx("Bericht", "Report")}
           </Button>
           <Button onClick={reindex} disabled={busy}>
-            <RefreshCw size={12} className={cx(busy && "animate-spin")} /> Index logs now
+            <RefreshCw size={12} className={cx(busy && "animate-spin")} /> {tx("Protokolle jetzt einlesen", "Index logs now")}
           </Button>
         </div>
 
         <p className="text-[11.5px] text-faint">
-          All figures are <b className="text-muted">measured</b> from the providers' own local session logs (read-only). Nothing here is estimated.
-          Codex reasoning tokens are part of output; input excludes cached input for both providers.
+          {en ? (
+            <>
+              All figures are <b className="text-muted">measured</b> from the providers' own local session logs (read-only). Nothing here is estimated.
+              Codex reasoning tokens are part of output; input excludes cached input for both providers.
+            </>
+          ) : (
+            <>
+              Alle Zahlen sind <b className="text-muted">gemessen</b>, aus den lokalen Sitzungsprotokollen der Anbieter (nur gelesen). Nichts hier ist geschätzt.
+              Die Denk-Tokens von Codex zählen zur Ausgabe; die Eingabe enthält bei beiden Anbietern keine Eingabe aus dem Cache.
+            </>
+          )}
         </p>
 
         <div className="grid grid-cols-[1.2fr_repeat(4,1fr)] gap-2">
           <Card className="p-3">
-            <div className="text-[11px] tracking-wide text-muted uppercase">Total tokens</div>
+            <div className="text-[11px] tracking-wide text-muted uppercase">{tx("Tokens gesamt", "Total tokens")}</div>
             <div className="mt-1 text-[26px] font-semibold tabular">{compact(t?.total)}</div>
-            <div className="text-[11px] text-faint tabular">{t?.records.toLocaleString() ?? 0} API responses</div>
+            <div className="text-[11px] text-faint tabular">{t?.records.toLocaleString() ?? 0} {tx("API-Antworten", "API responses")}</div>
           </Card>
-          <Stat label="Input" value={t?.input} />
-          <Stat label="Output" value={t?.output} sub={t?.reasoning ? `${compact(t.reasoning)} reasoning` : undefined} />
-          <Stat label="Cache read" value={t?.cacheRead} sub={`hit ratio ${pct(data?.cacheHitRatio)}`} />
-          <Stat label="Cache write" value={t?.cacheWrite} />
+          <Stat label={tx("Eingabe", "Input")} value={t?.input} />
+          <Stat label={tx("Ausgabe", "Output")} value={t?.output} sub={t?.reasoning ? `${compact(t.reasoning)} ${tx("Denken", "reasoning")}` : undefined} />
+          <Stat label={tx("Cache gelesen", "Cache read")} value={t?.cacheRead} sub={`${tx("Trefferquote", "hit ratio")} ${pct(data?.cacheHitRatio)}`} />
+          <Stat label={tx("Cache geschrieben", "Cache write")} value={t?.cacheWrite} />
         </div>
 
         <div className="grid grid-cols-3 gap-2">
@@ -121,68 +132,68 @@ export function UsageView() {
         </div>
 
         <Card className="p-3">
-          <SectionTitle>API-equivalent value</SectionTitle>
+          <SectionTitle>{tx("Gegenwert in API-Preisen", "API-equivalent value")}</SectionTitle>
           <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2 text-[12.5px]">
             <div>
-              <div className="text-faint">Subscription usage</div>
-              <div className="text-[18px] font-semibold tabular">{compact(t?.total)} tokens</div>
+              <div className="text-faint">{tx("Verbrauch im Abo", "Subscription usage")}</div>
+              <div className="text-[18px] font-semibold tabular">{compact(t?.total)} Tokens</div>
             </div>
             <div>
-              <div className="text-faint">Estimated API-equivalent value</div>
+              <div className="text-faint">{tx("Geschätzter Gegenwert in API-Preisen", "Estimated API-equivalent value")}</div>
               <div className="text-[18px] font-semibold tabular">{data ? usd(data.apiValue.valueUsd) : "–"}</div>
-              <div className="text-[10.5px] text-faint">estimate using your configured prices · covers {compact(data?.apiValue.pricedTokens)} tokens</div>
+              <div className="text-[10.5px] text-faint">{tx("geschätzt mit deinen eingestellten Preisen · deckt", "estimate using your configured prices · covers")} {compact(data?.apiValue.pricedTokens)} Tokens</div>
             </div>
             <div>
-              <div className="text-faint">Actual additional API spend</div>
+              <div className="text-faint">{tx("Tatsächliche zusätzliche API-Kosten", "Actual additional API spend")}</div>
               <div className="text-[18px] font-semibold text-ok tabular">$0</div>
-              <div className="text-[10.5px] text-faint">subscription logins, no API keys</div>
+              <div className="text-[10.5px] text-faint">{tx("Abo-Anmeldungen, keine API-Schlüssel", "subscription logins, no API keys")}</div>
             </div>
             {data && data.apiValue.unpricedModels.length > 0 && (
               <div className="text-[11.5px] text-warn">
-                No price configured for: {data.apiValue.unpricedModels.slice(0, 4).join(", ")}
+                {tx("Kein Preis eingestellt für:", "No price configured for:")} {data.apiValue.unpricedModels.slice(0, 4).join(", ")}
                 {data.apiValue.unpricedModels.length > 4 && "…"} ·{" "}
-                <button className="underline" onClick={() => setView("settings")}>set prices</button>
+                <button className="underline" onClick={() => setView("settings")}>{tx("Preise einstellen", "set prices")}</button>
               </div>
             )}
           </div>
         </Card>
 
         <Card className="p-3">
-          <SectionTitle right={<Legend />}>Tokens per day</SectionTitle>
+          <SectionTitle right={<Legend />}>{tx("Tokens pro Tag", "Tokens per day")}</SectionTitle>
           <StackedBars data={days} height={170} />
         </Card>
 
         <div className="grid grid-cols-2 gap-3">
           <Card className="p-3">
-            <SectionTitle>Tokens per week</SectionTitle>
+            <SectionTitle>{tx("Tokens pro Woche", "Tokens per week")}</SectionTitle>
             <StackedBars data={data?.byWeek ?? []} height={140} />
           </Card>
           <Card className="p-3">
-            <SectionTitle>Busiest hours (local time)</SectionTitle>
+            <SectionTitle>{tx("Stärkste Stunden (Ortszeit)", "Busiest hours (local time)")}</SectionTitle>
             <StackedBars data={data?.byHour ?? []} height={140} labelEvery={3} />
           </Card>
         </div>
 
         <div className="grid grid-cols-3 gap-3">
           <Card className="p-3">
-            <SectionTitle>By model</SectionTitle>
+            <SectionTitle>{tx("Nach Modell", "By model")}</SectionTitle>
             <HBars rows={(data?.byModel ?? []).slice(0, 10).map((g) => ({ label: g.label, value: g.totals.total, sub: g.apiValueUsd != null ? usd(g.apiValueUsd) : undefined, color: g.provider === "codex" ? "#4fb897" : "#d9825b" }))} />
           </Card>
           <Card className="p-3">
-            <SectionTitle>By project</SectionTitle>
+            <SectionTitle>{tx("Nach Projekt", "By project")}</SectionTitle>
             <HBars rows={(data?.byProject ?? []).slice(0, 10).map((g) => ({ label: shortPath(g.label, 40), title: g.label, value: g.totals.total }))} />
           </Card>
           <Card className="p-3">
-            <SectionTitle>By account</SectionTitle>
+            <SectionTitle>{tx("Nach Konto", "By account")}</SectionTitle>
             <HBars rows={(data?.byAccount ?? []).map((g) => ({ label: g.label, value: g.totals.total, sub: `cache ${pct(cacheRatio(g.totals))}`, color: g.provider === "codex" ? "#4fb897" : "#d9825b" }))} />
           </Card>
         </div>
 
         <Card className="p-3">
-          <SectionTitle>Largest sessions</SectionTitle>
+          <SectionTitle>{tx("Größte Sitzungen", "Largest sessions")}</SectionTitle>
           <table className="w-full text-[12px]">
             <thead className="text-left text-[11px] text-faint">
-              <tr><th className="py-1 font-medium">Session</th><th className="font-medium">Provider</th><th className="text-right font-medium">Input</th><th className="text-right font-medium">Output</th><th className="text-right font-medium">Cache read</th><th className="text-right font-medium">Cache write</th><th className="text-right font-medium">Total</th></tr>
+              <tr><th className="py-1 font-medium">{tx("Sitzung", "Session")}</th><th className="font-medium">{tx("Anbieter", "Provider")}</th><th className="text-right font-medium">{tx("Eingabe", "Input")}</th><th className="text-right font-medium">{tx("Ausgabe", "Output")}</th><th className="text-right font-medium">{tx("Cache gelesen", "Cache read")}</th><th className="text-right font-medium">{tx("Cache geschrieben", "Cache write")}</th><th className="text-right font-medium">{tx("Gesamt", "Total")}</th></tr>
             </thead>
             <tbody className="tabular">
               {(data?.bySession ?? []).slice(0, 15).map((g) => (
@@ -201,7 +212,7 @@ export function UsageView() {
         </Card>
 
         <Card className="overflow-x-auto p-3">
-          <SectionTitle>Activity (last 12 months)</SectionTitle>
+          <SectionTitle>{tx("Aktivität (letzte 12 Monate)", "Activity (last 12 months)")}</SectionTitle>
           <Heatmap data={heat} />
         </Card>
       </div>

@@ -319,6 +319,19 @@ pub const MIGRATIONS: &[&str] = &[
     CREATE INDEX idx_journal_target ON journal(kind, target, ts);
     CREATE INDEX idx_journal_ts ON journal(ts);
     "#,
+    // everyone who works here (actors.rs): you, the cockpit, assistants, agents
+    r#"
+    CREATE TABLE actors (
+        id         TEXT PRIMARY KEY,
+        name       TEXT NOT NULL,
+        tone       INTEGER NOT NULL,
+        provider   TEXT,
+        model      TEXT,
+        session    TEXT,
+        custom     INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+    );
+    "#,
 ];
 
 const WIDEN_PROVIDER_CHECK: &str = "@@widen_provider_check";

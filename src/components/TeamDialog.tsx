@@ -6,6 +6,7 @@ import { api, errMsg, type Autonomy, type Worktree } from "../lib/api";
 import { AUTONOMY } from "../lib/models";
 import { allRoles } from "../lib/roles";
 import { Button, Field, Modal, ProviderMark, Select, cx } from "./ui";
+import { useT } from "../lib/lang";
 
 /**
  * Start several agents at once — typically 2× Claude + 1× Codex on different accounts —
@@ -21,6 +22,7 @@ export function TeamDialog() {
   const activeProjectId = useApp((s) => s.activeProjectId);
   const settings = useApp((s) => s.settings);
   const toast = useApp((s) => s.toast);
+  const { en, t } = useT();
 
   const [projectId, setProjectId] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
@@ -60,7 +62,7 @@ export function TeamDialog() {
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= MAX_TEAM ? p : [...p, id]));
 
   const browse = async () => {
-    const dir = await openDialog({ directory: true, title: "Project folder for the team" });
+    const dir = await openDialog({ directory: true, title: t("Projektordner für das Team", "Project folder for the team") });
     if (typeof dir !== "string") return;
     try {
       const p = await api.projectAdd(dir);
@@ -73,7 +75,7 @@ export function TeamDialog() {
 
   const start = async () => {
     if (!project || !picked.length || busy) return;
-    if (autonomy === "full" && !window.confirm("Full access skips every permission check and sandbox for ALL agents. Start anyway?")) return;
+    if (autonomy === "full" && !window.confirm(t("Voller Zugriff überspringt für ALLE Agenten jede Rückfrage und Sandbox. Trotzdem starten?", "Full access skips every permission check and sandbox for ALL agents. Start anyway?"))) return;
     setBusy(true);
     try {
       const st = useApp.getState();
@@ -117,29 +119,29 @@ export function TeamDialog() {
   const connected = (s: string) => s === "connected";
   return (
     <Modal
-      title="Start agent team"
+      title={t("Agenten-Team starten", "Start agent team")}
       onClose={close}
       width={600}
       footer={
         <>
-          <Button variant="ghost" onClick={close}>Cancel</Button>
+          <Button variant="ghost" onClick={close}>{t("Abbrechen", "Cancel")}</Button>
           <Button variant="primary" disabled={!project || !picked.length || busy} onClick={start}>
-            {busy ? "Starting…" : `Start ${picked.length} agent${picked.length === 1 ? "" : "s"}`}
+            {busy ? t("Startet …", "Starting…") : en ? `Start ${picked.length} agent${picked.length === 1 ? "" : "s"}` : `${picked.length} ${picked.length === 1 ? "Agent" : "Agenten"} starten`}
           </Button>
         </>
       }
     >
       <div className="grid gap-3">
-        <Field label="Project folder">
+        <Field label={t("Projektordner", "Project folder")}>
           <div className="flex gap-1.5">
             <Select className="min-w-0 flex-1" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-              {!projects.length && <option value="">Choose a folder…</option>}
+              {!projects.length && <option value="">{t("Ordner wählen …", "Choose a folder…")}</option>}
               {projects.map((p) => <option key={p.id} value={p.id}>{p.name} — {p.path}</option>)}
             </Select>
-            <Button type="button" onClick={browse} title="Choose any folder"><FolderOpen size={13} /></Button>
+            <Button type="button" onClick={browse} title={t("Beliebigen Ordner wählen", "Choose any folder")}><FolderOpen size={13} /></Button>
           </div>
         </Field>
-        <Field label={`Agents (${picked.length}/${MAX_TEAM} — one pane each; role optional)`}>
+        <Field label={t(`Agenten (${picked.length}/${MAX_TEAM} – je ein Fenster; Rolle freiwillig)`, `Agents (${picked.length}/${MAX_TEAM} — one pane each; role optional)`)}>
           <div className="grid grid-cols-2 gap-1.5">
             {accounts.map((a) => (
               <div
@@ -164,9 +166,9 @@ export function TeamDialog() {
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => setRoleOf((r) => ({ ...r, [a.id]: e.target.value }))}
                     className="h-6 max-w-[96px] rounded border border-line-strong bg-bg px-1 text-[11px]"
-                    title="Role for this agent"
+                    title={t("Rolle für diesen Agenten", "Role for this agent")}
                   >
-                    <option value="">no role</option>
+                    <option value="">{t("keine Rolle", "no role")}</option>
                     {roles.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
                   </select>
                 )}
@@ -174,27 +176,27 @@ export function TeamDialog() {
             ))}
           </div>
         </Field>
-        <Field label="Autonomy for all agents">
+        <Field label={t("Selbstständigkeit für alle Agenten", "Autonomy for all agents")}>
           <Select value={autonomy} onChange={(e) => setAutonomy(e.target.value as Autonomy)}>
-            {AUTONOMY.map((a) => <option key={a.value || "d"} value={a.value}>{a.label} — {a.hint.claude}</option>)}
+            {AUTONOMY.map((a) => <option key={a.value || "d"} value={a.value}>{en ? `${a.label} — ${a.hint.claude}` : `${a.de} – ${a.hintDe.claude}`}</option>)}
           </Select>
         </Field>
-        <Field label="Common task (optional)" hint="Sent to every agent once it is ready. Leave empty to brief each one yourself.">
+        <Field label={t("Gemeinsame Aufgabe (freiwillig)", "Common task (optional)")} hint={t("Geht an jeden Agenten, sobald er bereit ist. Leer lassen, um jeden selbst einzuweisen.", "Sent to every agent once it is ready. Leave empty to brief each one yourself.")}>
           <textarea
             rows={3}
             value={task}
             onChange={(e) => setTask(e.target.value)}
-            placeholder="e.g. Review src/ for bugs and list the three most important ones."
+            placeholder={t("z. B. Durchsuche src/ nach Fehlern und nenne die drei wichtigsten.", "e.g. Review src/ for bugs and list the three most important ones.")}
             className="rounded border border-line-strong bg-bg px-2 py-1.5 text-[12.5px] placeholder:text-faint focus:border-accent focus:outline-none"
           />
         </Field>
         <label className="flex items-center gap-2 text-[12.5px]">
           <input type="checkbox" checked={autoContinue} onChange={(e) => setAutoContinue(e.target.checked)} />
-          Continue automatically after usage limits
+          {t("Nach Limits automatisch weitermachen", "Continue automatically after usage limits")}
         </label>
         <label className={cx("flex items-center gap-2 text-[12.5px]", !isRepo && "opacity-50")}>
           <input type="checkbox" disabled={!isRepo} checked={worktrees && isRepo} onChange={(e) => setWorktrees(e.target.checked)} />
-          Separate git worktree per agent {isRepo ? "(no edit conflicts between agents)" : "(project is not a git repository)"}
+          {t("Eigener Git-Worktree pro Agent", "Separate git worktree per agent")} {isRepo ? t("(keine Änderungskonflikte zwischen Agenten)", "(no edit conflicts between agents)") : t("(das Projekt ist kein Git-Repository)", "(project is not a git repository)")}
         </label>
       </div>
     </Modal>

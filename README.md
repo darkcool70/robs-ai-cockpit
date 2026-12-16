@@ -68,8 +68,8 @@ them.
 * **Like a good presenter:** the result comes first, then why. *"Stell es mir vor wie in einem
   Meeting"* starts a presentation, and the slides follow its words section by section. *"Warum?"*
   highlights the evidence on the board and corrects cards when something was wrong.
-* **Fast, then thorough:** Atlas starts on Claude Haiku 5.5 and asks before it switches to Sonnet
-  or Opus for harder work. Something shows up on the board within half a second, and it says what
+* **Balanced, then thorough:** Atlas starts on Claude Sonnet 5.5 (or, with *Fast start*, on Haiku)
+  and asks before it switches to a bigger model for harder work. Something shows up on the board within half a second, and it says what
   it is doing while you wait.
 * **Speaks when it makes sense:** answers to spoken questions are read aloud in natural offline
   voices. *Stumm · Kurz · Normal · Alles* in one click, or say *"sprich weniger"*.
@@ -255,7 +255,7 @@ at the right moment. You can see it in the top-left pane above: *rate limited ·
   tells you by voice when they are done. Risky steps wait for your “yes”. It works with you on a
   shared **whiteboard in sections** (goal → sources → findings → options → decision → next steps),
   presents it like a person in a meeting, shows the evidence when you ask why, and keeps one truth
-  on the board. Starts fast on Haiku 5.5 and asks before switching to a bigger model.
+  on the board. Starts on Sonnet 5.5 and asks before switching to a bigger model.
 * **Phone remote**: follow and steer from your phone in your home network (keys with expiry,
   view-only links).
 * **Git**: an inspector with branch, HEAD, dirty files and diff stats. You can create isolated

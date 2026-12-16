@@ -283,6 +283,8 @@ pub struct SessionOptions {
     /// Claude only: WebSearch and WebFetch without a permission prompt (they only read). Off unless
     /// the owner switched it on for this session (the assistant's "web without asking").
     pub web_free: bool,
+    /// Claude only: WebSearch alone without a permission prompt; WebFetch still asks.
+    pub web_search_free: bool,
 }
 
 pub const AUTONOMY_LEVELS: &[&str] = &["manual", "accept-edits", "plan", "auto", "full"];
@@ -381,10 +383,13 @@ fn base_env(account: &AccountEnv) -> (Vec<(String, String)>, Vec<String>) {
 }
 
 /// `.cmd`/`.bat` shims (npm installs) cannot be spawned directly by CreateProcess.
+/// The lone `@` (cmd's "do not echo") keeps the quotes: when what follows `/c` starts with a quote,
+/// cmd drops the first and the last one – a shim in a folder with a space plus any other argument
+/// with a space (a session's name) was then "not found", and the session ended at once.
 fn wrap_program(binary: &str, args: Vec<String>) -> (String, Vec<String>) {
     let lower = binary.to_lowercase();
     if cfg!(windows) && (lower.ends_with(".cmd") || lower.ends_with(".bat")) {
-        let mut a = vec!["/d".to_string(), "/c".to_string(), binary.to_string()];
+        let mut a = vec!["/d".to_string(), "/c".to_string(), "@".to_string(), binary.to_string()];
         a.extend(args);
         ("cmd.exe".to_string(), a)
     } else {
@@ -877,8 +882,22 @@ mod tests {
         let spec = build_login_command(r"C:\Users\me\AppData\Roaming\npm\codex.CMD",
             &AccountEnv { provider: Provider::Codex, config_dir: "/x" }, "/w", false);
         assert_eq!(spec.program, "cmd.exe");
-        assert_eq!(spec.args[..3], ["/d", "/c", r"C:\Users\me\AppData\Roaming\npm\codex.CMD"]);
-        assert_eq!(spec.args[3], "login");
+        assert_eq!(spec.args[..4], ["/d", "/c", "@", r"C:\Users\me\AppData\Roaming\npm\codex.CMD"]);
+        assert_eq!(spec.args[4], "login");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_cmd_shim_in_a_folder_with_a_space_takes_arguments_with_spaces() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("with space");
+        std::fs::create_dir(&folder).unwrap();
+        let shim = folder.join("claude.cmd");
+        std::fs::write(&shim, "@echo off\r\necho [%~1][%~2]\r\n").unwrap();
+        let (program, args) = wrap_program(&shim.to_string_lossy(), vec!["--name".into(), "Login page - Rob".into()]);
+        let out = std::process::Command::new(program).args(args).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "[--name][Login page - Rob]");
     }
 
     #[test]

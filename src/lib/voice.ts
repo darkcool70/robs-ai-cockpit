@@ -48,17 +48,18 @@ const TAP_MS = 350;
 const EDITING_KEYS = new Set(["KeyA", "KeyC", "KeyV", "KeyX", "KeyZ", "KeyY", "KeyS", "KeyF", "KeyN", "KeyT", "KeyW", "KeyP", "KeyO", "KeyR"]);
 
 /** Why a shortcut is a bad idea, or null. Voice shortcuts work system-wide, in every program. */
-export function hotkeyProblem(h: string | null | undefined): string | null {
+export function hotkeyProblem(h: string | null | undefined, de = false): string | null {
   if (!h) return null;
   const parts = h.split("+");
   const key = parts[parts.length - 1];
   const mods = parts.slice(0, -1);
   const pretty = prettyHotkey(h);
   const ch = altGrConflict(h);
-  if (ch) return `${pretty} is AltGr+${pretty.split(" + ").pop()} on a German keyboard ("${ch}"): you could no longer type it. Choose another.`;
+  if (ch) return de ? `${pretty} ist auf einer deutschen Tastatur AltGr+${pretty.split(" + ").pop()} („${ch}“): du könntest es nicht mehr tippen. Wähl eine andere.` : `${pretty} is AltGr+${pretty.split(" + ").pop()} on a German keyboard ("${ch}"): you could no longer type it. Choose another.`;
   const typing = /^(Key[A-Z]|Digit\d|Minus|Equal|Bracket\w+|Semicolon|Quote|Backquote|Backslash|Comma|Period|Slash|IntlBackslash|Space)$/.test(key);
-  if (typing && mods.every((m) => m === "Shift")) return `${pretty} would stop you from typing "${pretty.split(" + ").pop()}" in every program. Add Ctrl or Alt.`;
+  if (typing && mods.every((m) => m === "Shift")) return de ? `${pretty} würde dich in jedem Programm daran hindern, „${pretty.split(" + ").pop()}“ zu tippen. Nimm Strg oder Alt dazu.` : `${pretty} would stop you from typing "${pretty.split(" + ").pop()}" in every program. Add Ctrl or Alt.`;
   if (mods.length === 1 && mods[0] === "Control" && EDITING_KEYS.has(key)) {
+    if (de) return `${pretty} ist ein Standardkürzel (alles markieren, kopieren, einfügen, speichern …) und würde in jedem Programm nicht mehr gehen. Versuch Alt + Shift + Space oder Strg + Alt + Space.`;
     return `${pretty} is a standard shortcut (select all, copy, paste, save…) and would stop working in every program. Try Alt + Shift + Space or Ctrl + Alt + Space.`;
   }
   return null;

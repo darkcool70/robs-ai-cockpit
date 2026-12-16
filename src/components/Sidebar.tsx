@@ -27,6 +27,7 @@ const NAV: { view: View; icon: typeof LayoutGrid }[] = [
 
 export function Sidebar() {
   const en = useApp((s) => s.settings.voiceLanguage === "en");
+  const t = (de: string, english: string) => (en ? english : de);
   const view = useApp((s) => s.view);
   const setView = useApp((s) => s.setView);
   const projects = useApp((s) => s.projects);
@@ -47,7 +48,7 @@ export function Sidebar() {
   const assistantsNeedYou = useApp((s) => s.assistants.filter((a) => a.sessionId && s.sessions[a.sessionId]?.runtime?.automation?.note?.startsWith("Needs you")).length);
 
   const pick = async () => {
-    const dir = await open({ directory: true, multiple: false, title: "Add project directory" });
+    const dir = await open({ directory: true, multiple: false, title: t("Projektordner hinzufügen", "Add project directory") });
     if (typeof dir === "string") await addProject(dir);
   };
 
@@ -78,31 +79,31 @@ export function Sidebar() {
             {v === "assistants" && (assistantsNeedYou > 0 || assistantsBusy > 0) && (
               <span
                 className={cx("ml-auto rounded-full px-1.5 text-[10.5px] font-semibold", assistantsNeedYou > 0 ? "bg-warn/20 text-warn" : "bg-accent/20 text-accent")}
-                title={assistantsNeedYou > 0 ? "Assistants waiting for you" : "Assistants working on a goal"}
+                title={assistantsNeedYou > 0 ? t("Assistenten warten auf dich", "Assistants waiting for you") : t("Assistenten arbeiten an einem Ziel", "Assistants working on a goal")}
               >
                 {assistantsNeedYou || assistantsBusy}
               </span>
             )}
             {v === "tasks" && toReview > 0 && (
-              <span className="ml-auto rounded-full bg-ok/20 px-1.5 text-[10.5px] font-semibold text-ok" title="Tasks ready for review">{toReview}</span>
+              <span className="ml-auto rounded-full bg-ok/20 px-1.5 text-[10.5px] font-semibold text-ok" title={t("Aufgaben bereit zum Prüfen", "Tasks ready for review")}>{toReview}</span>
             )}
             {v === "loops" && loopsRunning > 0 && (
-              <span className="ml-auto rounded-full bg-accent/20 px-1.5 text-[10.5px] font-semibold text-accent" title="Loops running">{loopsRunning}</span>
+              <span className="ml-auto rounded-full bg-accent/20 px-1.5 text-[10.5px] font-semibold text-accent" title={t("Laufende Schleifen", "Loops running")}>{loopsRunning}</span>
             )}
           </button>
         ))}
       </nav>
 
       <div className="flex items-center justify-between px-3 pt-3 pb-1">
-        <span className="text-[10.5px] font-semibold tracking-wider text-faint uppercase">Projects</span>
-        <IconButton title="Add project directory" onClick={pick}>
+        <span className="text-[10.5px] font-semibold tracking-wider text-faint uppercase">{t("Projekte", "Projects")}</span>
+        <IconButton title={t("Projektordner hinzufügen", "Add project directory")} onClick={pick}>
           <FolderPlus size={13} />
         </IconButton>
       </div>
       <div className="max-h-[38%] overflow-auto px-1.5">
         {projects.length === 0 && (
           <button onClick={pick} className="w-full rounded px-2 py-2 text-left text-[12px] text-faint hover:bg-hover hover:text-muted">
-            Add a local project directory…
+            {t("Lokalen Projektordner hinzufügen …", "Add a local project directory…")}
           </button>
         )}
         {projects.map((p) => (
@@ -118,11 +119,11 @@ export function Sidebar() {
             <span className={cx("h-1.5 w-1.5 rounded-full", active === p.id ? "bg-accent" : "bg-line-strong")} />
             <span className="flex-1 truncate">{p.name}</span>
             <span className="hidden gap-0.5 group-hover:flex">
-              <IconButton title="Open folder" onClick={(e) => { e.stopPropagation(); void api.openKnownDir("project", p.id); }}>
+              <IconButton title={t("Ordner öffnen", "Open folder")} onClick={(e) => { e.stopPropagation(); void api.openKnownDir("project", p.id); }}>
                 <FolderOpen size={12} />
               </IconButton>
               <IconButton
-                title="Remove from cockpit (files are not touched)"
+                title={t("Aus dem Cockpit entfernen (Dateien bleiben unberührt)", "Remove from cockpit (files are not touched)")}
                 onClick={async (e) => {
                   e.stopPropagation();
                   await api.projectRemove(p.id);
@@ -138,7 +139,7 @@ export function Sidebar() {
       </div>
 
       <div className="flex items-center justify-between px-3 pt-3 pb-1">
-        <span className="text-[10.5px] font-semibold tracking-wider text-faint uppercase">Sessions</span>
+        <span className="text-[10.5px] font-semibold tracking-wider text-faint uppercase">{t("Sitzungen", "Sessions")}</span>
         <span className="text-[10.5px] text-faint tabular">{order.length}</span>
       </div>
       <div className="flex-1 overflow-auto px-1.5 pb-2">
@@ -152,7 +153,7 @@ export function Sidebar() {
               key={id}
               {...sessionDrag(id)}
               onClick={() => showSession(id)}
-              title={visible ? `Shown in pane ${panes.indexOf(id) + 1}` : "Not on screen — click to show, or drag onto a pane"}
+              title={visible ? t(`Sichtbar in Fenster ${panes.indexOf(id) + 1}`, `Shown in pane ${panes.indexOf(id) + 1}`) : t("Nicht sichtbar – klicken zum Zeigen oder auf ein Fenster ziehen", "Not on screen — click to show, or drag onto a pane")}
               className={cx(
                 "flex min-h-8 w-full items-center gap-2 rounded px-2 py-1 text-left text-[12.5px]",
                 visible ? "text-fg" : "text-muted hover:text-fg",

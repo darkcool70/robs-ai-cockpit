@@ -3,6 +3,7 @@ import { useApp, type LayoutMode, type View } from "../store";
 import { cx, Kbd } from "./ui";
 import { viewLabel } from "../lib/viewLabels";
 import { api, type Template } from "../lib/api";
+import { useT } from "../lib/lang";
 
 interface Item {
   id: string;
@@ -23,6 +24,7 @@ export function CommandPalette() {
   const [sel, setSel] = useState(0);
   const [templates, setTemplates] = useState<Template[]>([]);
   const input = useRef<HTMLInputElement>(null);
+  const { en, t: L } = useT();
 
   useEffect(() => {
     if (open) {
@@ -40,48 +42,47 @@ export function CommandPalette() {
       const s = sessions[id];
       if (!s) continue;
       const acc = accounts.find((a) => a.id === s.accountId);
-      list.push({ id: `s-${id}`, group: "Sessions", label: s.name, hint: `${acc?.name ?? s.kind} · ${s.runtime?.status ?? s.status}`, run: () => st.showSession(id) });
+      list.push({ id: `s-${id}`, group: L("Sitzungen", "Sessions"), label: s.name, hint: `${acc?.name ?? s.kind} · ${s.runtime?.status ?? s.status}`, run: () => st.showSession(id) });
     }
     for (const p of projects) {
-      list.push({ id: `p-${p.id}`, group: "Projects", label: p.name, hint: p.path, run: () => { st.selectProject(p.id); st.setView("workspace"); } });
+      list.push({ id: `p-${p.id}`, group: L("Projekte", "Projects"), label: p.name, hint: p.path, run: () => { st.selectProject(p.id); st.setView("workspace"); } });
     }
     for (const a of accounts) {
       list.push({
         id: `n-${a.id}`,
-        group: "New session",
-        label: `New session · ${a.name}`,
-        hint: st.activeProjectId ? projects.find((p) => p.id === st.activeProjectId)?.name : "home directory",
+        group: L("Neue Sitzung", "New session"),
+        label: `${L("Neue Sitzung", "New session")} · ${a.name}`,
+        hint: st.activeProjectId ? projects.find((p) => p.id === st.activeProjectId)?.name : L("Benutzerordner", "home directory"),
         run: () => void st.createSession({ accountId: a.id, projectId: st.activeProjectId }),
       });
     }
-    list.push({ id: "a-team", group: "Actions", label: "Start agent team…", hint: "several accounts in parallel", run: () => st.setTeamOpen(true) });
-    list.push({ id: "a-broadcast", group: "Actions", label: "Send to several agents…", run: () => st.setBroadcastOpen(true) });
-    list.push({ id: "a-new", group: "Actions", label: "New session…", hint: "Ctrl N", run: () => st.openNewSession(null) });
-    list.push({ id: "a-keys", group: "Actions", label: "Keyboard & voice shortcuts", hint: "F1", run: () => st.setCheatsheet(true) });
-    list.push({ id: "a-tour", group: "Actions", label: "Tour: what is where", run: () => st.setTourOpen(true) });
-    list.push({ id: "a-zoom", group: "Actions", label: st.zoomed == null ? "Focus mode: only the focused pane" : "Show all panes", hint: "Ctrl Shift F", run: () => st.setZoom(st.zoomed == null ? st.focused : null) });
-    list.push({ id: "a-task", group: "Actions", label: "New task…", run: () => st.setView("tasks") });
+    list.push({ id: "a-team", group: L("Aktionen", "Actions"), label: L("Agenten-Team starten …", "Start agent team…"), hint: L("mehrere Konten parallel", "several accounts in parallel"), run: () => st.setTeamOpen(true) });
+    list.push({ id: "a-broadcast", group: L("Aktionen", "Actions"), label: L("An mehrere Agenten senden …", "Send to several agents…"), run: () => st.setBroadcastOpen(true) });
+    list.push({ id: "a-new", group: L("Aktionen", "Actions"), label: L("Neue Sitzung …", "New session…"), hint: "Ctrl N", run: () => st.openNewSession(null) });
+    list.push({ id: "a-keys", group: L("Aktionen", "Actions"), label: L("Tasten- & Sprachkürzel", "Keyboard & voice shortcuts"), hint: "F1", run: () => st.setCheatsheet(true) });
+    list.push({ id: "a-tour", group: L("Aktionen", "Actions"), label: L("Tour: was ist wo", "Tour: what is where"), run: () => st.setTourOpen(true) });
+    list.push({ id: "a-zoom", group: L("Aktionen", "Actions"), label: st.zoomed == null ? L("Fokus: nur das aktive Fenster", "Focus mode: only the focused pane") : L("Alle Fenster zeigen", "Show all panes"), hint: "Ctrl Shift F", run: () => st.setZoom(st.zoomed == null ? st.focused : null) });
+    list.push({ id: "a-task", group: L("Aktionen", "Actions"), label: L("Neue Aufgabe …", "New task…"), run: () => st.setView("tasks") });
     const focusedId = st.panes[st.focused];
     for (const t of templates) {
       list.push({
         id: `t-${t.id}`,
-        group: "Template",
+        group: L("Vorlage", "Template"),
         label: t.name,
-        hint: focusedId ? `→ ${sessions[focusedId]?.name ?? "focused pane"}` : "focus a pane first",
+        hint: focusedId ? `→ ${sessions[focusedId]?.name ?? L("aktives Fenster", "focused pane")}` : L("erst ein Fenster wählen", "focus a pane first"),
         run: () => {
           const id = useApp.getState().panes[useApp.getState().focused];
-          if (!id) return useApp.getState().toast("Focus a pane with a running session first", "warn");
-          void useApp.getState().queueInput(id, t.text).then((ok) => ok && useApp.getState().toast(`"${t.name}" queued`, "ok"));
+          if (!id) return useApp.getState().toast(L("Wähl zuerst ein Fenster mit einer laufenden Sitzung", "Focus a pane with a running session first"), "warn");
+          void useApp.getState().queueInput(id, t.text).then((ok) => ok && useApp.getState().toast(L(`„${t.name}“ eingereiht`, `"${t.name}" queued`), "ok"));
         },
       });
     }
-    const en = st.settings.voiceLanguage === "en";
     const views: View[] = ["overview", "tasks", "review", "pins", "loops", "workspace", "accounts", "usage", "history", "security", "settings"];
     for (const v of views) list.push({ id: `v-${v}`, group: en ? "Go to" : "Gehe zu", label: viewLabel(v, en), run: () => st.setView(v) });
-    const layouts: [LayoutMode, string][] = [["1", "Single pane"], ["2", "2 panes"], ["3", "3 panes"], ["4", "4 panes"], ["5", "5 panes"], ["6", "6 panes"], ["7", "7 panes"], ["8", "8 panes"], ["tabs", "Tabs"]];
+    const layouts: [LayoutMode, string][] = [["1", L("Ein Fenster", "Single pane")], ...(["2", "3", "4", "5", "6", "7", "8"] as const).map((n): [LayoutMode, string] => [n, L(`${n} Fenster`, `${n} panes`)]), ["tabs", L("Reiter", "Tabs")]];
     for (const [m, label] of layouts) list.push({ id: `l-${m}`, group: "Layout", label: `Layout: ${label}`, run: () => st.setMode(m) });
     return list;
-  }, [order, sessions, projects, accounts, templates]);
+  }, [order, sessions, projects, accounts, templates, en]);
 
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -112,11 +113,11 @@ export function CommandPalette() {
             else if (e.key === "ArrowUp") { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)); }
             else if (e.key === "Enter") run(filtered[sel]);
           }}
-          placeholder="Jump to session, project, action…"
+          placeholder={L("Zu Sitzung, Projekt, Aktion springen …", "Jump to session, project, action…")}
           className="h-10 w-full border-b border-line bg-transparent px-3 text-[13.5px] outline-none placeholder:text-faint"
         />
         <div className="max-h-[52vh] overflow-auto py-1">
-          {filtered.length === 0 && <div className="px-3 py-3 text-[12px] text-faint">No matches</div>}
+          {filtered.length === 0 && <div className="px-3 py-3 text-[12px] text-faint">{L("Keine Treffer", "No matches")}</div>}
           {filtered.slice(0, 60).map((i, idx) => (
             <div
               key={i.id}
@@ -131,7 +132,7 @@ export function CommandPalette() {
           ))}
         </div>
         <div className="flex gap-3 border-t border-line px-3 py-1.5 text-[11px] text-faint">
-          <span><Kbd>↑↓</Kbd> navigate</span><span><Kbd>Enter</Kbd> open</span><span><Kbd>Esc</Kbd> close</span>
+          <span><Kbd>↑↓</Kbd> {L("wählen", "navigate")}</span><span><Kbd>Enter</Kbd> {L("öffnen", "open")}</span><span><Kbd>Esc</Kbd> {L("schließen", "close")}</span>
         </div>
       </div>
     </div>

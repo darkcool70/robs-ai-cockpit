@@ -28,6 +28,21 @@ pub const HOOK_EVENTS: &[&str] = &[
     "SessionEnd",
 ];
 
+/// The environment variable that carries a session's hook token (HTTP hooks, `mcp.rs` `/hook`):
+/// Claude Code puts it into the header itself (`allowedEnvVars`), so it is in no file.
+pub const HOOK_TOKEN_ENV: &str = "COCKPIT_HOOK_TOKEN";
+
+/// Asked for the approval itself, before the dialog shows (HTTP hooks only, plan 0.6): the
+/// cockpit only watches, its empty answer leaves the dialog to the user.
+pub const PERMISSION_EVENT: &str = "PermissionRequest";
+
+/// Hook bus (plan 0.6): HTTP hooks for CLIs at least as new as the first one known to accept
+/// `StopFailure` (2.1.295) – HTTP hooks are older than that, so this is the safe side; older or
+/// unknown versions keep the command hooks.
+pub fn supports_http_hooks(version: Option<&str>) -> bool {
+    supports_stop_failure(version)
+}
+
 /// Claude Code versions known to accept the `StopFailure` hook (older ones may reject an unknown
 /// hook name in the settings). Without it a failed turn sends no hook at all; the monitor then
 /// counts the error line on screen for that run (`Runtime::stop_failure`,
@@ -57,31 +72,40 @@ pub fn cross_session_inbound(setting: Option<&str>) -> &'static str {
 }
 
 /// Tools a session may use without a permission prompt (merged into `--settings`): the cockpit's
-/// own tools when the session has them, WebSearch and WebFetch when the owner allowed the web for
-/// it. `None` = nothing extra, the CLI asks as usual.
-pub fn session_permissions(cockpit_tools: bool, web_free: bool) -> Option<Value> {
+/// own tools when the session has them, WebSearch and WebFetch each when the owner allowed it for
+/// the session. `None` = nothing extra, the CLI asks as usual.
+pub fn session_permissions(cockpit_tools: bool, web_search: bool, web_fetch: bool) -> Option<Value> {
     let mut allow: Vec<&str> = Vec::new();
     if cockpit_tools {
         allow.push("mcp__cockpit");
     }
-    if web_free {
-        allow.extend(["WebSearch", "WebFetch"]);
+    if web_search {
+        allow.push("WebSearch");
+    }
+    if web_fetch {
+        allow.push("WebFetch");
     }
     (!allow.is_empty()).then(|| json!({ "allow": allow }))
 }
 
 /// Settings JSON passed to `claude --settings`. Settings sources are merged by Claude Code,
 /// so the user's own hooks keep working; our statusLine takes precedence for this session.
-pub fn claude_session_settings(exe: &Path, run_dir: &Path, statusline: bool, details: bool, stop_failure: bool) -> Value {
+/// `http`: the hook bus address (`mcp.rs` `/hook`) – then every event goes there as an HTTP hook
+/// (no process per event, the monitor learns of it at once), plus `PermissionRequest`; without
+/// it the command hooks of before.
+pub fn claude_session_settings(exe: &Path, run_dir: &Path, statusline: bool, details: bool, stop_failure: bool, http: Option<&str>) -> Value {
     // Forward slashes survive both cmd.exe and Git Bash quoting on Windows.
     let q = |p: &Path| format!("\"{}\"", p.to_string_lossy().replace('\\', "/"));
     let hook_cmd = format!("{} sink hook {}{}", q(exe), q(run_dir), if details { " --details" } else { "" });
+    let handler = match http {
+        // a failing endpoint must not hold the CLI up: short timeout, and a failed HTTP hook never blocks
+        Some(url) => json!({ "type": "http", "url": url, "headers": { "Authorization": format!("Bearer ${HOOK_TOKEN_ENV}") }, "allowedEnvVars": [HOOK_TOKEN_ENV], "timeout": 5 }),
+        None => json!({ "type": "command", "command": hook_cmd, "timeout": 10 }),
+    };
     let mut hooks = Map::new();
-    for ev in HOOK_EVENTS.iter().filter(|e| stop_failure || **e != "StopFailure") {
-        hooks.insert(
-            ev.to_string(),
-            json!([{ "hooks": [{ "type": "command", "command": hook_cmd, "timeout": 10 }] }]),
-        );
+    let extra = http.map(|_| PERMISSION_EVENT);
+    for ev in HOOK_EVENTS.iter().copied().filter(|e| stop_failure || *e != "StopFailure").chain(extra) {
+        hooks.insert(ev.to_string(), json!([{ "hooks": [handler.clone()] }]));
     }
     let mut v = json!({ "hooks": hooks });
     if statusline {
@@ -243,11 +267,13 @@ mod tests {
 
     #[test]
     fn permissions_allow_cockpit_tools_and_web_only_when_asked() {
-        assert_eq!(session_permissions(false, false), None);
-        assert_eq!(session_permissions(true, false), Some(json!({ "allow": ["mcp__cockpit"] })));
-        assert_eq!(session_permissions(false, true), Some(json!({ "allow": ["WebSearch", "WebFetch"] })));
+        assert_eq!(session_permissions(false, false, false), None);
+        assert_eq!(session_permissions(true, false, false), Some(json!({ "allow": ["mcp__cockpit"] })));
+        // only the search: opening a page still asks
+        assert_eq!(session_permissions(true, true, false), Some(json!({ "allow": ["mcp__cockpit", "WebSearch"] })));
+        assert_eq!(session_permissions(false, true, true), Some(json!({ "allow": ["WebSearch", "WebFetch"] })));
         assert_eq!(
-            session_permissions(true, true),
+            session_permissions(true, true, true),
             Some(json!({ "allow": ["mcp__cockpit", "WebSearch", "WebFetch"] }))
         );
     }
@@ -289,18 +315,35 @@ mod tests {
 
     #[test]
     fn settings_json_registers_hooks_with_forward_slashes() {
-        let v = claude_session_settings(Path::new(r"C:\Program Files\Cockpit\ai-cockpit.exe"), Path::new(r"C:\Users\me\.ai-cockpit\run\s1"), true, false, true);
+        let v = claude_session_settings(Path::new(r"C:\Program Files\Cockpit\ai-cockpit.exe"), Path::new(r"C:\Users\me\.ai-cockpit\run\s1"), true, false, true, None);
         let cmd = v["hooks"]["Stop"][0]["hooks"][0]["command"].as_str().unwrap();
         assert_eq!(cmd, r#""C:/Program Files/Cockpit/ai-cockpit.exe" sink hook "C:/Users/me/.ai-cockpit/run/s1""#);
         assert!(v["statusLine"]["command"].as_str().unwrap().contains("sink statusline"));
         for ev in HOOK_EVENTS {
             assert!(v["hooks"].get(*ev).is_some());
         }
-        let v2 = claude_session_settings(Path::new("a"), Path::new("b"), false, true, false);
+        let v2 = claude_session_settings(Path::new("a"), Path::new("b"), false, true, false, None);
         assert!(v2.get("statusLine").is_none());
         assert!(v2["hooks"].get("StopFailure").is_none(), "only for CLIs known to accept it");
         assert!(supports_stop_failure(Some("2.1.295 (Claude Code)")) && supports_stop_failure(Some("2.2.0")));
         assert!(!supports_stop_failure(Some("2.1.120 (Claude Code)")) && !supports_stop_failure(None));
         assert!(v2["hooks"]["Stop"][0]["hooks"][0]["command"].as_str().unwrap().ends_with("--details"));
+        assert!(v.get("hooks").and_then(|h| h.get(PERMISSION_EVENT)).is_none(), "command hooks: as before");
+    }
+
+    #[test]
+    fn the_hook_bus_sends_every_event_over_http_with_the_token_from_the_environment() {
+        let v = claude_session_settings(Path::new("a"), Path::new("b"), true, false, true, Some("http://127.0.0.1:5000/hook"));
+        for ev in HOOK_EVENTS.iter().chain([&PERMISSION_EVENT]) {
+            let h = &v["hooks"][*ev][0]["hooks"][0];
+            assert_eq!(h["type"], "http", "{ev}");
+            assert_eq!(h["url"], "http://127.0.0.1:5000/hook");
+            assert_eq!(h["headers"]["Authorization"], "Bearer $COCKPIT_HOOK_TOKEN");
+            assert_eq!(h["allowedEnvVars"][0], HOOK_TOKEN_ENV);
+            assert!(h["timeout"].as_u64().unwrap() <= 5, "a dead endpoint must not hold the CLI");
+        }
+        assert!(!v.to_string().contains("sink hook"), "no process per event");
+        assert!(v["statusLine"]["command"].as_str().unwrap().contains("sink statusline"), "the status line stays a command");
+        assert!(supports_http_hooks(Some("2.1.330 (Claude Code)")) && !supports_http_hooks(Some("2.0.10")) && !supports_http_hooks(None));
     }
 }

@@ -7,12 +7,13 @@ import { api, errMsg, type Session, type Task, type TaskStatus } from "../lib/ap
 import { duration } from "../lib/format";
 import { dispatchAgents, finishNightShift, nightShift, startNightShift } from "../lib/workflow";
 import { Badge, Button, Card, cx, IconButton, ProviderMark, Select, StatusDot } from "../components/ui";
+import { tr, useT } from "../lib/lang";
 
-const COLUMNS: { status: TaskStatus; label: string; hint: string }[] = [
-  { status: "open", label: "Open", hint: "Drag onto an agent on the right, or “Give to…”" },
-  { status: "running", label: "Running", hint: "The agent is working on it" },
-  { status: "review", label: "Review", hint: "The agent finished — check the answer" },
-  { status: "done", label: "Done", hint: "" },
+const COLUMNS: { status: TaskStatus; label: string; hint: string; de: string; hintDe: string }[] = [
+  { status: "open", label: "Open", hint: "Drag onto an agent on the right, or “Give to…”", de: "Offen", hintDe: "Auf einen Agenten rechts ziehen oder „Geben an …“" },
+  { status: "running", label: "Running", hint: "The agent is working on it", de: "Läuft", hintDe: "Der Agent arbeitet daran" },
+  { status: "review", label: "Review", hint: "The agent finished — check the answer", de: "Prüfen", hintDe: "Der Agent ist fertig – sieh dir die Antwort an" },
+  { status: "done", label: "Done", hint: "", de: "Erledigt", hintDe: "" },
 ];
 
 /** Kanban for agent work: a task goes to an agent, its answer comes back for review. */
@@ -22,6 +23,7 @@ export function TasksView() {
   const order = useApp((s) => s.order);
   const projects = useApp((s) => s.projects);
   const settings = useApp((s) => s.settings);
+  const { en, t: L } = useT();
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [projectId, setProjectId] = useState("");
@@ -91,25 +93,25 @@ export function TasksView() {
       <div className="flex min-w-0 flex-1 flex-col p-4">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <div className="mr-auto">
-            <h1 className="text-[16px] font-semibold">Tasks</h1>
-            <p className="text-[12px] text-muted">Collect work, hand it to an agent, get the answer back here for review.</p>
+            <h1 className="text-[16px] font-semibold">{L("Aufgaben", "Tasks")}</h1>
+            <p className="text-[12px] text-muted">{L("Arbeit sammeln, einem Agenten geben, die Antwort hier zurückbekommen und prüfen.", "Collect work, hand it to an agent, get the answer back here for review.")}</p>
           </div>
           <Button
             variant={auto ? "primary" : "default"}
             onClick={() => void useApp.getState().setSetting("autoDispatch", !auto)}
-            title="Free agents marked ⚡ on the right take the next open task by themselves (top first)"
+            title={L("Freie Agenten mit ⚡ rechts nehmen sich die nächste offene Aufgabe selbst (oberste zuerst)", "Free agents marked ⚡ on the right take the next open task by themselves (top first)")}
           >
-            <Zap size={13} /> Auto-dispatch {auto ? "on" : "off"}
+            <Zap size={13} /> {L("Selbst verteilen", "Auto-dispatch")} {auto ? L("an", "on") : L("aus", "off")}
           </Button>
           {night.on ? (
-            <Button variant="primary" onClick={() => void finishNightShift("manual")} title="End the night shift now and write the report">
-              <Moon size={13} /> Night shift until {night.until} · end now
+            <Button variant="primary" onClick={() => void finishNightShift("manual")} title={L("Nachtschicht jetzt beenden und den Bericht schreiben", "End the night shift now and write the report")}>
+              <Moon size={13} /> {L(`Nachtschicht bis ${night.until} · jetzt beenden`, `Night shift until ${night.until} · end now`)}
             </Button>
           ) : (
             <span className="flex items-center gap-1">
-              <input type="time" value={until} onChange={(e) => setUntil(e.target.value)} className="h-7 rounded border border-line-strong bg-bg px-1 text-[12px]" title="Night shift ends at" />
-              <Button onClick={() => void startNightShift(until)} title="The ⚡ agents work through all open tasks until this time; limits are waited out automatically; a report + push at the end">
-                <Moon size={13} /> Start night shift
+              <input type="time" value={until} onChange={(e) => setUntil(e.target.value)} className="h-7 rounded border border-line-strong bg-bg px-1 text-[12px]" title={L("Nachtschicht endet um", "Night shift ends at")} />
+              <Button onClick={() => void startNightShift(until)} title={L("Die ⚡-Agenten arbeiten bis zu dieser Zeit alle offenen Aufgaben ab; Limits werden abgewartet; am Ende Bericht und Push", "The ⚡ agents work through all open tasks until this time; limits are waited out automatically; a report + push at the end")}>
+                <Moon size={13} /> {L("Nachtschicht starten", "Start night shift")}
               </Button>
             </span>
           )}
@@ -120,22 +122,22 @@ export function TasksView() {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !expanded) void add(); }}
-              placeholder="New task… (Enter adds, ▾ for details)"
+              placeholder={L("Neue Aufgabe … (Enter legt an, ▾ für Details)", "New task… (Enter adds, ▾ for details)")}
               className="h-8 min-w-0 flex-1 rounded border border-line-strong bg-bg px-2 text-[13px] placeholder:text-faint focus:border-accent focus:outline-none"
             />
-            <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} title="Only agents working in this project take the task" className="max-w-[180px]">
-              <option value="">any project</option>
+            <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} title={L("Nur Agenten in diesem Projekt nehmen die Aufgabe", "Only agents working in this project take the task")} className="max-w-[180px]">
+              <option value="">{L("jedes Projekt", "any project")}</option>
               {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
-            <IconButton title="Details" onClick={() => setExpanded((x) => !x)}><ChevronDown size={14} className={cx(expanded && "rotate-180")} /></IconButton>
-            <Button variant="primary" disabled={!title.trim()} onClick={() => void add()}><Plus size={13} /> Add</Button>
+            <IconButton title={L("Details", "Details")} onClick={() => setExpanded((x) => !x)}><ChevronDown size={14} className={cx(expanded && "rotate-180")} /></IconButton>
+            <Button variant="primary" disabled={!title.trim()} onClick={() => void add()}><Plus size={13} /> {L("Anlegen", "Add")}</Button>
           </div>
           {expanded && (
             <textarea
               value={text}
               onChange={(e) => setText(e.target.value)}
               rows={4}
-              placeholder="What exactly should be done? Acceptance criteria, files, hints…"
+              placeholder={L("Was genau soll passieren? Abnahmekriterien, Dateien, Hinweise …", "What exactly should be done? Acceptance criteria, files, hints…")}
               className="mt-2 w-full rounded border border-line-strong bg-bg px-2 py-1.5 text-[12.5px] placeholder:text-faint focus:border-accent focus:outline-none"
             />
           )}
@@ -146,14 +148,14 @@ export function TasksView() {
             return (
               <div key={col.status} className="flex min-h-0 flex-col rounded-md border border-line bg-panel/50">
                 <div className="flex items-center gap-2 border-b border-line px-2.5 py-2">
-                  <span className="text-[11px] font-semibold tracking-wider text-muted uppercase">{col.label}</span>
+                  <span className="text-[11px] font-semibold tracking-wider text-muted uppercase">{en ? col.label : col.de}</span>
                   <span className="text-[11px] text-faint tabular">{list.length}</span>
                   {col.status === "done" && list.length > 0 && (
-                    <button className="ml-auto text-[11px] text-faint hover:text-fg" onClick={() => { if (window.confirm(`Delete ${list.length} done task(s)?`)) void clearDone(list); }}>clear</button>
+                    <button className="ml-auto text-[11px] text-faint hover:text-fg" onClick={() => { if (window.confirm(L(`${list.length} erledigte Aufgabe(n) löschen?`, `Delete ${list.length} done task(s)?`))) void clearDone(list); }}>{L("leeren", "clear")}</button>
                   )}
                 </div>
                 <div className="min-h-0 flex-1 space-y-2 overflow-auto p-2">
-                  {list.length === 0 && col.hint && <p className="px-1 text-[11.5px] text-faint">{col.hint}</p>}
+                  {list.length === 0 && col.hint && <p className="px-1 text-[11.5px] text-faint">{en ? col.hint : col.hintDe}</p>}
                   {list.map((t, i) => (
                     <TaskCard
                       key={t.id}
@@ -172,11 +174,11 @@ export function TasksView() {
       </div>
       <aside className="flex w-[270px] shrink-0 flex-col border-l border-line bg-panel">
         <div className="border-b border-line px-3 py-2.5">
-          <div className="text-[11px] font-semibold tracking-wider text-muted uppercase">Agents</div>
-          <div className="text-[11px] text-faint">Drop a task on an agent · ⚡ = takes tasks by itself</div>
+          <div className="text-[11px] font-semibold tracking-wider text-muted uppercase">{L("Agenten", "Agents")}</div>
+          <div className="text-[11px] text-faint">{L("Aufgabe auf einen Agenten ziehen · ⚡ = nimmt Aufgaben selbst", "Drop a task on an agent · ⚡ = takes tasks by itself")}</div>
         </div>
         <div className="min-h-0 flex-1 space-y-1.5 overflow-auto p-2">
-          {agents.length === 0 && <p className="px-1 text-[12px] text-faint">No agent sessions yet.</p>}
+          {agents.length === 0 && <p className="px-1 text-[12px] text-faint">{L("Noch keine Agenten-Sitzungen.", "No agent sessions yet.")}</p>}
           {agents.map((s) => {
             const busy = tasks.filter((t) => t.status === "running" && t.sessionId === s.id).length;
             const status = s.runtime?.status ?? s.status;
@@ -195,7 +197,7 @@ export function TasksView() {
                   <ProviderMark provider={s.provider} />
                   <b className="min-w-0 flex-1 truncate">{s.name}</b>
                   <button
-                    title={taker ? "Takes tasks automatically — click to stop" : "Let this agent take open tasks automatically (auto-dispatch / night shift)"}
+                    title={taker ? L("Nimmt Aufgaben selbst – klicken zum Beenden", "Takes tasks automatically — click to stop") : L("Diesen Agenten offene Aufgaben selbst nehmen lassen (Selbstverteilung / Nachtschicht)", "Let this agent take open tasks automatically (auto-dispatch / night shift)")}
                     onClick={() => toggleTaker(s.id)}
                     className={cx("rounded px-1", taker ? "text-warn" : "text-line-strong hover:text-muted")}
                   >
@@ -204,8 +206,8 @@ export function TasksView() {
                   <StatusDot status={status} />
                 </div>
                 <div className="text-[11px] text-faint">
-                  {!s.runtime?.running ? "not running" : status === "waiting-for-input" || status === "idle" ? "free" : status === "working" ? "working" : status}
-                  {busy ? ` · ${busy} task${busy === 1 ? "" : "s"}` : ""}
+                  {!s.runtime?.running ? L("läuft nicht", "not running") : status === "waiting-for-input" || status === "idle" ? L("frei", "free") : status === "working" ? L("arbeitet", "working") : status}
+                  {busy ? (en ? ` · ${busy} task${busy === 1 ? "" : "s"}` : ` · ${busy} ${busy === 1 ? "Aufgabe" : "Aufgaben"}`) : ""}
                 </div>
               </div>
             );
@@ -215,7 +217,7 @@ export function TasksView() {
       {dragging && (
         <div className="pointer-events-none fixed z-[80] rounded border border-accent/60 bg-panel/95 px-2 py-1 text-[12px] shadow-xl" style={{ left: dragging.x + 12, top: dragging.y + 10 }}>
           {tasks.find((t) => t.id === dragging.id)?.title}
-          <span className="text-accent"> → {dragging.over ? sessions[dragging.over]?.name : "drop on an agent"}</span>
+          <span className="text-accent"> → {dragging.over ? sessions[dragging.over]?.name : L("auf einen Agenten ziehen", "drop on an agent")}</span>
         </div>
       )}
     </div>
@@ -251,7 +253,7 @@ export async function startInWorktree(t: Task, accountId: string) {
   const projectId = t.projectId ?? st.activeProjectId;
   const project = st.projects.find((p) => p.id === projectId);
   if (!project) {
-    st.toast("Pick a project for this task first (or select one in the sidebar)", "warn");
+    st.toast(tr("Wähl zuerst ein Projekt für diese Aufgabe (oder eins in der Seitenleiste)", "Pick a project for this task first (or select one in the sidebar)"), "warn");
     return;
   }
   try {
@@ -268,7 +270,7 @@ export async function startInWorktree(t: Task, accountId: string) {
     });
     if (!s) return;
     await st.saveTask({ ...t, status: "running", sessionId: s.id, projectId: project.id, worktree: wt.path, branch: wt.branch ?? null });
-    st.toast(`"${t.title}" runs in its own worktree (${wt.branch})`, "ok");
+    st.toast(tr(`„${t.title}“ läuft in einem eigenen Worktree (${wt.branch})`, `"${t.title}" runs in its own worktree (${wt.branch})`), "ok");
   } catch (e) {
     st.toast(errMsg(e), "error");
   }
@@ -276,14 +278,14 @@ export async function startInWorktree(t: Task, accountId: string) {
 
 async function mergeTask(t: Task) {
   const st = useApp.getState();
-  if (!window.confirm(`Merge the work of "${t.title}" (${t.branch}) into the project?\n\nUncommitted changes in the worktree are committed first; on conflicts nothing is changed.`)) return;
+  if (!window.confirm(tr(`Die Arbeit von „${t.title}“ (${t.branch}) ins Projekt mergen?\n\nOffene Änderungen im Worktree werden zuerst committet; bei Konflikten ändert sich nichts.`, `Merge the work of "${t.title}" (${t.branch}) into the project?\n\nUncommitted changes in the worktree are committed first; on conflicts nothing is changed.`))) return;
   try {
     const r = await api.taskMerge(t.id);
     if (r.merged) {
       await st.saveTask({ ...t, status: "done", worktree: null });
-      st.toast(`Merged ${t.branch} (${r.head}) — ${r.message}`, "ok");
+      st.toast(tr(`${t.branch} gemergt (${r.head}) – ${r.message}`, `Merged ${t.branch} (${r.head}) — ${r.message}`), "ok");
     } else if (r.conflicts.length) {
-      st.toast(`Merge conflicts in ${r.conflicts.join(", ")} — nothing changed. Ask the agent to rebase onto the current branch.`, "error");
+      st.toast(tr(`Merge-Konflikte in ${r.conflicts.join(", ")} – nichts geändert. Bitte den Agenten, auf den aktuellen Branch zu rebasen.`, `Merge conflicts in ${r.conflicts.join(", ")} — nothing changed. Ask the agent to rebase onto the current branch.`), "error");
     } else {
       st.toast(r.message, "info");
     }
@@ -299,6 +301,7 @@ function TaskCard({ t, agents, onPointerDown, dragging, move }: { t: Task; agent
   const [open, setOpen] = useState(t.status === "review");
   const [feedback, setFeedback] = useState("");
   const [menu, setMenu] = useState<"give" | "review" | null>(null);
+  const { t: L } = useT();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menu) return;
@@ -323,20 +326,20 @@ function TaskCard({ t, agents, onPointerDown, dragging, move }: { t: Task; agent
         <button className="min-w-0 flex-1 text-left font-medium" onClick={() => setOpen((o) => !o)}>{t.title}</button>
         {move && (
           <>
-            <IconButton title="Higher priority" onClick={() => move(-1)}><ArrowUp size={11} /></IconButton>
-            <IconButton title="Lower priority" onClick={() => move(1)}><ArrowDown size={11} /></IconButton>
+            <IconButton title={L("Wichtiger", "Higher priority")} onClick={() => move(-1)}><ArrowUp size={11} /></IconButton>
+            <IconButton title={L("Weniger wichtig", "Lower priority")} onClick={() => move(1)}><ArrowDown size={11} /></IconButton>
           </>
         )}
-        <IconButton title="Delete" onClick={() => { if (window.confirm(`Delete "${t.title}"?`)) void api.taskDelete(t.id).then(() => st.refreshTasks()); }}>
+        <IconButton title={L("Löschen", "Delete")} onClick={() => { if (window.confirm(L(`„${t.title}“ löschen?`, `Delete "${t.title}"?`))) void api.taskDelete(t.id).then(() => st.refreshTasks()); }}>
           <Trash2 size={11} />
         </IconButton>
       </div>
       {t.text && <p className={cx("mt-0.5 whitespace-pre-wrap text-muted", !open && "line-clamp-2")}>{t.text}</p>}
       <div className="mt-1 flex flex-wrap items-center gap-1">
-        {project && <Badge title="Only agents in this project take it">{project.name}</Badge>}
+        {project && <Badge title={L("Nur Agenten in diesem Projekt nehmen sie", "Only agents in this project take it")}>{project.name}</Badge>}
         {agent && <Badge tone={t.status === "running" ? "accent" : "neutral"}><ProviderMark provider={agent.provider} /><span className="ml-1">{agent.name}</span></Badge>}
         {t.branch && <Badge title={t.worktree ?? ""}><GitBranch size={10} className="mr-1" />{t.branch}</Badge>}
-        {t.tests && <Badge tone={t.tests === "ok" ? "ok" : "err"} title="Automatic test run after the agent's last turn"><FlaskConical size={10} className="mr-1" />tests {t.tests === "ok" ? "green" : "red"}</Badge>}
+        {t.tests && <Badge tone={t.tests === "ok" ? "ok" : "err"} title={L("Automatischer Testlauf nach dem letzten Durchgang des Agenten", "Automatic test run after the agent's last turn")}><FlaskConical size={10} className="mr-1" />{L("Tests", "tests")} {t.tests === "ok" ? L("grün", "green") : L("rot", "red")}</Badge>}
         {took && <span className="text-[10.5px] text-faint">{took}</span>}
       </div>
       {t.result && open && (
@@ -344,25 +347,25 @@ function TaskCard({ t, agents, onPointerDown, dragging, move }: { t: Task; agent
       )}
       {t.status === "open" && (
         <div className="mt-1.5">
-          <Button size="sm" onClick={() => setMenu(menu === "give" ? null : "give")}><Send size={11} /> Give to…</Button>
+          <Button size="sm" onClick={() => setMenu(menu === "give" ? null : "give")}><Send size={11} /> {L("Geben an …", "Give to…")}</Button>
         </div>
       )}
       {t.status === "running" && (
         <div className="mt-1.5 flex gap-1">
-          <Button size="sm" variant="ghost" onClick={() => agent && st.showSession(agent.id)}>Show agent</Button>
-          <Button size="sm" variant="ghost" onClick={() => setStatus("review")} title="Mark as finished if the automatic detection missed it">Finished</Button>
+          <Button size="sm" variant="ghost" onClick={() => agent && st.showSession(agent.id)}>{L("Agent zeigen", "Show agent")}</Button>
+          <Button size="sm" variant="ghost" onClick={() => setStatus("review")} title={L("Als fertig markieren, falls die Erkennung es übersehen hat", "Mark as finished if the automatic detection missed it")}>{L("Fertig", "Finished")}</Button>
         </div>
       )}
       {t.status === "review" && (
         <div className="mt-1.5 space-y-1.5">
           <div className="flex flex-wrap gap-1">
             {t.worktree ? (
-              <Button size="sm" variant="primary" onClick={() => void mergeTask(t)} title="Commit the worktree and merge its branch into the project"><GitMerge size={11} /> Merge & done</Button>
+              <Button size="sm" variant="primary" onClick={() => void mergeTask(t)} title={L("Den Worktree committen und seinen Branch ins Projekt mergen", "Commit the worktree and merge its branch into the project")}><GitMerge size={11} /> {L("Mergen & erledigt", "Merge & done")}</Button>
             ) : (
-              <Button size="sm" variant="primary" onClick={() => setStatus("done")}><Check size={11} /> Done</Button>
+              <Button size="sm" variant="primary" onClick={() => setStatus("done")}><Check size={11} /> {L("Erledigt", "Done")}</Button>
             )}
-            <Button size="sm" onClick={() => setMenu(menu === "review" ? null : "review")} title="Another agent checks this result"><UserRoundCheck size={11} /> Review by…</Button>
-            {agent && <Button size="sm" variant="ghost" onClick={() => st.showSession(agent.id)}>Show agent</Button>}
+            <Button size="sm" onClick={() => setMenu(menu === "review" ? null : "review")} title={L("Ein anderer Agent prüft dieses Ergebnis", "Another agent checks this result")}><UserRoundCheck size={11} /> {L("Prüfen lassen von …", "Review by…")}</Button>
+            {agent && <Button size="sm" variant="ghost" onClick={() => st.showSession(agent.id)}>{L("Agent zeigen", "Show agent")}</Button>}
           </div>
           {agent && (
             <div className="flex gap-1">
@@ -370,23 +373,23 @@ function TaskCard({ t, agents, onPointerDown, dragging, move }: { t: Task; agent
                 value={feedback}
                 onChange={(e) => setFeedback(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && feedback.trim()) { void st.assignTask(t.id, agent.id, feedback); setFeedback(""); } }}
-                placeholder={`Feedback to ${agent.name}… (Enter)`}
+                placeholder={L(`Rückmeldung an ${agent.name} … (Enter)`, `Feedback to ${agent.name}… (Enter)`)}
                 className="h-6 min-w-0 flex-1 rounded border border-line-strong bg-bg px-1.5 text-[11.5px] placeholder:text-faint focus:border-accent focus:outline-none"
               />
-              {feedback.trim() && <IconButton title="Send feedback" onClick={() => { void st.assignTask(t.id, agent.id, feedback); setFeedback(""); }}><CornerDownLeft size={12} /></IconButton>}
+              {feedback.trim() && <IconButton title={L("Rückmeldung senden", "Send feedback")} onClick={() => { void st.assignTask(t.id, agent.id, feedback); setFeedback(""); }}><CornerDownLeft size={12} /></IconButton>}
             </div>
           )}
         </div>
       )}
       {t.status === "done" && (
         <div className="mt-1.5 flex gap-1">
-          <Button size="sm" variant="ghost" onClick={() => setStatus("open")}><RotateCcw size={11} /> Reopen</Button>
-          {t.worktree && <Button size="sm" variant="ghost" onClick={() => void mergeTask(t)}><GitMerge size={11} /> Merge</Button>}
+          <Button size="sm" variant="ghost" onClick={() => setStatus("open")}><RotateCcw size={11} /> {L("Wieder öffnen", "Reopen")}</Button>
+          {t.worktree && <Button size="sm" variant="ghost" onClick={() => void mergeTask(t)}><GitMerge size={11} /> {L("Mergen", "Merge")}</Button>}
         </div>
       )}
       {menu && (
         <div className="absolute top-full left-0 z-30 mt-1 w-64 rounded-md border border-line-strong bg-panel p-1 shadow-xl">
-          <div className="px-2 py-1 text-[10.5px] text-faint uppercase">{menu === "give" ? "Give to" : "Review by"}</div>
+          <div className="px-2 py-1 text-[10.5px] text-faint uppercase">{menu === "give" ? L("Geben an", "Give to") : L("Prüfen lassen von", "Review by")}</div>
           {running.filter((a) => menu === "give" || a.id !== t.sessionId).map((a) => (
             <button
               key={a.id}
@@ -401,15 +404,15 @@ function TaskCard({ t, agents, onPointerDown, dragging, move }: { t: Task; agent
               <StatusDot status={a.runtime?.status ?? a.status} />
             </button>
           ))}
-          {running.length === 0 && <p className="px-2 py-1.5 text-[11.5px] text-faint">No agent is running.</p>}
+          {running.length === 0 && <p className="px-2 py-1.5 text-[11.5px] text-faint">{L("Kein Agent läuft.", "No agent is running.")}</p>}
           {menu === "give" && (
             <>
-              <div className="mt-1 border-t border-line px-2 pt-1.5 pb-1 text-[10.5px] text-faint uppercase">New agent in its own worktree</div>
+              <div className="mt-1 border-t border-line px-2 pt-1.5 pb-1 text-[10.5px] text-faint uppercase">{L("Neuer Agent im eigenen Worktree", "New agent in its own worktree")}</div>
               {accounts.filter((a) => a.authStatus === "connected" || a.provider === "custom").map((a) => (
                 <button
                   key={a.id}
                   className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12px] hover:bg-hover"
-                  title="Creates .worktrees/task-… on a new branch and starts a fresh agent there with this task"
+                  title={L("Legt .worktrees/task-… auf einem neuen Branch an und startet dort einen frischen Agenten mit dieser Aufgabe", "Creates .worktrees/task-… on a new branch and starts a fresh agent there with this task")}
                   onClick={() => { setMenu(null); void startInWorktree(t, a.id); }}
                 >
                   <GitBranch size={12} className="text-faint" />

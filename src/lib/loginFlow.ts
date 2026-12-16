@@ -73,9 +73,36 @@ export function flowView(opts: {
 }
 
 export const STEP_LABELS = ["Browser opens", "Sign in", "Done"] as const;
+export const STEP_LABELS_DE = ["Browser öffnet", "Anmelden", "Fertig"] as const;
+
+/** The headlines of `flowView` in German. */
+const HEADLINE_DE: Record<string, string> = {
+  "Logged in": "Angemeldet",
+  "The login could not be started": "Die Anmeldung ließ sich nicht starten",
+  "Checking the login…": "Prüfe die Anmeldung …",
+  "The login ended without a connected account": "Die Anmeldung endete ohne verbundenes Konto",
+  "Waiting for the CLI to open the sign-in page…": "Warte, bis das CLI die Anmeldeseite öffnet …",
+  "Sign in, then come back — this window notices it by itself": "Melde dich an und komm zurück – dieses Fenster merkt es von selbst",
+};
+export const headlineDe = (h: string): string => HEADLINE_DE[h] ?? h;
 
 /** One line: what will happen for this provider. */
-export function loginInstruction(provider: Provider, name: string, device = false): string {
+export function loginInstruction(provider: Provider, name: string, device = false, de = false): string {
+  if (de) {
+    if (device) return `Unten erscheint ein kurzer Code. Öffne den Link in einem beliebigen Browserfenster (privat geht auch), gib den Code ein und melde dich mit dem Konto an, das du für ${name} willst.`;
+    switch (provider) {
+      case "claude":
+        return `Ein neues privates Browserfenster öffnet sich, damit du das Konto für ${name} wählen kannst. Melde dich dort an – das Cockpit merkt es.`;
+      case "codex":
+        return `Codex öffnet deinen Standardbrowser. Ist dort das falsche ChatGPT-Konto angemeldet, nimm „Anmeldung im privaten Fenster öffnen“ oder die Anmeldung per Gerätecode.`;
+      case "copilot":
+        return `Copilot zeigt einen Einmal-Code und github.com/login/device – öffne die Seite (oder „Anmeldung im privaten Fenster öffnen“) und melde dich mit deinem GitHub-Konto an.`;
+      case "antigravity":
+        return `agy fragt, wie du dich anmelden willst: Google-Anmeldung wählen, im Browser anmelden, den Code hier zurückkopieren, dann die Bedingungen und die Ordner-Frage bestätigen.`;
+      default:
+        return `Folge den Fragen des CLIs unten, um dich bei ${name} anzumelden.`;
+    }
+  }
   if (device) {
     return `A short code appears below. Open the link in any browser window (a private one is fine), enter the code and sign in with the account you want for ${name}.`;
   }

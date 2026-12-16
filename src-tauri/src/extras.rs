@@ -421,11 +421,27 @@ pub struct Review {
 const DIFF_CAP: usize = 600_000;
 
 pub fn review(dir: &Path) -> AppResult<Review> {
+    review_since(dir, None)
+}
+
+/// A commit id as `git` takes it: 7–40 hex digits (nothing an option or a path could hide in).
+fn commit_id(s: &str) -> Option<&str> {
+    let s = s.trim();
+    (s.len() >= 7 && s.len() <= 40 && s.bytes().all(|b| b.is_ascii_hexdigit())).then_some(s)
+}
+
+/// Like `review`, but against `base` (a plan step's start commit) when given: what an agent
+/// committed itself counts too, not only what is still uncommitted.
+pub fn review_since(dir: &Path, base: Option<&str>) -> AppResult<Review> {
     let status = crate::git::status(dir)?;
     if !status.is_repo {
         return Err(AppError::invalid("Not a git repository"));
     }
-    let mut diff = git(dir, &["diff", "--no-color", "HEAD"]).or_else(|_| git(dir, &["diff", "--no-color"]))?;
+    let since = base.and_then(commit_id).filter(|b| git(dir, &["cat-file", "-e", &format!("{b}^{{commit}}")]).is_ok());
+    let mut diff = match since {
+        Some(b) => git(dir, &["diff", "--no-color", b])?,
+        None => git(dir, &["diff", "--no-color", "HEAD"]).or_else(|_| git(dir, &["diff", "--no-color"]))?,
+    };
     let mut truncated = false;
     if diff.len() > DIFF_CAP {
         let cut = (0..=DIFF_CAP).rev().find(|i| diff.is_char_boundary(*i)).unwrap_or(0);
@@ -851,5 +867,12 @@ mod tests {
         assert!(r.diff.contains("+2"));
         commit_all(d, "second").unwrap();
         assert!(review(d).unwrap().diff.trim().is_empty());
+        // an agent that committed itself: against its start commit its change is still there
+        let start = h.clone();
+        let r = review_since(d, Some(&start)).unwrap();
+        assert!(r.diff.contains("+2"), "committed work since the start counts");
+        // nothing a command line could misread
+        assert!(review_since(d, Some("--output=x")).unwrap().diff.trim().is_empty());
+        assert!(review_since(d, Some("0000000000")).unwrap().diff.trim().is_empty(), "an unknown commit: as without base");
     }
 }

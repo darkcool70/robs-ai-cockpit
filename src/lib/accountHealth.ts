@@ -136,11 +136,15 @@ export function suggestModel(catalog: ModelInfo[], failing: string | null | unde
 }
 
 /** What fixes the issue, in one or two sentences (English, like the Accounts page). */
-export function issueFix(i: AccountIssue, provider: string, configDir: string): string {
-  if (i.kind === "auth") return "Log in again with the button below; the cockpit tries this account again after the next successful turn.";
+export function issueFix(i: AccountIssue, provider: string, configDir: string, en = true): string {
+  if (i.kind === "auth")
+    return en
+      ? "Log in again with the button below; the cockpit tries this account again after the next successful turn."
+      : "Melde dich mit dem Knopf unten neu an; das Cockpit nimmt dieses Konto nach dem nächsten gelungenen Durchgang wieder.";
   const sep = configDir.includes("\\") ? "\\" : "/";
   // Copilot keeps its default model in config.json; Claude and Antigravity in settings.json
   const file = `${configDir}${sep}${provider === "codex" ? "config.toml" : provider === "copilot" ? "config.json" : "settings.json"}`;
   const what = provider === "codex" ? `model = "…"` : `"model": "…"`;
+  if (!en) return `Dieses Konto kann ${i.model ? `„${i.model}“` : "das eingestellte Modell"} nicht nutzen. Stell in ${file} (${what}) ein anderes Modell ein oder lass das Cockpit hier ein anderes Modell für seine Agenten nehmen.`;
   return `This account cannot use ${i.model ? `“${i.model}”` : "the configured model"}. Set another model in ${file} (${what}), or let the cockpit use another model for its agents here.`;
 }

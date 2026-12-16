@@ -26,6 +26,7 @@ dependencies = [
  "cpal",
  "dirs 6.0.0",
  "ed25519-dalek",
+ "flate2",
  "once_cell",
  "ort",
  "parking_lot",

@@ -8,15 +8,16 @@ import { useWake } from "../lib/wake";
 import { AssistantAvatar } from "./Avatar";
 import { MuteButton } from "./MuteButton";
 import { cx } from "./ui";
+import { useT } from "../lib/lang";
 
 const BARS = 40;
 type Phase = "listening" | "transcribing" | "sending" | "speaking" | "thinking";
-const PALETTE: Record<Phase, { a: string; b: string; label: string }> = {
-  listening: { a: "#38bdf8", b: "#a78bfa", label: "Listening" },
-  transcribing: { a: "#a78bfa", b: "#f472b6", label: "Understanding" },
-  sending: { a: "#fbbf24", b: "#38bdf8", label: "Sending" },
-  speaking: { a: "#34d399", b: "#38bdf8", label: "Speaking" },
-  thinking: { a: "#a78bfa", b: "#38bdf8", label: "Thinking" },
+const PALETTE: Record<Phase, { a: string; b: string; label: string; de: string }> = {
+  listening: { a: "#38bdf8", b: "#a78bfa", label: "Listening", de: "Hört zu" },
+  transcribing: { a: "#a78bfa", b: "#f472b6", label: "Understanding", de: "Versteht" },
+  sending: { a: "#fbbf24", b: "#38bdf8", label: "Sending", de: "Sendet" },
+  speaking: { a: "#34d399", b: "#38bdf8", label: "Speaking", de: "Spricht" },
+  thinking: { a: "#a78bfa", b: "#38bdf8", label: "Thinking", de: "Denkt nach" },
 };
 
 /** Level of the voice that is speaking, sampled every animation frame while it speaks. */
@@ -57,6 +58,7 @@ export function VoiceIndicator() {
   useApp((s) => s.panes); // re-read the pane numbers while recording
   const wakeHeard = useWake((s) => s.heard);
   const history = useRef<number[]>(Array(BARS).fill(0));
+  const { en, t } = useT();
 
   // In a conversation, the time between your sentence and the answer is visible: it is thinking.
   const talkRt = talk ? sessions[talk]?.runtime : undefined;
@@ -78,8 +80,8 @@ export function VoiceIndicator() {
               {op ? <AssistantAvatar avatar={op.avatar} color={op.color} mood="waiting" size={32} /> : <Mic size={16} className="text-white/90" />}
             </div>
           </div>
-          <span className="text-[12.5px] font-semibold text-white">{op?.name ?? "Listening"}</span>
-          <span className="text-[11.5px] text-white/55">I'm listening — finish your sentence</span>
+          <span className="text-[12.5px] font-semibold text-white">{op?.name ?? t("Hört zu", "Listening")}</span>
+          <span className="text-[11.5px] text-white/55">{t("Ich höre zu – sprich deinen Satz zu Ende", "I'm listening — finish your sentence")}</span>
         </div>
       </div>
     );
@@ -93,7 +95,7 @@ export function VoiceIndicator() {
 
   const targetId = phase === "speaking" ? speaking?.sessionId ?? null : v.target;
   const isField = targetId === FIELD_TARGET;
-  const name = isField ? "text field" : phase === "speaking" ? speaking?.name : targetId ? sessions[targetId]?.name : null;
+  const name = isField ? t("Textfeld", "text field") : phase === "speaking" ? speaking?.name : targetId ? sessions[targetId]?.name : null;
   const assistant = targetId && !isField ? assistantOf(assistants, targetId) : null;
   const choices = phase === "listening" && picking && !isField && !talk ? voiceChoices() : [];
   const c = PALETTE[phase];
@@ -114,11 +116,11 @@ export function VoiceIndicator() {
               {a ? <AssistantAvatar avatar={a.avatar} color={a.color} mood="thinking" size={32} /> : <Mic size={16} className="text-white/90" />}
             </div>
           </div>
-          <span className="max-w-[160px] truncate text-[12.5px] font-semibold text-white">{who?.name ?? "Assistant"}</span>
+          <span className="max-w-[160px] truncate text-[12.5px] font-semibold text-white">{who?.name ?? t("Assistentin", "Assistant")}</span>
           <span className="typing-dots text-violet-300"><i /><i /><i /></span>
-          <span className="max-w-[260px] truncate text-[11.5px] text-white/55">{who?.runtime?.currentActivity ?? "thinking…"}</span>
+          <span className="max-w-[260px] truncate text-[11.5px] text-white/55">{who?.runtime?.currentActivity ?? t("denkt nach …", "thinking…")}</span>
           <MuteButton />
-          <button className="voice-btn-ghost text-rose-300" title="End the conversation" onClick={() => { stopTalk(); void cancelDictation(); }}>
+          <button className="voice-btn-ghost text-rose-300" title={t("Gespräch beenden", "End the conversation")} onClick={() => { stopTalk(); void cancelDictation(); }}>
             <PhoneOff size={12} />
           </button>
         </div>
@@ -141,18 +143,18 @@ export function VoiceIndicator() {
               {assistant ? <AssistantAvatar avatar={assistant.avatar} color={assistant.color} mood="working" size={32} /> : <Volume2 size={16} className="text-white/90" />}
             </div>
           </div>
-          <span className="max-w-[180px] truncate text-[12.5px] font-semibold text-white">{name ?? "Assistant"}</span>
+          <span className="max-w-[180px] truncate text-[12.5px] font-semibold text-white">{name ?? t("Assistentin", "Assistant")}</span>
           <div className="flex h-7 items-center gap-[2px]" aria-hidden>
             {Array.from({ length: 18 }, (_, i) => {
               const d = Math.floor(Math.abs(i - 8.5));
               return <span key={i} className="voice-bar w-[3px] rounded-full" style={{ height: `${Math.max(14, 14 + (history.current[BARS - 1 - d * 2] ?? 0) * 86)}%` }} />;
             })}
           </div>
-          {talking && <span className="text-[10.5px] tracking-wider text-white/40 uppercase">conversation</span>}
-          <button className="voice-btn-ghost" onClick={() => stopSpeaking()}>Skip</button>
+          {talking && <span className="text-[10.5px] tracking-wider text-white/40 uppercase">{t("Gespräch", "conversation")}</span>}
+          <button className="voice-btn-ghost" onClick={() => stopSpeaking()}>{t("Überspringen", "Skip")}</button>
           <MuteButton />
           {talking && (
-            <button className="voice-btn-ghost text-rose-300" title="End the conversation" onClick={() => { stopTalk(); void cancelDictation(); }}>
+            <button className="voice-btn-ghost text-rose-300" title={t("Gespräch beenden", "End the conversation")} onClick={() => { stopTalk(); void cancelDictation(); }}>
               <PhoneOff size={12} />
             </button>
           )}
@@ -185,11 +187,11 @@ export function VoiceIndicator() {
         </div>
 
         <div className="text-[10.5px] font-semibold tracking-[0.32em] uppercase" style={{ color: c.a }}>
-          {c.label}
-          {talking && " · conversation"}
+          {en ? c.label : c.de}
+          {talking && (en ? " · conversation" : " · Gespräch")}
         </div>
         <div className="mt-1 truncate text-[17px] font-semibold text-white">
-          → {name ?? "session"}
+          → {name ?? t("Sitzung", "session")}
         </div>
 
         {phase === "sending" ? (
@@ -224,22 +226,22 @@ export function VoiceIndicator() {
         <div className="mt-3 flex items-center justify-center gap-2 text-[11.5px]">
           {phase === "listening" && (
             <>
-              <span className="text-white/45">{talking ? "Just talk: pause to send" : "Pause, tap again or release to finish"} · Esc cancels</span>
-              <button className="voice-btn" onClick={() => void stopDictation()}><Mic size={11} /> Done</button>
-              <button className="voice-btn-ghost" title="Cancel" onClick={() => void cancelDictation()}><X size={13} /></button>
+              <span className="text-white/45">{talking ? t("Sprich einfach: Pause schickt ab", "Just talk: pause to send") : t("Pause, noch mal tippen oder loslassen zum Beenden", "Pause, tap again or release to finish")} · {t("Esc bricht ab", "Esc cancels")}</span>
+              <button className="voice-btn" onClick={() => void stopDictation()}><Mic size={11} /> {t("Fertig", "Done")}</button>
+              <button className="voice-btn-ghost" title={t("Abbrechen", "Cancel")} onClick={() => void cancelDictation()}><X size={13} /></button>
             </>
           )}
-          {phase === "transcribing" && <span className="text-white/45">Turning your words into text… · Esc discards</span>}
+          {phase === "transcribing" && <span className="text-white/45">{t("Mache aus deinen Worten Text … · Esc verwirft", "Turning your words into text… · Esc discards")}</span>}
           {phase === "sending" && (
             <>
-              <button className="voice-btn" onClick={() => sendNow()}><Send size={11} /> Send now · Enter</button>
-              <button className="voice-btn-ghost" onClick={() => holdSending()}>Keep, don't send · Esc</button>
+              <button className="voice-btn" onClick={() => sendNow()}><Send size={11} /> {t("Jetzt senden · Enter", "Send now · Enter")}</button>
+              <button className="voice-btn-ghost" onClick={() => holdSending()}>{t("Behalten, nicht senden · Esc", "Keep, don't send · Esc")}</button>
             </>
           )}
           {talking && <MuteButton />}
           {talking && (
             <button className="voice-btn-ghost text-rose-300" onClick={() => { stopTalk(); void cancelDictation(); }}>
-              <PhoneOff size={12} /> End
+              <PhoneOff size={12} /> {t("Beenden", "End")}
             </button>
           )}
         </div>
@@ -259,7 +261,7 @@ export function VoiceIndicator() {
               <span className="truncate">{ch.name}</span>
             </button>
           ))}
-          <span className="self-center px-1 text-[10.5px] text-faint">1–8 / ← → switch · Enter sends</span>
+          <span className="self-center px-1 text-[10.5px] text-faint">{t("1–8 / ← → wechseln · Enter sendet", "1–8 / ← → switch · Enter sends")}</span>
         </div>
       )}
     </div>

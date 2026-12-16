@@ -4,7 +4,7 @@ import { useApp } from "../store";
 import { api, type Account } from "../lib/api";
 import { planOf } from "../lib/accountInfo";
 import { providerInfo } from "../lib/providers";
-import { STEP_LABELS, baselineOf, blockingSessions, flowView, stopTexts, hasDeviceLogin, isLoggedIn, loginInstruction, procState, type StepState } from "../lib/loginFlow";
+import { STEP_LABELS, STEP_LABELS_DE, headlineDe, baselineOf, blockingSessions, flowView, stopTexts, hasDeviceLogin, isLoggedIn, loginInstruction, procState, type StepState } from "../lib/loginFlow";
 import * as terms from "../lib/terminals";
 import { Button, ProviderMark, cx } from "./ui";
 import { TerminalView } from "./TerminalView";
@@ -196,18 +196,18 @@ export function LoginDialog({ account, device: initialDevice = false, onClose }:
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 pt-[8vh]">
-      <div role="dialog" aria-label={`Log in to ${account.name}`} className="flex max-h-[84vh] w-[760px] max-w-[96vw] flex-col rounded-md border border-line-strong bg-panel shadow-2xl">
+      <div role="dialog" aria-label={en ? `Log in to ${account.name}` : `Bei ${account.name} anmelden`} className="flex max-h-[84vh] w-[760px] max-w-[96vw] flex-col rounded-md border border-line-strong bg-panel shadow-2xl">
         <div className="flex h-9 items-center gap-2 border-b border-line px-3">
           <ProviderMark provider={account.provider} />
-          <span className="text-[13px] font-semibold">Log in · {live.name}</span>
+          <span className="text-[13px] font-semibold">{en ? "Log in" : "Anmelden"} · {live.name}</span>
           <span className="text-[11.5px] text-faint">{info?.label ?? account.provider}</span>
         </div>
 
         <div className="space-y-3 overflow-auto p-3">
-          <p className="text-[12px] text-muted">{loginInstruction(account.provider, live.name, device)}</p>
+          <p className="text-[12px] text-muted">{loginInstruction(account.provider, live.name, device, !en)}</p>
 
           <div className="flex items-center gap-4">
-            {view.steps.map((s, i) => <Step key={i} n={i + 1} label={STEP_LABELS[i]} state={s} />)}
+            {view.steps.map((s, i) => <Step key={i} n={i + 1} label={(en ? STEP_LABELS : STEP_LABELS_DE)[i]} state={s} />)}
           </div>
 
           {blocked ? (
@@ -221,21 +221,21 @@ export function LoginDialog({ account, device: initialDevice = false, onClose }:
             <div className="flex items-center gap-3 rounded border border-ok/40 bg-ok/8 px-3 py-4">
               <CheckCircle2 size={22} className="text-ok" />
               <div className="min-w-0 text-[12.5px]">
-                <div className="font-semibold text-ok">Logged in</div>
+                <div className="font-semibold text-ok">{en ? "Logged in" : "Angemeldet"}</div>
                 <div className="truncate text-muted">
-                  {done.authEmail ? <>Signed in as <b className="text-fg">{done.authEmail}</b></> : done.authDetail ?? "The CLI reports a connected account."}
-                  {plan && <> · plan <b className="text-fg">{plan}</b></>}
+                  {done.authEmail ? <>{en ? "Signed in as" : "Angemeldet als"} <b className="text-fg">{done.authEmail}</b></> : done.authDetail ?? (en ? "The CLI reports a connected account." : "Das CLI meldet ein verbundenes Konto.")}
+                  {plan && <> · {en ? "plan" : "Tarif"} <b className="text-fg">{plan}</b></>}
                 </div>
               </div>
             </div>
           ) : (
             <>
-              <div className={cx("text-[12px]", view.phase === "failed" ? "text-err" : "text-muted")} aria-live="polite">{view.headline}</div>
+              <div className={cx("text-[12px]", view.phase === "failed" ? "text-err" : "text-muted")} aria-live="polite">{en ? view.headline : headlineDe(view.headline)}</div>
               <div className="relative h-[300px] overflow-hidden rounded border border-line bg-bg">
                 {sessionId ? (
                   <TerminalView id={sessionId} onReady={() => terms.focus(sessionId)} />
                 ) : (
-                  <div className="p-3 text-[12px] text-faint">{startError ? "No login terminal. See the message above." : "Starting the login…"}</div>
+                  <div className="p-3 text-[12px] text-faint">{startError ? (en ? "No login terminal. See the message above." : "Kein Anmelde-Terminal. Siehe die Meldung oben.") : en ? "Starting the login…" : "Starte die Anmeldung …"}</div>
                 )}
               </div>
             </>
@@ -252,23 +252,23 @@ export function LoginDialog({ account, device: initialDevice = false, onClose }:
           ) : view.phase !== "success" && (
             <>
               {proc === "running" && rt?.loginUrl && (
-                <Button size="sm" variant="primary" onClick={() => sessionId && void useApp.getState().openLoginPrivately(sessionId)} title="Opens the official login page in a fresh private browser window, so you can pick the right account">
-                  <ExternalLink size={12} /> Open login in private window
+                <Button size="sm" variant="primary" onClick={() => sessionId && void useApp.getState().openLoginPrivately(sessionId)} title={en ? "Opens the official login page in a fresh private browser window, so you can pick the right account" : "Öffnet die offizielle Anmeldeseite in einem neuen privaten Browserfenster, damit du das richtige Konto wählen kannst"}>
+                  <ExternalLink size={12} /> {en ? "Open login in private window" : "Anmeldung im privaten Fenster öffnen"}
                 </Button>
               )}
               {hasDeviceLogin(account.provider) && (
-                <Button size="sm" onClick={() => void start(!device)} title="Switch between the browser login and a short code you enter in any browser window">
-                  <KeyRound size={12} /> {device ? "Use browser login" : "Device code login"}
+                <Button size="sm" onClick={() => void start(!device)} title={en ? "Switch between the browser login and a short code you enter in any browser window" : "Zwischen Browser-Anmeldung und einem kurzen Code wechseln, den du in einem beliebigen Browserfenster eingibst"}>
+                  <KeyRound size={12} /> {device ? (en ? "Use browser login" : "Browser-Anmeldung nutzen") : en ? "Device code login" : "Anmeldung per Gerätecode"}
                 </Button>
               )}
               {(view.phase === "failed" || proc === "exited") && (
-                <Button size="sm" onClick={() => void start(device)}><RotateCw size={12} /> Try again</Button>
+                <Button size="sm" onClick={() => void start(device)}><RotateCw size={12} /> {en ? "Try again" : "Erneut versuchen"}</Button>
               )}
               <span className="flex-1" />
             </>
           )}
           <Button variant={view.phase === "success" ? "primary" : "ghost"} onClick={view.phase === "success" ? onClose : cancel}>
-            {view.phase === "success" ? "Close" : "Cancel"}
+            {view.phase === "success" ? (en ? "Close" : "Schließen") : en ? "Cancel" : "Abbrechen"}
           </Button>
         </div>
       </div>

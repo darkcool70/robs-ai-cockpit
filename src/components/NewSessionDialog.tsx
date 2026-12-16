@@ -8,6 +8,7 @@ import { AutonomyPicker, ModelAndAdvanced, cleanOptions, type OptionsState } fro
 import { bestAccounts } from "../lib/failover";
 import { readIssues, troubledAccounts } from "../lib/accountHealth";
 import { allRoles, type Role } from "../lib/roles";
+import { useT } from "../lib/lang";
 
 export function NewSessionDialog() {
   const target = useApp((s) => s.newSessionFor);
@@ -19,6 +20,7 @@ export function NewSessionDialog() {
   const createSession = useApp((s) => s.createSession);
   const toast = useApp((s) => s.toast);
   const setView = useApp((s) => s.setView);
+  const { t } = useT();
 
   const [accountId, setAccountId] = useState<string>("");
   const [projectId, setProjectId] = useState<string>(activeProjectId ?? "");
@@ -48,13 +50,13 @@ export function NewSessionDialog() {
     setName((n) => n || r.label);
   };
   const saveRole = async () => {
-    const label = window.prompt("Name for this role (autonomy + extra instructions + start task are saved):");
+    const label = window.prompt(t("Name für diese Rolle (gespeichert werden Selbstständigkeit, zusätzliche Anweisungen und Startaufgabe):", "Name for this role (autonomy + extra instructions + start task are saved):"));
     if (!label?.trim()) return;
     const role: Role = { id: `custom-${Date.now()}`, label: label.trim(), autonomy: (opts.options.autonomy ?? "") as Autonomy, instructions: opts.options.appendSystemPrompt ?? "", startTask: opts.options.initialPrompt ?? undefined };
     const list = Array.isArray(settings.rolePresets) ? (settings.rolePresets as Role[]) : [];
     await useApp.getState().setSetting("rolePresets", [...list, role]);
     setRoleId(role.id);
-    toast(`Role "${role.label}" saved`, "ok");
+    toast(t(`Rolle „${role.label}“ gespeichert`, `Role "${role.label}" saved`), "ok");
   };
 
   const project = projects.find((p) => p.id === projectId);
@@ -109,7 +111,7 @@ export function NewSessionDialog() {
   };
 
   const browse = async () => {
-    const dir = await openDialog({ directory: true, title: "Project folder for this session" });
+    const dir = await openDialog({ directory: true, title: t("Projektordner für diese Sitzung", "Project folder for this session") });
     if (typeof dir !== "string") return;
     try {
       const p = await api.projectAdd(dir);
@@ -123,14 +125,14 @@ export function NewSessionDialog() {
 
   const submit = async () => {
     if (!account || busy) return;
-    if (opts.options.autonomy === "full" && !window.confirm("Full access skips every permission check and sandbox. Only use it in a disposable environment. Start anyway?")) return;
+    if (opts.options.autonomy === "full" && !window.confirm(t("Voller Zugriff überspringt jede Rückfrage und jede Sandbox. Nur in einer Wegwerf-Umgebung nutzen. Trotzdem starten?", "Full access skips every permission check and sandbox. Only use it in a disposable environment. Start anyway?"))) return;
     setBusy(true);
     try {
       let dir = cwd || project?.path || null;
       if (newWt.trim() && project) {
         const wt = await api.gitWorktreeAdd(project.id, newWt.trim());
         dir = wt.path;
-        toast(`Worktree ${wt.branch} created`, "ok");
+        toast(t(`Worktree ${wt.branch} angelegt`, `Worktree ${wt.branch} created`), "ok");
       }
       const options = cleanOptions(opts.options);
       if (saveDefault && project) {
@@ -160,10 +162,10 @@ export function NewSessionDialog() {
   };
 
   if (!target) return null;
-  const groups: [Provider, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["copilot", "Copilot"], ["antigravity", "Antigravity"], ["custom", "Other CLIs"]];
+  const groups: [Provider, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["copilot", "Copilot"], ["antigravity", "Antigravity"], ["custom", t("Andere CLIs", "Other CLIs")]];
   return (
     <Modal
-      title="New agent session"
+      title={t("Neue Agenten-Sitzung", "New agent session")}
       onClose={close}
       width={640}
       footer={
@@ -171,18 +173,18 @@ export function NewSessionDialog() {
           {project && (
             <label className="mr-auto flex items-center gap-1.5 text-[12px] text-muted">
               <input type="checkbox" checked={saveDefault} onChange={(e) => setSaveDefault(e.target.checked)} />
-              Save as default for {project.name}
+              {t(`Als Standard für ${project.name} speichern`, `Save as default for ${project.name}`)}
             </label>
           )}
-          <Button variant="ghost" onClick={close}>Cancel</Button>
-          <Button variant="primary" disabled={!account || busy} onClick={submit}>{busy ? "Starting…" : "Start session"}</Button>
+          <Button variant="ghost" onClick={close}>{t("Abbrechen", "Cancel")}</Button>
+          <Button variant="primary" disabled={!account || busy} onClick={submit}>{busy ? t("Startet …", "Starting…") : t("Sitzung starten", "Start session")}</Button>
         </>
       }
     >
       {accounts.length === 0 ? (
         <div className="space-y-3 text-[12.5px] text-muted">
-          <p>No account profiles yet. Add your Claude and Codex accounts and log in with the official CLI first.</p>
-          <Button variant="primary" onClick={() => { close(); setView("accounts"); }}>Open Accounts</Button>
+          <p>{t("Noch keine Kontoprofile. Leg deine Claude- und Codex-Konten an und melde dich zuerst mit dem offiziellen CLI an.", "No account profiles yet. Add your Claude and Codex accounts and log in with the official CLI first.")}</p>
+          <Button variant="primary" onClick={() => { close(); setView("accounts"); }}>{t("Konten öffnen", "Open Accounts")}</Button>
         </div>
       ) : (
         <div
@@ -191,7 +193,7 @@ export function NewSessionDialog() {
             if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") void submit();
           }}
         >
-          <Field label="Account">
+          <Field label={t("Konto", "Account")}>
             <div className="grid gap-1.5">
               {groups.map(([prov, label]) => {
                 const list = accounts.filter((a) => a.provider === prov);
@@ -216,8 +218,8 @@ export function NewSessionDialog() {
                             <span className="block truncate">{a.name}</span>
                             {a.authEmail && <span className="block truncate text-[10.5px] text-faint">{a.authEmail}</span>}
                           </span>
-                          {best[a.provider]?.id === a.id && <span className="shrink-0 rounded bg-ok/15 px-1 text-[10px] text-ok" title="Most quota left of this provider — recommended for new work">most left</span>}
-                          {usedOf(a.id) != null && <span className={cx("shrink-0 text-[10.5px] tabular", usedOf(a.id)! >= 90 ? "text-err" : usedOf(a.id)! >= 70 ? "text-warn" : "text-faint")} title="Highest usage of the current quota windows">{usedOf(a.id)!.toFixed(0)}%</span>}
+                          {best[a.provider]?.id === a.id && <span className="shrink-0 rounded bg-ok/15 px-1 text-[10px] text-ok" title={t("Meistes Kontingent übrig bei diesem Anbieter – empfohlen für neue Arbeit", "Most quota left of this provider — recommended for new work")}>{t("meiste übrig", "most left")}</span>}
+                          {usedOf(a.id) != null && <span className={cx("shrink-0 text-[10.5px] tabular", usedOf(a.id)! >= 90 ? "text-err" : usedOf(a.id)! >= 70 ? "text-warn" : "text-faint")} title={t("Höchster Verbrauch der aktuellen Kontingent-Fenster", "Highest usage of the current quota windows")}>{usedOf(a.id)!.toFixed(0)}%</span>}
                           <span
                             className={cx("h-1.5 w-1.5 rounded-full", a.authStatus === "connected" ? "bg-ok" : a.authStatus === "unknown" ? "bg-faint" : "bg-err")}
                             title={a.authDetail ?? a.authStatus}
@@ -231,24 +233,24 @@ export function NewSessionDialog() {
             </div>
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Project folder" hint={project ? project.path : "No project: starts in your home folder (not recommended)"}>
+            <Field label={t("Projektordner", "Project folder")} hint={project ? project.path : t("Kein Projekt: startet in deinem Benutzerordner (nicht empfohlen)", "No project: starts in your home folder (not recommended)")}>
               <div className="flex gap-1.5">
                 <Select className="min-w-0 flex-1" value={projectId} onChange={(e) => { setProjectId(e.target.value); applyDefaults(e.target.value); }}>
-                  <option value="">(none — home directory)</option>
+                  <option value="">{t("(keins – Benutzerordner)", "(none — home directory)")}</option>
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
                 </Select>
-                <Button type="button" onClick={browse} title="Choose any folder (it is added to Projects)"><FolderOpen size={13} /></Button>
+                <Button type="button" onClick={browse} title={t("Beliebigen Ordner wählen (er kommt zu den Projekten)", "Choose any folder (it is added to Projects)")}><FolderOpen size={13} /></Button>
               </div>
             </Field>
-            <Field label="Session name">
+            <Field label={t("Name der Sitzung", "Session name")}>
               <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={account ? `${account.name} #…` : ""} autoFocus />
             </Field>
           </div>
           {project && (
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Working directory">
+              <Field label={t("Arbeitsordner", "Working directory")}>
                 <Select value={cwd} onChange={(e) => { setCwd(e.target.value); setNewWt(""); }} disabled={!!newWt}>
                   <option value="">{project.path}</option>
                   {worktrees.filter((w) => !w.isMain).map((w) => (
@@ -256,26 +258,26 @@ export function NewSessionDialog() {
                   ))}
                 </Select>
               </Field>
-              <Field label="…or an isolated git worktree" hint={worktrees.length ? `.worktrees/<name> on a new branch` : "Project is not a git repository"}>
+              <Field label={t("… oder ein eigener Git-Worktree", "…or an isolated git worktree")} hint={worktrees.length ? t(".worktrees/<name> auf einem neuen Branch", `.worktrees/<name> on a new branch`) : t("Das Projekt ist kein Git-Repository", "Project is not a git repository")}>
                 <div className="flex items-center gap-1.5">
                   <GitBranch size={13} className="text-faint" />
-                  <Input className="flex-1" value={newWt} onChange={(e) => setNewWt(e.target.value.replace(/[^A-Za-z0-9._-]/g, "-"))} placeholder="e.g. claude-feature" disabled={!worktrees.length} />
+                  <Input className="flex-1" value={newWt} onChange={(e) => setNewWt(e.target.value.replace(/[^A-Za-z0-9._-]/g, "-"))} placeholder={t("z. B. claude-feature", "e.g. claude-feature")} disabled={!worktrees.length} />
                 </div>
               </Field>
             </div>
           )}
           {account && (
             <>
-              <Field label="Role (optional)" hint="Fills autonomy, extra instructions and a start task — change anything afterwards.">
+              <Field label={t("Rolle (freiwillig)", "Role (optional)")} hint={t("Füllt Selbstständigkeit, zusätzliche Anweisungen und eine Startaufgabe – alles danach änderbar.", "Fills autonomy, extra instructions and a start task — change anything afterwards.")}>
                 <div className="flex gap-1.5">
                   <Select className="min-w-0 flex-1" value={roleId} onChange={(e) => applyRole(roles.find((r) => r.id === e.target.value))}>
-                    <option value="">— none —</option>
-                    {roles.map((r) => <option key={r.id} value={r.id}>{r.label}{r.custom ? " (own)" : ""}</option>)}
+                    <option value="">{t("– keine –", "— none —")}</option>
+                    {roles.map((r) => <option key={r.id} value={r.id}>{r.label}{r.custom ? t(" (eigene)", " (own)") : ""}</option>)}
                   </Select>
-                  <Button type="button" onClick={() => void saveRole()} title="Save the current autonomy / instructions / start task as a role">Save as role</Button>
+                  <Button type="button" onClick={() => void saveRole()} title={t("Jetzige Selbstständigkeit / Anweisungen / Startaufgabe als Rolle speichern", "Save the current autonomy / instructions / start task as a role")}>{t("Als Rolle speichern", "Save as role")}</Button>
                 </div>
               </Field>
-              <Field label="Autonomy">
+              <Field label={t("Selbstständigkeit", "Autonomy")}>
                 <AutonomyPicker provider={account.provider} value={(opts.options.autonomy ?? "") as Autonomy} onChange={(a) => setOpts((o) => ({ ...o, options: { ...o.options, autonomy: a } }))} />
               </Field>
               <ModelAndAdvanced
@@ -284,7 +286,7 @@ export function NewSessionDialog() {
                 state={opts}
                 onChange={(patch) => setOpts((o) => ({ ...o, ...patch }))}
               />
-              <Field label="Extra CLI arguments (optional)" hint="Passed verbatim to the official CLI, after the options above.">
+              <Field label={t("Zusätzliche CLI-Argumente (freiwillig)", "Extra CLI arguments (optional)")} hint={t("Gehen wörtlich ans offizielle CLI, nach den Optionen oben.", "Passed verbatim to the official CLI, after the options above.")}>
                 <Input value={extra} onChange={(e) => setExtra(e.target.value)} placeholder={account.provider === "claude" ? "--verbose" : "--no-alt-screen"} className="font-mono" />
               </Field>
             </>
@@ -292,9 +294,9 @@ export function NewSessionDialog() {
           {account && account.authStatus !== "connected" && (
             <p className="rounded border border-warn/30 bg-warn/5 px-2 py-1.5 text-[12px] text-warn">
               {account.authStatus === "unknown"
-                ? "Login state of this profile has not been checked yet."
-                : `This profile reports: ${account.authDetail ?? account.authStatus}.`}{" "}
-              The CLI will prompt for login if needed.
+                ? t("Die Anmeldung dieses Profils ist noch nicht geprüft.", "Login state of this profile has not been checked yet.")
+                : t(`Dieses Profil meldet: ${account.authDetail ?? account.authStatus}.`, `This profile reports: ${account.authDetail ?? account.authStatus}.`)}{" "}
+              {t("Das CLI fragt bei Bedarf nach der Anmeldung.", "The CLI will prompt for login if needed.")}
             </p>
           )}
         </div>

@@ -731,6 +731,8 @@ function fadeFiller() {
 const fillerCache = new Map<string, AudioBuffer>();
 /** Pitch steps offered in the settings (label, value). */
 export const PITCHES: [string, number][] = [["Deeper", 0.88], ["A bit deeper", 0.94], ["Natural", 1], ["A bit higher", 1.06], ["Higher", 1.12]];
+/** The names of `PITCHES` in German. */
+export const PITCH_DE: Record<number, string> = { 0.88: "Tiefer", 0.94: "Etwas tiefer", 1: "Natürlich", 1.06: "Etwas höher", 1.12: "Höher" };
 
 export async function sayFiller(text: string, sessionId: string | null, own = false) {
   if (useApp.getState().speaking || outputMuted()) return;

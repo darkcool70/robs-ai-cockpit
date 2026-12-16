@@ -13,6 +13,8 @@ export interface ProviderInfo {
   short: string;
   /** What the login is ("Claude Pro / Max subscription"). */
   plan: string;
+  /** `plan` in German */
+  planDe: string;
   /** Text of the login button. */
   loginLabel: string;
   /** CSS colour of the mark. */
@@ -33,22 +35,22 @@ export interface ProviderInfo {
 
 export const PROVIDERS: Record<Exclude<Provider, "custom">, ProviderInfo> = {
   claude: {
-    id: "claude", label: "Claude Code", short: "CC", plan: "Claude Pro / Max subscription", loginLabel: "Log in with Claude",
+    id: "claude", label: "Claude Code", short: "CC", plan: "Claude Pro / Max subscription", planDe: "Abo Claude Pro / Max", loginLabel: "Log in with Claude",
     color: "var(--color-claude)", configEnv: "CLAUDE_CONFIG_DIR", defaultDir: "~/.claude", install: "npm i -g @anthropic-ai/claude-code",
     tier: "strong", quotaHint: "Opens Claude Code; type /status or /usage",
   },
   codex: {
-    id: "codex", label: "Codex", short: "CX", plan: "ChatGPT Plus / Pro subscription", loginLabel: "Log in with ChatGPT",
+    id: "codex", label: "Codex", short: "CX", plan: "ChatGPT Plus / Pro subscription", planDe: "Abo ChatGPT Plus / Pro", loginLabel: "Log in with ChatGPT",
     color: "var(--color-codex)", configEnv: "CODEX_HOME", defaultDir: "~/.codex", install: "npm i -g @openai/codex",
     tier: "strong", quotaHint: "Opens Codex; type /status",
   },
   copilot: {
-    id: "copilot", label: "GitHub Copilot CLI", short: "GH", plan: "GitHub account — Copilot Free included", loginLabel: "Log in with GitHub",
+    id: "copilot", label: "GitHub Copilot CLI", short: "GH", plan: "GitHub account — Copilot Free included", planDe: "GitHub-Konto – Copilot Free inklusive", loginLabel: "Log in with GitHub",
     color: "#8b5cf6", configEnv: "COPILOT_HOME", defaultDir: "~/.copilot", install: "npm i -g @github/copilot  (or: winget install GitHub.Copilot)",
     tier: "free", quotaHint: "Opens Copilot; type /usage",
   },
   antigravity: {
-    id: "antigravity", label: "Antigravity CLI", short: "AG", plan: "Google account — small free quota", loginLabel: "Sign in with Google",
+    id: "antigravity", label: "Antigravity CLI", short: "AG", plan: "Google account — small free quota", planDe: "Google-Konto – kleines freies Kontingent", loginLabel: "Sign in with Google",
     color: "#3b82f6", configEnv: "", defaultDir: "~/.gemini/antigravity-cli", install: "irm https://antigravity.google/cli/install.ps1 | iex",
     tier: "free", singleProfile: true, quotaHint: "Opens agy; type /usage",
   },

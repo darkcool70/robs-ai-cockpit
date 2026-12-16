@@ -33,12 +33,12 @@ interface VoiceState {
 }
 
 const KIND = {
-  done: { icon: CheckCircle2, tone: "text-ok", bar: "bg-ok", label: "Done" },
-  input: { icon: AlertTriangle, tone: "text-warn", bar: "bg-warn", label: "Needs you" },
-  limit: { icon: AlertTriangle, tone: "text-warn", bar: "bg-warn", label: "Limit reached" },
-  loop: { icon: Repeat, tone: "text-accent", bar: "bg-accent", label: "Loop done" },
-  failed: { icon: XCircle, tone: "text-err", bar: "bg-err", label: "Failed" },
-  goal: { icon: Sparkles, tone: "text-ok", bar: "bg-ok", label: "Goal reached" },
+  done: { icon: CheckCircle2, tone: "text-ok", bar: "bg-ok", label: "Done", de: "Fertig" },
+  input: { icon: AlertTriangle, tone: "text-warn", bar: "bg-warn", label: "Needs you", de: "Braucht dich" },
+  limit: { icon: AlertTriangle, tone: "text-warn", bar: "bg-warn", label: "Limit reached", de: "Limit erreicht" },
+  loop: { icon: Repeat, tone: "text-accent", bar: "bg-accent", label: "Loop done", de: "Schleife fertig" },
+  failed: { icon: XCircle, tone: "text-err", bar: "bg-err", label: "Failed", de: "Gescheitert" },
+  goal: { icon: Sparkles, tone: "text-ok", bar: "bg-ok", label: "Goal reached", de: "Ziel erreicht" },
 } as const;
 
 function chime() {
@@ -74,11 +74,14 @@ export function Hud() {
   const [replyFor, setReplyFor] = useState<string | null>(null);
   const [themeSetting, setThemeSetting] = useState<unknown>("dark");
   const [tick, setTick] = useState(0);
+  // German unless the voice language is English; the hud has no store, it reads the saved settings.
+  const [en, setEn] = useState(false);
+  const L = (de: string, english: string) => (en ? english : de);
   const box = useRef<HTMLDivElement>(null);
 
   // The hud is its own webview: read the theme from the persisted settings (also on every event,
   // which is cheap and picks up a change made in Settings).
-  const loadTheme = useCallback(() => void api.settingsGet().then((s) => setThemeSetting(s.theme)).catch(() => {}), []);
+  const loadTheme = useCallback(() => void api.settingsGet().then((s) => { setThemeSetting(s.theme); setEn(s.voiceLanguage === "en"); }).catch(() => {}), []);
   useEffect(() => {
     loadTheme();
     const mq = window.matchMedia?.("(prefers-color-scheme: light)");
@@ -158,9 +161,9 @@ export function Hud() {
     <div ref={box} className="flex flex-col items-end gap-1.5 p-2" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
       {(more > 0 || live.length > 1) && (
         <div className="hud-in flex h-[18px] w-full items-center justify-between px-1 text-[10.5px] text-faint">
-          <span>{more > 0 ? `+${more} more` : ""}</span>
-          <button className="rounded px-1 hover:bg-hover hover:text-fg" title="Dismiss all notifications" onClick={() => leave(notes.map((n) => n.id))}>
-            Clear all
+          <span>{more > 0 ? `+${more} ${L("weitere", "more")}` : ""}</span>
+          <button className="rounded px-1 hover:bg-hover hover:text-fg" title={L("Alle Meldungen schließen", "Dismiss all notifications")} onClick={() => leave(notes.map((n) => n.id))}>
+            {L("Alle weg", "Clear all")}
           </button>
         </div>
       )}
@@ -188,28 +191,28 @@ export function Hud() {
               <div className="min-w-0 flex-1 leading-[1.25]">
                 <div className="flex items-baseline gap-1.5">
                   <b className="truncate">{n.title}</b>
-                  <span className={cx("shrink-0 text-[10.5px]", k.tone)}>{k.label}</span>
+                  <span className={cx("shrink-0 text-[10.5px]", k.tone)}>{en ? k.label : k.de}</span>
                 </div>
-                <div className={cx("truncate text-[11px]", n.sent ? "text-ok" : "text-muted")}>{n.sent ? "Sent" : detailLine(n)}</div>
+                <div className={cx("truncate text-[11px]", n.sent ? "text-ok" : "text-muted")}>{n.sent ? L("Gesendet", "Sent") : detailLine(n)}</div>
               </div>
               <div className="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
                 {!n.sent && (
                   <>
-                    <button className="hud-btn opacity-0 group-hover:opacity-100 focus-visible:opacity-100" title="Reply" onClick={() => setReplyFor(replyFor === n.id ? null : n.id)}>
+                    <button className="hud-btn opacity-0 group-hover:opacity-100 focus-visible:opacity-100" title={L("Antworten", "Reply")} onClick={() => setReplyFor(replyFor === n.id ? null : n.id)}>
                       <MessageSquare size={12} />
                     </button>
-                    <button className="hud-btn opacity-0 group-hover:opacity-100 focus-visible:opacity-100" title="Dictate a reply" onClick={() => act("dictate", n.sessionId)}>
+                    <button className="hud-btn opacity-0 group-hover:opacity-100 focus-visible:opacity-100" title={L("Antwort diktieren", "Dictate a reply")} onClick={() => act("dictate", n.sessionId)}>
                       <Mic size={12} />
                     </button>
                   </>
                 )}
-                <button className="hud-btn" title="Dismiss" aria-label="Dismiss" onClick={() => leave([n.id])}>
+                <button className="hud-btn" title={L("Schließen", "Dismiss")} aria-label={L("Schließen", "Dismiss")} onClick={() => leave([n.id])}>
                   <X size={13} />
                 </button>
               </div>
             </div>
             {replyFor === n.id && !n.sent && (
-              <ReplyRow onReply={(t) => act("reply", n.sessionId, t)} onClose={() => setReplyFor(null)} />
+              <ReplyRow en={en} onReply={(t) => act("reply", n.sessionId, t)} onClose={() => setReplyFor(null)} />
             )}
           </div>
         );
@@ -223,7 +226,7 @@ export function Hud() {
               </span>
             ))}
           </div>
-          <div className="mt-1 text-[10px] text-faint">1–8 / ← → switch · Enter sends · Esc cancels</div>
+          <div className="mt-1 text-[10px] text-faint">{L("1–8 / ← → wechseln · Enter sendet · Esc bricht ab", "1–8 / ← → switch · Enter sends · Esc cancels")}</div>
         </div>
       )}
       {showVoice && (
@@ -234,7 +237,7 @@ export function Hud() {
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-err opacity-60" />
                 <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-err" />
               </span>
-              <span className="min-w-0 flex-1 truncate">Listening → <b>{voice.name ?? "session"}</b></span>
+              <span className="min-w-0 flex-1 truncate">{L("Höre zu", "Listening")} → <b>{voice.name ?? L("Sitzung", "session")}</b></span>
               <span className="flex h-3 w-12 items-end gap-px">
                 {Array.from({ length: 8 }, (_, i) => (
                   <span key={i} className={cx("w-full rounded-sm", i / 8 < Math.min(1, voice.level * 12) ? "bg-ok" : "bg-hover")} style={{ height: `${35 + i * 8}%` }} />
@@ -244,17 +247,17 @@ export function Hud() {
           ) : voice.state === "sending" ? (
             <>
               <Send size={13} className="shrink-0 text-warn" />
-              <span className="min-w-0 flex-1 truncate">→ <b>{voice.name ?? "session"}</b>: “{voice.text}” <span className="text-faint">· Esc keeps it</span></span>
+              <span className="min-w-0 flex-1 truncate">→ <b>{voice.name ?? L("Sitzung", "session")}</b>: “{voice.text}” <span className="text-faint">· {L("Esc behält es", "Esc keeps it")}</span></span>
             </>
           ) : voice.state === "speaking" ? (
             <>
               <Volume2 size={13} className="shrink-0 animate-pulse text-ok" />
-              <span className="truncate"><b>{voice.name ?? "Assistant"}</b> is speaking…</span>
+              <span className="truncate"><b>{voice.name ?? L("Assistentin", "Assistant")}</b> {L("spricht …", "is speaking…")}</span>
             </>
           ) : (
             <>
               <Loader2 size={13} className="animate-spin text-accent" />
-              <span className="truncate">Transcribing for <b>{voice.name ?? "session"}</b>…</span>
+              <span className="truncate">{en ? "Transcribing for" : "Schreibe mit für"} <b>{voice.name ?? L("Sitzung", "session")}</b>…</span>
             </>
           )}
         </div>
@@ -268,15 +271,15 @@ export function Hud() {
               ))}
             </span>
           )}
-          <button title="Open the cockpit" onClick={() => void emit("hud-action", { action: "open", sessionId: "" })}>
+          <button title={L("Cockpit öffnen", "Open the cockpit")} onClick={() => void emit("hud-action", { action: "open", sessionId: "" })}>
             <span className={cx("hud-orb relative grid shrink-0 place-items-center rounded-full", `hud-orb-${orb.mood}`)} style={{ width: ORB_SIZE, height: ORB_SIZE }}>
               <span className="text-[12px] font-bold text-white drop-shadow">{orb.waiting || orb.working || orb.total}</span>
             </span>
           </button>
           <button
             className="absolute -right-1 -top-1 hidden h-4 w-4 place-items-center rounded-full border border-line-strong bg-panel text-muted hover:text-fg group-hover:grid"
-            title="Hide until something changes (turn off in Settings → Voice)"
-            aria-label="Hide"
+            title={L("Ausblenden, bis sich etwas ändert (abschalten unter Einstellungen → Sprache)", "Hide until something changes (turn off in Settings → Voice)")}
+            aria-label={L("Ausblenden", "Hide")}
             onClick={() => setOrbClosed(orbSig)}
           >
             <X size={10} />
@@ -287,7 +290,7 @@ export function Hud() {
   );
 }
 
-function ReplyRow({ onReply, onClose }: { onReply: (t: string) => void; onClose: () => void }) {
+function ReplyRow({ en, onReply, onClose }: { en: boolean; onReply: (t: string) => void; onClose: () => void }) {
   const [text, setText] = useState("");
   const send = () => {
     if (!text.trim()) return;
@@ -304,11 +307,11 @@ function ReplyRow({ onReply, onClose }: { onReply: (t: string) => void; onClose:
           if (e.key === "Enter") send();
           else if (e.key === "Escape") onClose();
         }}
-        placeholder="Reply… (Enter sends)"
+        placeholder={en ? "Reply… (Enter sends)" : "Antworten … (Enter sendet)"}
         className="h-6 min-w-0 flex-1 rounded border border-line-strong bg-bg px-2 text-[11.5px] placeholder:text-faint focus:border-accent focus:outline-none"
       />
       {text.trim() && (
-        <button className="inline-flex h-6 w-6 items-center justify-center rounded border border-accent/60 bg-accent/15 text-accent" title="Send" onClick={send}>
+        <button className="inline-flex h-6 w-6 items-center justify-center rounded border border-accent/60 bg-accent/15 text-accent" title={en ? "Send" : "Senden"} onClick={send}>
           <CornerDownLeft size={12} />
         </button>
       )}

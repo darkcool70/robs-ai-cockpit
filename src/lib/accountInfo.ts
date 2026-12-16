@@ -3,7 +3,7 @@
 // `auth status`, quota windows from statusLine / rollout logs. Subscription renewal dates are not
 // reported anywhere the cockpit may read, so they are deliberately absent.
 import type { Account, QuotaWindow } from "./api";
-import { currentWindows, resetLabel, windowLabel } from "./format";
+import { currentWindows, quotaDe, resetLabel, windowLabel } from "./format";
 import { paceOf, untilLabel, type Pace } from "./quota";
 
 const PLAN_NAMES: Record<string, string> = { pro: "Pro", max: "Max", team: "Team", enterprise: "Enterprise", plus: "Plus", free: "Free" };
@@ -70,12 +70,29 @@ const AUTH_TEXT: Record<string, string> = {
   error: "login error",
   unknown: "login not checked",
 };
+const AUTH_TEXT_DE: Record<string, string> = {
+  connected: "verbunden",
+  "connected-api": "API-Anmeldung (kein Abo)",
+  "logged-out": "abgemeldet",
+  expired: "Anmeldung abgelaufen",
+  error: "Anmeldefehler",
+  unknown: "Anmeldung nicht geprüft",
+};
 
 /** Multi-line hover text for the account chip. */
-export function accountSummary(a: Account, infos: WindowInfo[], now = Date.now()): string {
+export function accountSummary(a: Account, infos: WindowInfo[], now = Date.now(), de = false): string {
   const plan = planOf(a);
-  const lines = [[a.name, plan, AUTH_TEXT[a.authStatus] ?? a.authStatus].filter(Boolean).join(" · ")];
+  const lines = [[a.name, plan, (de ? AUTH_TEXT_DE : AUTH_TEXT)[a.authStatus] ?? a.authStatus].filter(Boolean).join(" · ")];
   if (a.authEmail) lines.push(a.authOrg ? `${a.authEmail} · ${a.authOrg}` : a.authEmail);
+  if (de) {
+    for (const w of infos) {
+      const reset = w.resetsAt ? ` · Reset ${resetLabel(w.resetsAt, new Date(now))} (${quotaDe(w.until)})` : "";
+      lines.push(`${quotaDe(w.label)}: ${w.used.toFixed(0)} % verbraucht${reset}${w.runsOut ? " · in diesem Tempo vor dem Reset aufgebraucht" : ""}`);
+    }
+    if (!infos.length && a.provider !== "custom") lines.push("Noch keine Kontingentdaten (erscheinen nach der ersten Antwort)");
+    lines.push("Klick für Details und zum Kontowechsel");
+    return lines.join("\n");
+  }
   for (const w of infos) {
     const reset = w.resetsAt ? ` · resets ${resetLabel(w.resetsAt, new Date(now))} (${w.until})` : "";
     lines.push(`${w.label}: ${w.used.toFixed(0)}% used${reset}${w.runsOut ? " · runs out before reset at this pace" : ""}`);

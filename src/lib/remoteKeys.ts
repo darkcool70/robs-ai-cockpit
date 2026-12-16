@@ -54,17 +54,17 @@ export function freshKey(settings: Record<string, unknown>, now = Date.now()): {
 }
 
 /** "in 5 h", "in 40 min", "in 3 days", "expired" (Settings wording). */
-export function untilLabel(expires: number, now = Date.now()): string {
+export function untilLabel(expires: number, now = Date.now(), de = false): string {
   const ms = expires - now;
-  if (ms <= 0) return "expired";
-  if (ms < HOUR) return `in ${Math.max(1, Math.round(ms / 60_000))} min`;
-  if (ms < 48 * HOUR) return `in ${Math.round(ms / HOUR)} h`;
-  return `in ${Math.round(ms / (24 * HOUR))} days`;
+  if (ms <= 0) return de ? "abgelaufen" : "expired";
+  if (ms < HOUR) return `${de ? "noch" : "in"} ${Math.max(1, Math.round(ms / 60_000))} min`;
+  if (ms < 48 * HOUR) return `${de ? "noch" : "in"} ${Math.round(ms / HOUR)} h`;
+  return de ? `noch ${Math.round(ms / (24 * HOUR))} Tage` : `in ${Math.round(ms / (24 * HOUR))} days`;
 }
 
 /** "Fri 18:30" — when the key stops working. */
-export function expiryClock(expires: number): string {
-  return new Date(expires).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" });
+export function expiryClock(expires: number, de = false): string {
+  return new Date(expires).toLocaleString(de ? "de-DE" : "en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" });
 }
 
-export const ttlLabel = (h: number) => (h >= 48 ? `${h / 24} days` : `${h} hours`);
+export const ttlLabel = (h: number, de = false) => (h >= 48 ? `${h / 24} ${de ? "Tage" : "days"}` : `${h} ${de ? "Stunden" : "hours"}`);
