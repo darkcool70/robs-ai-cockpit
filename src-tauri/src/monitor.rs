@@ -1273,6 +1273,7 @@ pub fn spawn_monitor(app: AppHandle, db: Arc<Db>, pty: Arc<PtyManager>, runtimes
 }
 
 pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
+    let began = std::time::Instant::now();
     let mut to_emit: Vec<RuntimeView> = Vec::new();
     let mut deliveries: Vec<(Arc<crate::pty::PtyHandle>, String, Provider)> = Vec::new();
     let mut enters: Vec<Arc<crate::pty::PtyHandle>> = Vec::new();
@@ -1615,7 +1616,15 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
         journal_rows.append(&mut rt.ways.out);
     }
     drop(rts);
+    let looped = began.elapsed().as_millis();
     store_journal(db, &mut journal_rows);
+    // diagnosis (plan 0.6): with COCKPIT_TICK_LOG=<file> every tick writes how long it took
+    if let Ok(p) = std::env::var("COCKPIT_TICK_LOG") {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
+            let _ = writeln!(f, "{} loop={} journal={} emits={}", now_ms(), looped, began.elapsed().as_millis() - looped, to_emit.len());
+        }
+    }
     // Never emit (or block on PTY writes) while holding the runtimes lock.
     for v in to_emit {
         let _ = app.emit("session-runtime", &v);
