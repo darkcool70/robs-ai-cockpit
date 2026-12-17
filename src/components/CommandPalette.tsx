@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp, type LayoutMode, type View } from "../store";
 import { cx, Kbd } from "./ui";
 import { viewLabel } from "../lib/viewLabels";
-import { api, type Template } from "../lib/api";
+import { api, type Pin, type SearchHit, type Template } from "../lib/api";
+import { openHistorySearch } from "../views/HistoryView";
 import { useT } from "../lib/lang";
 
 interface Item {
@@ -23,6 +24,9 @@ export function CommandPalette() {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const [templates, setTemplates] = useState<Template[]>([]);
+  const [pins, setPins] = useState<Pin[]>([]);
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const tasks = useApp((s) => s.tasks);
   const input = useRef<HTMLInputElement>(null);
   const { en, t: L } = useT();
 
@@ -31,9 +35,20 @@ export function CommandPalette() {
       setQ("");
       setSel(0);
       api.templatesList().then(setTemplates).catch(() => {});
+      api.pinsList().then(setPins).catch(() => {});
+      setHits([]);
       setTimeout(() => input.current?.focus(), 0);
     }
   }, [open]);
+
+  // AL.10: past conversations too – searched as you type (from 3 letters, a moment after the last key)
+  useEffect(() => {
+    const t = q.trim();
+    if (!open || t.length < 3) { setHits([]); return; }
+    let live = true;
+    const timer = window.setTimeout(() => void api.transcriptSearch(t, 8).then((h) => live && setHits(h)).catch(() => {}), 300);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [q, open]);
 
   const items = useMemo<Item[]>(() => {
     const st = useApp.getState();
@@ -77,22 +92,34 @@ export function CommandPalette() {
         },
       });
     }
-    const views: View[] = ["overview", "tasks", "review", "pins", "loops", "workspace", "accounts", "usage", "history", "security", "settings"];
+    const statusName: Record<string, [string, string]> = { open: ["offen", "to do"], running: ["läuft", "running"], review: ["zum Prüfen", "to review"], done: ["erledigt", "done"] };
+    for (const k of tasks) {
+      const s = statusName[k.status];
+      list.push({ id: `k-${k.id}`, group: L("Aufgaben", "Tasks"), label: k.title, hint: s ? L(s[0], s[1]) : k.status, run: () => st.setView("tasks") });
+    }
+    for (const p of pins) {
+      list.push({ id: `pin-${p.id}`, group: L("Angeheftet", "Pins"), label: (p.note || p.text).replace(/\s+/g, " ").slice(0, 90), hint: p.sessionName ?? undefined, run: () => st.setView("pins") });
+    }
+    const views: View[] = ["chat", "overview", "workspace", "assistants", "tasks", "loops", "review", "history", "pins", "voice", "accounts", "usage", "settings", "security"];
     for (const v of views) list.push({ id: `v-${v}`, group: en ? "Go to" : "Gehe zu", label: viewLabel(v, en), run: () => st.setView(v) });
     const layouts: [LayoutMode, string][] = [["1", L("Ein Fenster", "Single pane")], ...(["2", "3", "4", "5", "6", "7", "8"] as const).map((n): [LayoutMode, string] => [n, L(`${n} Fenster`, `${n} panes`)]), ["tabs", L("Reiter", "Tabs")]];
     for (const [m, label] of layouts) list.push({ id: `l-${m}`, group: L("Anordnung", "Layout"), label: `${L("Anordnung", "Layout")}: ${label}`, run: () => st.setMode(m) });
     return list;
-  }, [order, sessions, projects, accounts, templates, en]);
+  }, [order, sessions, projects, accounts, templates, en, tasks, pins]);
 
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
-    if (!t) return items;
-    return items
+    // without a search: no tasks, pins (they would bury the actions)
+    if (!t) return items.filter((i) => !i.id.startsWith("k-") && !i.id.startsWith("pin-"));
+    const found = items
       .map((i) => ({ i, score: score(`${i.label} ${i.hint ?? ""} ${i.group}`.toLowerCase(), t) }))
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score)
       .map((x) => x.i);
-  }, [items, q]);
+    // the conversations the search found, after what matched by name
+    const past: Item[] = hits.map((h, n) => ({ id: `h-${h.sessionId}-${n}`, group: L("Verlauf", "History"), label: h.sessionName, hint: h.snippet.replace(/\s+/g, " ").slice(0, 80), run: () => openHistorySearch(q.trim()) }));
+    return [...found, ...past];
+  }, [items, q, hits]);
 
   if (!open) return null;
   const run = (i: Item | undefined) => {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { confirmDialog } from "../lib/confirm";
 import { listen } from "@tauri-apps/api/event";
 import { Copy, Download, Eye, FlaskConical, KeyRound, Play, QrCode, RefreshCw, Smartphone } from "lucide-react";
 import { qrEncode, qrPath } from "../lib/qr";
@@ -8,6 +9,7 @@ import { api, errMsg, type RemoteInfo, type UpdateInfo } from "../lib/api";
 import { budgets, type Budgets } from "../lib/workflow";
 import { Badge, Button, Card, Field, Input, SectionTitle, Select, cx } from "../components/ui";
 import { useT } from "../lib/lang";
+import { systemLanguage } from "../lib/uiLang";
 
 type Put = (k: string, v: unknown) => Promise<void>;
 
@@ -147,7 +149,7 @@ export function RemoteSettings({ settings, put }: { settings: Record<string, unk
     await put("remoteEnabled", false);
   };
   const newKey = async () => {
-    if (info && !expired && !window.confirm(t("Neuen Schlüssel anlegen? Der jetzige Link auf dem Handy hört auf zu gehen.", "Create a new key? The phone's current link stops working."))) return;
+    if (info && !expired && !(await confirmDialog({ title: t("Neuen Schlüssel anlegen?", "Create a new key?"), text: t("Der jetzige Link auf dem Handy hört auf zu gehen.", "The phone's current link stops working."), danger: true }))) return;
     try {
       await saveKeys({ ...freshKey(settings), viewKey: saved?.viewKey ?? null, viewExpires: saved?.viewExpires ?? 0 });
       if (info) setQr("own");
@@ -308,7 +310,7 @@ export function UpdateSettings() {
   const apply = async () => {
     if (!ready) return;
     const running = Object.values(useApp.getState().sessions).filter((s) => s.runtime?.running).length;
-    if (running && !window.confirm(t(`${running} Sitzung(en) laufen. Sie halten jetzt an und lassen sich nach dem Neustart fortsetzen. Neu starten?`, `${running} session(s) are running. They stop now and can be resumed after the restart. Restart?`))) return;
+    if (running && !(await confirmDialog({ title: t("Neu starten?", "Restart?"), text: t(`${running} Sitzung(en) laufen. Sie halten jetzt an und lassen sich nach dem Neustart fortsetzen.`, `${running} session(s) are running. They stop now and can be resumed after the restart.`), danger: true }))) return;
     await api.updateApply(ready).catch((e) => toast(errMsg(e), "error"));
   };
   // Without a source folder (any other PC) the card has no use: hide it completely
@@ -354,7 +356,14 @@ export function AppearanceSettings({ settings, put }: { settings: Record<string,
             <option value="system">{t("Wie Windows", "Like Windows")}</option>
           </Select>
         </Field>
-        <p className="self-end text-[11.5px] text-faint">{t("Terminal-Schrift pro Fenster: Strg + Mausrad über einem Terminal. Die Größe merkt sich jede Sitzung.", "Terminal font per pane: Ctrl + mouse wheel over a terminal. The size is remembered per session.")}</p>
+        <Field label={t("Sprache der Oberfläche", "Interface language")}>
+          <Select value={(settings.uiLanguage as string) || "auto"} onChange={(e) => void put("uiLanguage", e.target.value)}>
+            <option value="auto">{systemLanguage() === "en" ? "Like Windows (English)" : "Wie Windows (Deutsch)"}</option>
+            <option value="de">Deutsch</option>
+            <option value="en">English</option>
+          </Select>
+        </Field>
+        <p className="col-span-2 self-end text-[11.5px] text-faint">{t("Terminal-Schrift pro Fenster: Strg + Mausrad über einem Terminal. Die Größe merkt sich jede Sitzung.", "Terminal font per pane: Ctrl + mouse wheel over a terminal. The size is remembered per session.")}</p>
       </div>
     </Card>
   );

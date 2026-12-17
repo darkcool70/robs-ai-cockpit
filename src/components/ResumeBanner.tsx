@@ -4,6 +4,7 @@ import { SLOTS, maxPanes, useApp } from "../store";
 import { api } from "../lib/api";
 import { paneCapacity, resumable, resumeTexts, splitForResume } from "../lib/resume";
 import { Button, IconButton } from "./ui";
+import { uiEn } from "../lib/uiLang";
 
 /**
  * After a start: agents that were running when the cockpit ended can be brought back with one
@@ -14,7 +15,7 @@ export function ResumeBanner() {
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState(0);
   const sessions = useApp((s) => s.sessions);
-  const en = useApp((s) => s.settings.voiceLanguage === "en");
+  const en = useApp((s) => uiEn(s.settings));
 
   useEffect(() => {
     api.sessionsInterrupted().then(setIds).catch(() => {});

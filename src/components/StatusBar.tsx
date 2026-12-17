@@ -4,6 +4,7 @@ import { useApp } from "../store";
 import { cx } from "./ui";
 import { currentWindows, resetLabel } from "../lib/format";
 import { openOnboarding, setupCount, setupDone, useOnboardingState } from "../lib/onboarding";
+import { uiEn } from "../lib/uiLang";
 
 const AUTH_DOT: Record<string, string> = {
   connected: "bg-ok",
@@ -71,7 +72,7 @@ export function StatusBar() {
   const setup = { clis, accounts, projects };
   const setupOpen = !setupDone(setup, onb.chatUsed);
   const setView = useApp((s) => s.setView);
-  const en = useApp((s) => s.settings.voiceLanguage === "en");
+  const en = useApp((s) => uiEn(s.settings));
   const t = (de: string, english: string) => (en ? english : de);
   const running = Object.values(sessions).filter((s) => s.runtime?.running).length;
 

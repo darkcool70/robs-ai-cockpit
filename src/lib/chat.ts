@@ -11,6 +11,7 @@ import { speak } from "./tts";
 import { markChatUsed } from "./onboarding";
 import { dictateToChat } from "./voice";
 import { answerDialog, isTrustDialog } from "./dialogKeys";
+import { uiEn } from "./uiLang";
 
 interface Pending {
   text: string;
@@ -27,7 +28,7 @@ interface ChatState {
 
 export const useChat = create<ChatState>(() => ({ current: null, items: {}, pending: {}, starting: false }));
 
-const en = () => useApp.getState().settings.voiceLanguage === "en";
+const en = () => uiEn(useApp.getState().settings);
 const say = (de: string, english: string) => (en() ? english : de);
 
 export function threads(): Thread[] {

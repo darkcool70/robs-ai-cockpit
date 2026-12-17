@@ -17,6 +17,7 @@ import { closingRemark } from "./talkFlow";
 import { isNoise } from "./noise";
 import { isChatSession } from "./chatModel";
 import { cantAnswer, cantAnswerSpeech, continueLabel, failoverHooks, holdsMessages } from "./cantAnswer";
+import { uiEn } from "./uiLang";
 
 // Ctrl+Alt+Space is often taken (IMEs, overlays); Alt+Shift+Space is free and clashes with no editor.
 export const DEFAULT_FOCUSED_HOTKEY = "Alt+Shift+Space";
@@ -959,7 +960,7 @@ export async function stopDictation(send = false) {
     if (chosen === CHAT_TARGET) {
       const sink = chatSink;
       chatSink = null;
-      if (!r.text) useApp.getState().toast(useApp.getState().settings.voiceLanguage !== "en" ? "Nichts verstanden – nichts eingetragen" : "Didn't catch that — nothing was typed", "info");
+      if (!r.text) useApp.getState().toast(!uiEn(useApp.getState().settings) ? "Nichts verstanden – nichts eingetragen" : "Didn't catch that — nothing was typed", "info");
       else sink?.(r.text);
       return;
     }
@@ -1005,7 +1006,7 @@ export async function stopDictation(send = false) {
       stopFillers();
       playSfx("standby");
       logVoice({ heard: r.text, to: "Cockpit", what: "paused" });
-      useApp.getState().toast(useApp.getState().settings.voiceLanguage === "en" ? "⏸ Paused — say “go on” to continue" : "⏸ Pausiert — sag „weiter“, dann geht's weiter", "info");
+      useApp.getState().toast(uiEn(useApp.getState().settings) ? "⏸ Paused — say “go on” to continue" : "⏸ Pausiert — sag „weiter“, dann geht's weiter", "info");
       if (inTalk) window.setTimeout(again, 250);
       return;
     }
@@ -1076,7 +1077,7 @@ export function endConversation(id: string | null, heard: string) {
   if (st.talkSession) useApp.setState({ talkSession: null });
   playSfx("standby");
   const name = spokenNames()[0];
-  st.toast(st.settings.voiceLanguage === "en" ? `👋 Okay — say “${name}” when you need me` : `👋 Alles klar — sag „${name}“, wenn du mich brauchst`, "info");
+  st.toast(uiEn(st.settings) ? `👋 Okay — say “${name}” when you need me` : `👋 Alles klar — sag „${name}“, wenn du mich brauchst`, "info");
   logVoice({ heard, to: "Cockpit", what: "conversation closed" });
   if (id) voiceHooks.onClosed?.(id, heard);
 }

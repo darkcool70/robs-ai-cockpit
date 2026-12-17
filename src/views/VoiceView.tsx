@@ -19,6 +19,7 @@ import { assistantName } from "../lib/mute";
 import { muteTitle } from "../components/MuteButton";
 import { useT } from "../lib/lang";
 import { catalogDe } from "../lib/catalogDe";
+import { PACES, paceOf } from "../lib/voicePace";
 
 const SAMPLE = {
   de: "Guten Abend. Alle Systeme laufen. Agent zwei ist fertig, die Tests sind grün. Soll ich die Änderungen zusammenführen?",
@@ -127,6 +128,9 @@ export function VoiceView() {
   const fx = ((settings.ttsFx as VoiceFx) || "natural") as VoiceFx;
   const calloutFx = ((settings.voiceCalloutFx as VoiceFx) || "robot") as VoiceFx;
   const delay = Number(settings.voiceSendDelayMs ?? 1200);
+  const pace = paceOf(settings);
+  // AL.7: the five pauses as one choice; the single values only when asked (or tuned by hand)
+  const [tune, setTune] = useState(() => !paceOf(useApp.getState().settings));
   const speakWhen = speakModeOf(settings);
   const welcomeMin = Number(settings.voiceWelcomeMin ?? 10);
   const wake = useWake();
@@ -143,8 +147,8 @@ export function VoiceView() {
       {settings.voiceMuted === true && (
         <div className="flex flex-wrap items-center gap-3 border-b border-warn/40 bg-warn/10 px-6 py-2 text-[12px]">
           <VolumeX size={14} className="text-warn" />
-          <span className="flex-1">{lang === "en" ? "Muted — answers come as text only" : "Stumm – Antworten kommen nur als Text"}</span>
-          <Button size="sm" onClick={() => put("voiceMuted", false)}>{lang === "en" ? "Speak again" : "Wieder sprechen"}</Button>
+          <span className="flex-1">{t("Stumm – Antworten kommen nur als Text", "Muted — answers come as text only")}</span>
+          <Button size="sm" onClick={() => put("voiceMuted", false)}>{t("Wieder sprechen", "Speak again")}</Button>
         </div>
       )}
       {/* Hero */}
@@ -211,7 +215,24 @@ export function VoiceView() {
               {t("Freihändiges Gespräch mit dem Operator", "Hands-free conversation with the operator")}
             </Toggle>
           )}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[12px] text-muted">{t("Tempo", "Pace")}</span>
+            {(["calm", "normal", "fast"] as const).map((p) => (
+              <button
+                key={p}
+                className={`rounded-full border px-3 py-0.5 text-[12px] ${pace === p ? "border-accent bg-accent/10 text-accent" : "border-line text-muted hover:text-fg"}`}
+                title={t(p === "calm" ? "Längere Pausen: lässt dich ausreden, sendet nach 2 s" : p === "fast" ? "Kurze Pausen: sendet nach 0,8 s, Gespräch geht früher in Bereitschaft" : "Wie voreingestellt", p === "calm" ? "Longer pauses: lets you finish, sends after 2 s" : p === "fast" ? "Short pauses: sends after 0.8 s, the conversation rests sooner" : "As it comes")}
+                onClick={() => { for (const [k, v] of Object.entries(PACES[p])) put(k, v); }}
+              >
+                {p === "calm" ? t("Ruhig", "Calm") : p === "fast" ? t("Schnell", "Fast") : t("Normal", "Normal")}
+              </button>
+            ))}
+            {!pace && <span className="text-[11.5px] text-faint">{t("eigene Werte", "own values")}</span>}
+            <button className="ml-auto text-[11.5px] text-accent hover:underline" aria-expanded={tune} onClick={() => setTune(!tune)}>
+              {tune ? t("Feintuning zu", "Hide fine-tuning") : t("Feintuning", "Fine-tuning")}
+            </button>
+          </div>
+          {tune && <div className="grid grid-cols-2 gap-3">
             <Field label={t("Wenn du aufhörst zu sprechen", "After you stop talking")}>
               <Select value={settings.voiceAutoSend === false ? "type" : String(delay)} onChange={(e) => {
                 if (e.target.value === "type") put("voiceAutoSend", false);
@@ -248,7 +269,7 @@ export function VoiceView() {
                 <option value="20000">20 s</option>
               </Select>
             </Field>
-          </div>
+          </div>}
           <div className="rounded-lg border border-accent/30 bg-accent/5 p-2.5">
             <Toggle
               on={settings.voiceWakeWord === true}

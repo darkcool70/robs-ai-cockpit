@@ -1,12 +1,13 @@
 import { useApp } from "../store";
+import { uiEn } from "./uiLang";
 
-/** German unless the voice language is English (plan step 0.9): `t("Speichern", "Save")`. */
+/** In the interface language (AL.9, `uiLang.ts`): `t("Speichern", "Save")`. */
 export function useT(): { en: boolean; t: (de: string, english: string) => string } {
-  const en = useApp((s) => s.settings.voiceLanguage === "en");
+  const en = useApp((s) => uiEn(s.settings));
   return { en, t: (de, english) => (en ? english : de) };
 }
 
 /** The same outside components (toasts, confirms, callbacks): reads the setting when called. */
 export function tr(de: string, english: string): string {
-  return useApp.getState().settings.voiceLanguage === "en" ? english : de;
+  return uiEn(useApp.getState().settings) ? english : de;
 }

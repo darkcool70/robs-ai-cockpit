@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useApp } from "../store";
 import { closeDecision, closeTexts, workingAgentNames } from "../lib/closeGuard";
 import { Button, Modal } from "./ui";
+import { uiEn } from "../lib/uiLang";
 
 /**
  * Holds back closing the main window while agents are mid-turn and asks first.
@@ -12,7 +13,7 @@ import { Button, Modal } from "./ui";
 export function CloseGuard() {
   const [names, setNames] = useState<string[] | null>(null);
   const askedAt = useRef<number | null>(null);
-  const en = useApp((s) => s.settings.voiceLanguage === "en");
+  const en = useApp((s) => uiEn(s.settings));
 
   useEffect(() => {
     let off: (() => void) | undefined;

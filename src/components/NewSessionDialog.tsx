@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { confirmDialog } from "../lib/confirm";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { FolderOpen, GitBranch } from "lucide-react";
 import { useApp } from "../store";
@@ -69,7 +70,9 @@ export function NewSessionDialog() {
     const preferred = d.accountId && accounts.some((a) => a.id === d.accountId) ? d.accountId : null;
     const connected = accounts.find((a) => a.authStatus === "connected");
     const planned = best.claude?.id ?? best.codex?.id ?? null;
-    setAccountId((cur) => preferred ?? (cur && accounts.some((a) => a.id === cur) ? cur : planned ?? (connected ?? accounts[0])?.id ?? ""));
+    const lastId = localStorage.getItem("newSessionAccount");
+    const last = lastId && accounts.some((a) => a.id === lastId) ? lastId : null;
+    setAccountId((cur) => preferred ?? (cur && accounts.some((a) => a.id === cur) ? cur : last ?? planned ?? (connected ?? accounts[0])?.id ?? ""));
     setRoleId("");
     setOpts({
       model: d.model ?? "",
@@ -138,7 +141,7 @@ export function NewSessionDialog() {
 
   const submit = async () => {
     if (!account || busy) return;
-    if (opts.options.autonomy === "full" && !window.confirm(t("Voller Zugriff überspringt jede Rückfrage und jede Sandbox. Nur in einer Wegwerf-Umgebung nutzen. Trotzdem starten?", "Full access skips every permission check and sandbox. Only use it in a disposable environment. Start anyway?"))) return;
+    if (opts.options.autonomy === "full" && !(await confirmDialog({ title: t("Trotzdem mit vollem Zugriff starten?", "Start with full access anyway?"), text: t("Voller Zugriff überspringt jede Rückfrage und jede Sandbox. Nur in einer Wegwerf-Umgebung nutzen.", "Full access skips every permission check and sandbox. Only use it in a disposable environment."), danger: true }))) return;
     setBusy(true);
     try {
       let dir = cwd || project?.path || null;
@@ -166,7 +169,11 @@ export function NewSessionDialog() {
         },
         target?.pane ?? null,
       );
-      if (s) close();
+      if (s) {
+        // AL.10: next time (Ctrl+N, Enter) the same account is chosen
+        localStorage.setItem("newSessionAccount", account.id);
+        close();
+      }
     } catch (e) {
       toast(errMsg(e), "error");
     } finally {

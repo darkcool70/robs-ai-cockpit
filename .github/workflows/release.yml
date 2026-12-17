@@ -54,6 +54,17 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # No installer from a red state: the same checks as CI, for the edition being built.
+      - name: Type check
+        run: pnpm exec tsc --noEmit
+
+      - name: Frontend tests
+        run: pnpm test
+
+      - name: Backend tests
+        working-directory: src-tauri
+        run: cargo test --locked ${{ env.HAS_PRO_TOKEN == 'true' && '--features pro' || '' }}
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

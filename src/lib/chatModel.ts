@@ -3,6 +3,7 @@
 // session's timeline. Nothing here touches the store or Tauri.
 
 import type { Account, Provider, TimelineItem } from "./api";
+import { uiEn } from "./uiLang";
 
 export interface Thread {
   /** the session id */
@@ -61,7 +62,7 @@ export function readPrefs(s: Record<string, unknown>): ChatPrefs {
     speed: pick(s.chatModel, ["fast", "balanced", "deep"] as const, "balanced"),
     length: pick(s.chatLength, ["short", "normal", "long"] as const, "normal"),
     tone: pick(s.chatTone, ["friendly", "factual", "playful"] as const, "friendly"),
-    en: s.voiceLanguage === "en",
+    en: uiEn(s),
   };
 }
 

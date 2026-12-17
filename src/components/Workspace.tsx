@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { confirmDialog } from "../lib/confirm";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import {
   Copy, FolderOpen, GripVertical, PanelRight, Play, Plus, RotateCw, Square, SquareDashed, X, AppWindow, Pencil, LayoutGrid,
@@ -405,6 +406,7 @@ function PaneView({ index, id }: { index: number; id: string | null }) {
             <Button variant="ghost" onClick={() => openNewSession(index)}>
               <Plus size={14} /> {t("Neue Sitzung", "New session")}
             </Button>
+            <QuickStarts index={index} />
             {hidden > 0 && <span className="text-[11px] text-faint">{en ? `or drag one of ${hidden} running session${hidden === 1 ? "" : "s"} here from the bar below` : `oder eine der ${hidden} laufenden Sitzungen aus der Leiste unten hierher ziehen`}</span>}
             <WorkspaceHint index={index} />
           </>
@@ -678,9 +680,9 @@ function HandoffMenu({ id }: { id: string }) {
               <button
                 key={a.id}
                 className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12.5px] hover:bg-hover"
-                onClick={() => {
+                onClick={async () => {
                   setOpen(false);
-                  if (window.confirm(t(`„${s.name}“ stoppen und dasselbe Gespräch auf ${a.name} fortsetzen?`, `Stop "${s.name}" and continue the same conversation on ${a.name}?`))) {
+                  if (await confirmDialog({ title: t(`„${s.name}“ stoppen und dasselbe Gespräch auf ${a.name} fortsetzen?`, `Stop "${s.name}" and continue the same conversation on ${a.name}?`), danger: true })) {
                     void useApp.getState().handoffSession(id, a.id, "continue");
                   }
                 }}
@@ -720,6 +722,35 @@ function StoppedOverlay({ id }: { id: string }) {
       ) : (
         <Button size="sm" onClick={() => void useApp.getState().closeSession(id)}>{t("Schließen", "Close")}</Button>
       )}
+    </div>
+  );
+}
+
+/** Three quick starts in an empty pane (AL.10): a session in the open project with the last
+ *  account, its first task already given. */
+export const QUICK_STARTS: { de: string; en: string; prompt: [de: string, en: string] }[] = [
+  { de: "Projekt erklären", en: "Explain the project", prompt: ["Erklär mir dieses Projekt: wofür es da ist, wie es aufgebaut ist und wo ich anfange. Kurz und mit den wichtigsten Dateien.", "Explain this project to me: what it is for, how it is built and where to start. Short, with the key files."] },
+  { de: "Code prüfen", en: "Review the code", prompt: ["Prüf die offenen Änderungen in diesem Projekt (git diff) auf Fehler und Unklares. Nenn nur, was wirklich zählt.", "Review the uncommitted changes in this project (git diff) for bugs and unclear parts. Name only what really matters."] },
+  { de: "Tests schreiben", en: "Write tests", prompt: ["Such die wichtigste Stelle in diesem Projekt ohne Tests und schreib Tests dafür, im Stil der vorhandenen. Lass sie laufen.", "Find the most important untested part of this project and write tests for it in the style of the existing ones. Run them."] },
+];
+
+function QuickStarts({ index }: { index: number }) {
+  const { en, t } = useT();
+  const project = useApp((s) => s.projects.find((p) => p.id === s.activeProjectId));
+  const accounts = useApp((s) => s.accounts);
+  if (!project || !accounts.length) return null;
+  const start = (q: (typeof QUICK_STARTS)[number]) => {
+    const last = localStorage.getItem("newSessionAccount");
+    const accountId = [project.defaults?.accountId, last].find((id) => id && accounts.some((a) => a.id === id)) ?? (accounts.find((a) => a.authStatus === "connected") ?? accounts[0]).id;
+    void useApp.getState().createSession({ accountId, projectId: project.id, name: en ? q.en : q.de, options: { ...(project.defaults?.options ?? {}), initialPrompt: q.prompt[en ? 1 : 0] } }, index);
+  };
+  return (
+    <div className="flex flex-wrap justify-center gap-1.5" title={t(`Startet eine Sitzung in „${project.name}“ mit dieser Aufgabe`, `Starts a session in “${project.name}” with this task`)}>
+      {QUICK_STARTS.map((q) => (
+        <button key={q.de} className="rounded-full border border-line px-2.5 py-0.5 text-[11.5px] text-muted hover:border-accent/60 hover:text-fg" onClick={() => start(q)}>
+          {en ? q.en : q.de}
+        </button>
+      ))}
     </div>
   );
 }

@@ -7,6 +7,8 @@ import { api, errMsg, type Point, type UsageSummary } from "../lib/api";
 import { compact, pct, shortPath, usd } from "../lib/format";
 import { Button, Card, SectionTitle, Select, cx } from "../components/ui";
 import { HBars, Heatmap, Legend, StackedBars } from "../components/charts";
+import { uiEn } from "../lib/uiLang";
+import { showSettings } from "./SettingsView";
 
 const RANGES = [
   { id: "today", label: "Today", de: "Heute" },
@@ -19,8 +21,7 @@ export function UsageView() {
   const accounts = useApp((s) => s.accounts);
   const usageVersion = useApp((s) => s.usageVersion);
   const toast = useApp((s) => s.toast);
-  const setView = useApp((s) => s.setView);
-  const en = useApp((s) => s.settings.voiceLanguage === "en");
+  const en = useApp((s) => uiEn(s.settings));
   const tx = (de: string, english: string) => (en ? english : de);
   const [range, setRange] = useState("7d");
   const [accountId, setAccountId] = useState("");
@@ -152,7 +153,7 @@ export function UsageView() {
               <div className="text-[11.5px] text-warn">
                 {tx("Kein Preis eingestellt für:", "No price configured for:")} {data.apiValue.unpricedModels.slice(0, 4).join(", ")}
                 {data.apiValue.unpricedModels.length > 4 && "…"} ·{" "}
-                <button className="underline" onClick={() => setView("settings")}>{tx("Preise einstellen", "set prices")}</button>
+                <button className="underline" onClick={() => showSettings("prices")}>{tx("Preise einstellen", "set prices")}</button>
               </div>
             )}
           </div>

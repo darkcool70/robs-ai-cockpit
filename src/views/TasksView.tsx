@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { confirmDialog } from "../lib/confirm";
 import {
   ArrowDown, ArrowUp, Check, ChevronDown, CornerDownLeft, FlaskConical, GitBranch, GitMerge, Moon, Plus, RotateCcw, Send, Trash2, UserRoundCheck, Zap,
 } from "lucide-react";
@@ -151,7 +152,7 @@ export function TasksView() {
                   <span className="text-[11px] font-semibold tracking-wider text-muted uppercase">{en ? col.label : col.de}</span>
                   <span className="text-[11px] text-faint tabular">{list.length}</span>
                   {col.status === "done" && list.length > 0 && (
-                    <button className="ml-auto text-[11px] text-faint hover:text-fg" onClick={() => { if (window.confirm(L(`${list.length} erledigte Aufgabe(n) löschen?`, `Delete ${list.length} done task(s)?`))) void clearDone(list); }}>{L("leeren", "clear")}</button>
+                    <button className="ml-auto text-[11px] text-faint hover:text-fg" onClick={async () => { if (await confirmDialog({ title: L(`${list.length} erledigte Aufgabe(n) löschen?`, `Delete ${list.length} done task(s)?`), danger: true })) void clearDone(list); }}>{L("leeren", "clear")}</button>
                   )}
                 </div>
                 <div className="min-h-0 flex-1 space-y-2 overflow-auto p-2">
@@ -278,7 +279,7 @@ export async function startInWorktree(t: Task, accountId: string) {
 
 async function mergeTask(t: Task) {
   const st = useApp.getState();
-  if (!window.confirm(tr(`Die Arbeit von „${t.title}“ (${t.branch}) ins Projekt mergen?\n\nOffene Änderungen im Worktree werden zuerst committet; bei Konflikten ändert sich nichts.`, `Merge the work of "${t.title}" (${t.branch}) into the project?\n\nUncommitted changes in the worktree are committed first; on conflicts nothing is changed.`))) return;
+  if (!(await confirmDialog({ title: tr(`Die Arbeit von „${t.title}“ (${t.branch}) ins Projekt mergen?`, `Merge the work of "${t.title}" (${t.branch}) into the project?`), text: tr("Offene Änderungen im Worktree werden zuerst committet; bei Konflikten ändert sich nichts.", "Uncommitted changes in the worktree are committed first; on conflicts nothing is changed."), danger: true }))) return;
   try {
     const r = await api.taskMerge(t.id);
     if (r.merged) {
@@ -330,7 +331,7 @@ function TaskCard({ t, agents, onPointerDown, dragging, move }: { t: Task; agent
             <IconButton title={L("Weniger wichtig", "Lower priority")} onClick={() => move(1)}><ArrowDown size={11} /></IconButton>
           </>
         )}
-        <IconButton title={L("Löschen", "Delete")} onClick={() => { if (window.confirm(L(`„${t.title}“ löschen?`, `Delete "${t.title}"?`))) void api.taskDelete(t.id).then(() => st.refreshTasks()); }}>
+        <IconButton title={L("Löschen", "Delete")} onClick={async () => { if (await confirmDialog({ title: L(`„${t.title}“ löschen?`, `Delete "${t.title}"?`), danger: true })) void api.taskDelete(t.id).then(() => st.refreshTasks()); }}>
           <Trash2 size={11} />
         </IconButton>
       </div>

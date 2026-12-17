@@ -2,6 +2,7 @@ import { Volume2, VolumeX } from "lucide-react";
 import { useApp } from "../store";
 import { toggleMute } from "../lib/mute";
 import { cx } from "./ui";
+import { uiEn } from "../lib/uiLang";
 
 /** Tooltip: muted means the output only — say so. */
 export function muteTitle(muted: boolean, en: boolean): string {
@@ -21,7 +22,7 @@ export function muteTitle(muted: boolean, en: boolean): string {
  */
 export function MuteButton({ className }: { className?: string }) {
   const muted = useApp((s) => s.settings.voiceMuted === true);
-  const en = useApp((s) => s.settings.voiceLanguage === "en");
+  const en = useApp((s) => uiEn(s.settings));
   const title = muteTitle(muted, en);
   return (
     <button

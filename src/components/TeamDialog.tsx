@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { confirmDialog } from "../lib/confirm";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { FolderOpen } from "lucide-react";
 import { useApp, type LayoutMode } from "../store";
@@ -75,7 +76,7 @@ export function TeamDialog() {
 
   const start = async () => {
     if (!project || !picked.length || busy) return;
-    if (autonomy === "full" && !window.confirm(t("Voller Zugriff überspringt für ALLE Agenten jede Rückfrage und Sandbox. Trotzdem starten?", "Full access skips every permission check and sandbox for ALL agents. Start anyway?"))) return;
+    if (autonomy === "full" && !(await confirmDialog({ title: t("Trotzdem mit vollem Zugriff starten?", "Start with full access anyway?"), text: t("Voller Zugriff überspringt für ALLE Agenten jede Rückfrage und Sandbox.", "Full access skips every permission check and sandbox for ALL agents."), danger: true }))) return;
     setBusy(true);
     try {
       const st = useApp.getState();

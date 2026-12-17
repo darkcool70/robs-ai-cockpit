@@ -8,6 +8,7 @@ import { STEP_LABELS, STEP_LABELS_DE, headlineDe, baselineOf, blockingSessions, 
 import * as terms from "../lib/terminals";
 import { Button, ProviderMark, cx } from "./ui";
 import { TerminalView } from "./TerminalView";
+import { uiEn } from "../lib/uiLang";
 
 const POLL_MS = 2500;
 const CLOSE_AFTER_MS = 2500;
@@ -46,7 +47,7 @@ export function LoginDialog({ account, device: initialDevice = false, onClose }:
   const [blocked, setBlocked] = useState<string[] | null>(null);
   const [stopping, setStopping] = useState(false);
   const [stopTimedOut, setStopTimedOut] = useState(false);
-  const en = useApp((s) => s.settings.voiceLanguage === "en");
+  const en = useApp((s) => uiEn(s.settings));
   const [polled, setPolled] = useState<Account | null>(null);
   const [finalChecked, setFinalChecked] = useState(false);
   const [now, setNow] = useState(Date.now());

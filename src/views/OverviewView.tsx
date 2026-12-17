@@ -14,6 +14,7 @@ import { promptHistory, rememberPrompt } from "../lib/prompts";
 import { speak, summarize } from "../lib/tts";
 import { autonomyLabel } from "../lib/models";
 import { Badge, Button, Card, cx, Empty, IconButton, Meter, Modal, ProviderMark, SectionTitle, StatusDot } from "../components/ui";
+import { showSettings } from "./SettingsView";
 
 /** Mission control: what every agent is doing, what waits for you, what changed. */
 export function OverviewView() {
@@ -255,7 +256,7 @@ function TodayDetails({ today, stats, range, setRange }: { today: UsageSummary; 
           <span className="tabular" title={today.apiValue.unpricedModels.length ? L(`Kein Preis für: ${today.apiValue.unpricedModels.join(", ")} (Einstellungen → API-Preise)`, `No price for: ${today.apiValue.unpricedModels.join(", ")} (Settings → API prices)`) : L("Was diese Tokens zu den öffentlichen API-Listenpreisen kosten würden (dein Abo kostet trotzdem gleich viel)", "What these tokens would cost at the public API list prices (your subscription costs the same regardless)")}>
             {usd(today.apiValue.valueUsd)}
             {today.apiValue.unpricedModels.length > 0 && (
-              <button className="ml-1 text-[10.5px] text-accent hover:underline" onClick={() => useApp.getState().setView("settings")}>
+              <button className="ml-1 text-[10.5px] text-accent hover:underline" onClick={() => showSettings("prices")}>
                 + {today.apiValue.unpricedModels.length} {L("ohne Preis", "unpriced")}
               </button>
             )}

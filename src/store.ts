@@ -23,6 +23,7 @@ import { shouldNotify, type SentLog } from "./lib/notifyDedup";
 import type { Voice } from "./lib/voice";
 import { friendlyError } from "./lib/friendlyError";
 import { readThreads } from "./lib/chatModel";
+import { uiEn } from "./lib/uiLang";
 
 /** Tray/taskbar attention; unavailable in tests and plain browsers. */
 async function requestAttention() {
@@ -677,7 +678,7 @@ export const useApp = create<State>((set, get) => ({
   toast: (text, kind = "info", action) => {
     const id = toastId++;
     // an error reads like a person helping, in the room's language (friendlyError.ts)
-    if (kind === "error") text = friendlyError(text, get().settings.voiceLanguage === "en");
+    if (kind === "error") text = friendlyError(text, uiEn(get().settings));
     set((s) => ({ toasts: [...s.toasts, { id, kind, text, action }] }));
     window.setTimeout(() => get().dismissToast(id), action ? 15000 : kind === "error" ? 8000 : 4000);
   },

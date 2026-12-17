@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { confirmDialog } from "../lib/confirm";
 import { ArrowDown, ArrowUp, BookText, Compass, Pause, Pencil, Play, Plus, Repeat, RotateCcw, Send, Square, Target, Trash2, X } from "lucide-react";
 import { useApp } from "../store";
 import { api, errMsg, type Automation, type AutomationMode, type Template } from "../lib/api";
@@ -41,7 +42,7 @@ export function LoopsView() {
     }
   };
   const remove = async (a: Automation) => {
-    if (!window.confirm(L(`Schleife „${a.name}“ löschen?`, `Delete loop "${a.name}"?`))) return;
+    if (!(await confirmDialog({ title: L(`Schleife „${a.name}“ löschen?`, `Delete loop "${a.name}"?`), danger: true }))) return;
     await api.automationDelete(a.id).catch((e) => toast(errMsg(e), "error"));
     refresh();
   };

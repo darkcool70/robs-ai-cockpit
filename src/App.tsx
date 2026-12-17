@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { confirmDialog } from "./lib/confirm";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { X } from "lucide-react";
 import { MAX_PANES, modeFor, SLOTS, useApp } from "./store";
@@ -39,12 +40,14 @@ import { initChat } from "./lib/chat";
 import { Cheatsheet } from "./components/Cheatsheet";
 import { Tour, TOUR_VERSION } from "./components/Tour";
 import { CloseGuard } from "./components/CloseGuard";
+import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ResumeBanner } from "./components/ResumeBanner";
 import { cx } from "./components/ui";
 import { api, errMsg } from "./lib/api";
 import { savedKeys } from "./lib/remoteKeys";
 import { setTerminalLight } from "./lib/terminals";
 import { appAction, inTerminalTarget } from "./lib/shortcuts";
+import { ViewTabs } from "./components/ViewTabs";
 
 function useShortcuts() {
   useEffect(() => {
@@ -81,7 +84,10 @@ function useShortcuts() {
         const id = st.panes[st.focused];
         if (!id) return;
         const s = st.sessions[id];
-        if (s?.runtime?.running && !window.confirm(`Stop and close "${s.name}"?`)) return;
+        if (s?.runtime?.running) {
+          void confirmDialog({ title: `Stop and close "${s.name}"?`, ok: "Stop", danger: true }).then((ok) => { if (ok) void st.closeSession(id); });
+          return;
+        }
         void st.closeSession(id);
       } else if (act === "overview") {
         e.preventDefault();
@@ -185,6 +191,7 @@ export default function App() {
             <div className={cx("h-full", view !== "workspace" && "hidden")}>
               <Workspace />
             </div>
+            <ViewTabs view={view}>
             {view === "chat" && <ChatView />}
             {view === "overview" && <OverviewView />}
             {view === "assistants" && <AssistantsView />}
@@ -198,6 +205,7 @@ export default function App() {
             {view === "usage" && <UsageView />}
             {view === "security" && <SecurityView />}
             {view === "settings" && <SettingsView />}
+            </ViewTabs>
           </Panel>
         </Group>
       </div>
@@ -214,6 +222,7 @@ export default function App() {
       <Tour />
       <Onboarding />
       <CloseGuard />
+      <ConfirmDialog />
       <div className="pointer-events-none fixed right-3 bottom-8 z-[60] flex w-[380px] flex-col gap-2">
         {toasts.map((t) => (
           <div

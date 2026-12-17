@@ -17,9 +17,18 @@ All notable changes to this project are documented here. The format follows
 - **The command centre keeps its order (Pro):** every new card finds its zone by itself — named by the zone's title or id, next to a card in it, or by its kind (a task into the plan, a form into the open questions, a palette into design) — instead of opening new sections beside the frames; the first real card in a zone clears the template's placeholders.
 - **The live page remembers how it looked (Pro):** when the page looks different from the last picture, the card keeps it (the last five) and says “geändert 14:32”; the clock button shows the earlier looks on the card. A phone button shows the page 390 px wide, in its own phone layout.
 - **Drop files into the chat:** drag files from Explorer onto the chat view; they become attachments of the next message.
+- **Interface language of its own:** Settings → Appearance → “Sprache der Oberfläche” (like Windows, Deutsch, English). Spoken words and what the assistant writes keep the voice language; before, the voice language set both.
+- **Quick starts in an empty pane:** “Projekt erklären”, “Code prüfen”, “Tests schreiben” start a session in the open project with that task.
+- **The palette (Ctrl+K) finds more:** tasks, pins and – from three letters – past conversations; every page is reachable from it.
+- **Voice pace:** “Ruhig · Normal · Schnell” sets the five pause values at once; the single values are under “Feintuning”.
 - `scripts/check-free.mjs`: runs the CI of the open-source edition (without `./pro`) locally before a tag.
 
 ### Changed
+- **Tidier sidebar:** two groups, “Täglich” and “Verwalten”, 10 entries instead of 14. Usage is a tab of Accounts, Loops & templates of Tasks, Pins of History, Security of Settings — palette, shortcuts and voice commands still lead there.
+- **Settings in two levels:** on top what everyone needs (appearance and language, AI programs, voice, notifications, updates, Pro); the rest under “Erweitert”, which names its sections and remembers whether it is open. “Preise einstellen” opens it at the prices.
+- **Own confirm dialogs** in the cockpit's look instead of Windows boxes: the question as title, details below, Enter / Esc, risky actions with a red button.
+- **New session remembers the account** you chose last, also after a restart (Ctrl+N, Enter).
+- **The release checks itself:** the release workflow runs the type check, the frontend and the backend tests before it builds an installer.
 - **In a terminal, Ctrl+W, Ctrl+P and Ctrl+N belong to the shell;** the cockpit's actions are on Ctrl+Shift+W / P / N there.
 - **Quieter assistant (Pro):** long answers fold after three sentences (“Mehr”); news of agents that needs nothing from you no longer asks for a next step; its working agreements (agent.md) can no longer override the short way of talking (a starter agent.md asked for “Done · Verified · Next” lines). Spoken “keeping you posted” lines are off by default (the instant “Okay.” stays).
 

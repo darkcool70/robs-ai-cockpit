@@ -3,6 +3,7 @@ import { useApp } from "../store";
 import { setVoiceLevel } from "../lib/mute";
 import { VOICE_LEVELS, levelLabel, levelTitle, voiceLevelOf, type VoiceLevel } from "../lib/voiceLevel";
 import { cx } from "./ui";
+import { uiEn } from "../lib/uiLang";
 
 export const LEVEL_ICON: Record<VoiceLevel, LucideIcon> = { mute: VolumeX, short: Volume1, normal: Volume2, all: AudioLines };
 
@@ -14,7 +15,7 @@ export const LEVEL_ICON: Record<VoiceLevel, LucideIcon> = { mute: VolumeX, short
 export function VoiceLevelControl({ className }: { className?: string }) {
   // primitive selector: the segment, a string
   const level = useApp((s) => voiceLevelOf(s.settings));
-  const en = useApp((s) => s.settings.voiceLanguage === "en");
+  const en = useApp((s) => uiEn(s.settings));
   return (
     <div
       role="group"

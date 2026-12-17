@@ -1,35 +1,33 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { BarChart3, FolderPlus, History, LayoutGrid, Settings, Shield, Users, FolderOpen, Trash2, Gauge, Repeat, KanbanSquare, GitPullRequestDraft, Pin, Sparkles, AudioLines, MessageCircle } from "lucide-react";
+import { FolderPlus, History, LayoutGrid, Settings, Users, FolderOpen, Trash2, Gauge, KanbanSquare, GitPullRequestDraft, Sparkles, AudioLines, MessageCircle } from "lucide-react";
 import { useApp, type View } from "../store";
 import { api } from "../lib/api";
 import { sessionDrag } from "../lib/drag";
 import { cx, IconButton, ProviderMark, StatusDot } from "./ui";
 import { AssistantAvatar } from "./Avatar";
 import { assistantOf, moodOf } from "../lib/assistants";
-import { viewLabel } from "../lib/viewLabels";
+import { NAV_GROUPS, navOf, viewLabel } from "../lib/viewLabels";
 import logo from "../logo.png";
+import { uiEn } from "../lib/uiLang";
 
-const NAV: { view: View; icon: typeof LayoutGrid }[] = [
-  { view: "chat", icon: MessageCircle },
-  { view: "overview", icon: Gauge },
-  { view: "workspace", icon: LayoutGrid },
-  { view: "assistants", icon: Sparkles },
-  { view: "voice", icon: AudioLines },
-  { view: "tasks", icon: KanbanSquare },
-  { view: "review", icon: GitPullRequestDraft },
-  { view: "pins", icon: Pin },
-  { view: "loops", icon: Repeat },
-  { view: "accounts", icon: Users },
-  { view: "usage", icon: BarChart3 },
-  { view: "history", icon: History },
-  { view: "security", icon: Shield },
-  { view: "settings", icon: Settings },
-];
+const ICON: Partial<Record<View, typeof LayoutGrid>> = {
+  chat: MessageCircle,
+  overview: Gauge,
+  workspace: LayoutGrid,
+  assistants: Sparkles,
+  voice: AudioLines,
+  tasks: KanbanSquare,
+  review: GitPullRequestDraft,
+  accounts: Users,
+  history: History,
+  settings: Settings,
+};
 
 export function Sidebar() {
-  const en = useApp((s) => s.settings.voiceLanguage === "en");
+  const en = useApp((s) => uiEn(s.settings));
   const t = (de: string, english: string) => (en ? english : de);
   const view = useApp((s) => s.view);
+  const lit = navOf(view);
   const setView = useApp((s) => s.setView);
   const projects = useApp((s) => s.projects);
   const active = useApp((s) => s.activeProjectId);
@@ -60,13 +58,15 @@ export function Sidebar() {
         <span className="text-[13px] font-semibold tracking-tight">Robs AI Cockpit</span>
       </div>
       <nav className="flex flex-col gap-px border-b border-line p-1.5">
-        {NAV.map(({ view: v, icon: Icon }) => (
+        {NAV_GROUPS.flatMap((g, gi) => [
+          <span key={g.de} className={cx("px-2 pb-0.5 text-[10px] font-semibold tracking-wider text-faint uppercase", gi > 0 ? "pt-2" : "pt-0.5")}>{en ? g.en : g.de}</span>,
+          ...g.views.map((v) => { const Icon = ICON[v] ?? LayoutGrid; return (
           <button
             key={v}
             onClick={() => setView(v)}
             className={cx(
               "flex h-7 items-center gap-2 rounded px-2 text-[12.5px]",
-              view === v ? "bg-hover text-fg" : "text-muted hover:bg-hover/60 hover:text-fg",
+              lit === v ? "bg-hover text-fg" : "text-muted hover:bg-hover/60 hover:text-fg",
             )}
           >
             <Icon size={14} />
@@ -88,11 +88,12 @@ export function Sidebar() {
             {v === "tasks" && toReview > 0 && (
               <span className="ml-auto rounded-full bg-ok/20 px-1.5 text-[10.5px] font-semibold text-ok" title={t("Aufgaben bereit zum Prüfen", "Tasks ready for review")}>{toReview}</span>
             )}
-            {v === "loops" && loopsRunning > 0 && (
+            {v === "tasks" && toReview === 0 && loopsRunning > 0 && (
               <span className="ml-auto rounded-full bg-accent/20 px-1.5 text-[10.5px] font-semibold text-accent" title={t("Laufende Schleifen", "Loops running")}>{loopsRunning}</span>
             )}
           </button>
-        ))}
+          ); }),
+        ])}
       </nav>
 
       <div className="flex items-center justify-between px-3 pt-3 pb-1">

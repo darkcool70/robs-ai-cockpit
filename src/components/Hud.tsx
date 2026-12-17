@@ -20,6 +20,7 @@ import {
 } from "../lib/hudModel";
 import { cx } from "./ui";
 import { AssistantAvatar, type Mood } from "./Avatar";
+import { uiEn } from "../lib/uiLang";
 
 type Note = HudNote & { sound?: boolean; timeoutSec?: number; expires: number; sent?: boolean; leaving?: boolean };
 interface VoiceState {
@@ -81,7 +82,7 @@ export function Hud() {
 
   // The hud is its own webview: read the theme from the persisted settings (also on every event,
   // which is cheap and picks up a change made in Settings).
-  const loadTheme = useCallback(() => void api.settingsGet().then((s) => { setThemeSetting(s.theme); setEn(s.voiceLanguage === "en"); }).catch(() => {}), []);
+  const loadTheme = useCallback(() => void api.settingsGet().then((s) => { setThemeSetting(s.theme); setEn(uiEn(s)); }).catch(() => {}), []);
   useEffect(() => {
     loadTheme();
     const mq = window.matchMedia?.("(prefers-color-scheme: light)");

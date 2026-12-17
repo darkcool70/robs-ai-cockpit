@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { confirmDialog } from "../lib/confirm";
 import { createPortal } from "react-dom";
 import { ArrowRightLeft, ChevronDown, RefreshCw, Settings2, Terminal, UserRound } from "lucide-react";
 import { useApp } from "../store";
@@ -118,8 +119,8 @@ function AccountPanel({ sessionId, account: a, anchor, onClose }: { sessionId: s
       setChecking(false);
     }
   };
-  const switchTo = (target: Account) => {
-    if (!window.confirm(t(`„${s.name}“ stoppen und dasselbe Gespräch auf ${target.name} fortsetzen?`, `Stop "${s.name}" and continue the same conversation on ${target.name}?`))) return;
+  const switchTo = async (target: Account) => {
+    if (!(await confirmDialog({ title: t(`„${s.name}“ stoppen und dasselbe Gespräch auf ${target.name} fortsetzen?`, `Stop "${s.name}" and continue the same conversation on ${target.name}?`), danger: true }))) return;
     onClose();
     void st.handoffSession(sessionId, target.id, "continue");
   };

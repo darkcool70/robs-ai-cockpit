@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { confirmDialog } from "../lib/confirm";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Bot, ChevronRight, FolderPlus, GitBranch, GitCommitHorizontal, RefreshCw } from "lucide-react";
 import { useApp } from "../store";
@@ -77,7 +78,7 @@ export function ReviewView() {
   const commit = async () => {
     if (!dir || !review) return;
     const n = review.status.files.length;
-    if (!window.confirm(t(`Alle ${n} geänderten Datei(en) in ${dir} committen?\n\n„${message.trim()}“`, `Commit all ${n} changed file(s) in ${dir}?\n\n"${message.trim()}"`))) return;
+    if (!(await confirmDialog({ title: t(`Alle ${n} geänderten Datei(en) committen?`, `Commit all ${n} changed file(s)?`), text: t(`${dir}\n\n„${message.trim()}“`, `${dir}\n\n"${message.trim()}"`), danger: true }))) return;
     try {
       const hash = await api.reviewCommit(dir, message);
       toast(t(`Committet: ${hash}`, `Committed ${hash}`), "ok");

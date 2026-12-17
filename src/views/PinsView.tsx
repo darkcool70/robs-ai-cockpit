@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { confirmDialog } from "../lib/confirm";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Copy, FileDown, Trash2 } from "lucide-react";
 import { useApp } from "../store";
@@ -93,7 +94,7 @@ function PinCard({ pin, project, onChange }: { pin: Pin; project: string; onChan
         <b className="text-fg">{pin.sessionName ?? "Agent"}</b> · {project} · {dateTime(pin.createdAt)}
         <span className="ml-auto flex gap-0.5">
           <IconButton title={t("Kopieren", "Copy")} onClick={() => void navigator.clipboard.writeText(pin.text).then(() => toast(t("Kopiert", "Copied"), "ok"))}><Copy size={12} /></IconButton>
-          <IconButton title={t("Löschen", "Delete")} onClick={() => { if (window.confirm(t("Diesen Eintrag löschen?", "Delete this pin?"))) void api.pinDelete(pin.id).then(onChange); }}><Trash2 size={12} /></IconButton>
+          <IconButton title={t("Löschen", "Delete")} onClick={async () => { if (await confirmDialog({ title: t("Diesen Eintrag löschen?", "Delete this pin?"), danger: true })) void api.pinDelete(pin.id).then(onChange); }}><Trash2 size={12} /></IconButton>
         </span>
       </div>
       <p className="max-h-80 overflow-auto whitespace-pre-wrap text-fg/90">{pin.text}</p>

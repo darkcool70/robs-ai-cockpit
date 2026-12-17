@@ -6,6 +6,7 @@ import { Hud } from "./components/Hud";
 import { ChatBar } from "./components/ChatBar";
 import { PresenterWindow } from "@pro/PresenterWindow";
 import "./index.css";
+import { setSystemLanguage } from "./lib/uiLang";
 
 // The same bundle serves the main window, the heads-up notification window (#hud), the quick-chat
 // bar (#bar) and the presenter view (#presenter, Pro).
@@ -14,6 +15,8 @@ const presenter = window.location.hash === "#presenter";
 // the quick-chat bar over every program (#bar, chatbar.rs)
 const bar = window.location.hash === "#bar";
 if (hud || bar) document.documentElement.classList.add("hud");
+// the interface speaks Windows' language unless set otherwise (AL.9)
+setSystemLanguage(navigator.language);
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>{hud ? <Hud /> : bar ? <ChatBar /> : presenter ? <PresenterWindow /> : <ErrorBoundary where="app"><App /></ErrorBoundary>}</React.StrictMode>,

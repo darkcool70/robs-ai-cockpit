@@ -9,6 +9,7 @@ import { stopFillers } from "./fillers";
 import { speak, stopSpeaking } from "./tts";
 import { controlEffect, speechControl, type SpeechControl } from "./speechControl";
 import { controlOfLevel, levelChanges, voiceLevelOf, type VoiceLevel } from "./voiceLevel";
+import { uiEn } from "./uiLang";
 
 export function isMuted(): boolean {
   return useApp.getState().settings.voiceMuted === true;
@@ -69,7 +70,7 @@ export async function setVoiceLevel(level: VoiceLevel): Promise<void> {
   const changes = levelChanges(st.settings, level);
   if (Object.keys(changes).length === 0) return;
   for (const [k, v] of Object.entries(changes)) await useApp.getState().setSetting(k, v);
-  useApp.getState().toast(controlEffect(controlOfLevel(level), st.settings.voiceLanguage === "en").toast, "ok");
+  useApp.getState().toast(controlEffect(controlOfLevel(level), uiEn(st.settings)).toast, "ok");
   if (level === "mute") {
     stopFillers();
     stopSpeaking();

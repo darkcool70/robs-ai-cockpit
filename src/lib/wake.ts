@@ -14,6 +14,7 @@ import { playSfx } from "./sfx";
 import { logVoice } from "./voicelog";
 import { wakePaused } from "./speakPolicy";
 import { applySpeechControl, spokenSpeechControl } from "./mute";
+import { uiEn } from "./uiLang";
 
 export const useWake = create<{ on: boolean; heard: number; error: string | null }>(() => ({ on: false, heard: 0, error: null }));
 
@@ -89,7 +90,7 @@ async function onWake(command: string) {
   }
   const id = await target();
   if (!id) {
-    useApp.getState().toast(useApp.getState().settings.voiceLanguage === "en" ? "Heard you — but there is no operator and no agent in the focused pane" : "Gehört – aber es gibt keinen Operator und keinen Agenten im aktiven Fenster", "info");
+    useApp.getState().toast(uiEn(useApp.getState().settings) ? "Heard you — but there is no operator and no agent in the focused pane" : "Gehört – aber es gibt keinen Operator und keinen Agenten im aktiven Fenster", "info");
     return;
   }
   if (!text) {

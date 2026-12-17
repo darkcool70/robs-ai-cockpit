@@ -5,9 +5,16 @@ import { compact, dateTime, duration, ago, agoDe } from "../lib/format";
 import { useT } from "../lib/lang";
 import { Button, Input, ProviderMark, Select, StatusDot } from "../components/ui";
 
+let preset: string | null = null;
+/** Open the history with a search already typed and run (the palette, AL.10). */
+export function openHistorySearch(q: string) {
+  preset = q;
+  useApp.getState().setView("history");
+}
+
 /** Full-text search in every conversation (the CLIs' own transcripts, read locally). */
 function ConversationSearch({ onOpen }: { onOpen: (id: string) => void }) {
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(() => { const p = preset; preset = null; return p ?? ""; });
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -24,6 +31,8 @@ function ConversationSearch({ onOpen }: { onOpen: (id: string) => void }) {
       setBusy(false);
     }
   };
+  // opened from the palette with a search: run it at once
+  useEffect(() => { if (q.trim().length >= 3) void run(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const mark = (text: string) => {
     const i = text.toLowerCase().indexOf(q.trim().toLowerCase());
     if (i < 0) return text;

@@ -2,6 +2,7 @@
 // boards to understand. Each conversation is a CLI session of its own (lib/chat.ts).
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { confirmDialog } from "../lib/confirm";
 import { open } from "@tauri-apps/plugin-dialog";
 import { MessageCirclePlus, Mic, Paperclip, PanelBottom, Pencil, Send, Settings2, Square, Trash2, X } from "lucide-react";
 import { useApp } from "../store";
@@ -120,8 +121,8 @@ export function ChatView() {
               <button
                 className="hidden text-faint group-hover:block hover:text-err"
                 title={t("Löschen", "Delete")}
-                onClick={() => {
-                  if (window.confirm(t(`„${th.title}“ löschen?`, `Delete “${th.title}”?`))) void removeThread(th.id);
+                onClick={async () => {
+                  if (await confirmDialog({ title: t(`„${th.title}“ löschen?`, `Delete “${th.title}”?`), danger: true })) void removeThread(th.id);
                 }}
               >
                 <Trash2 size={12} />

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { confirmDialog } from "../lib/confirm";
 import { open as openDialog, ask } from "@tauri-apps/plugin-dialog";
 import { FolderOpen, KeyRound, LogIn, Plus, RefreshCw, Terminal, Trash2, Wand2 } from "lucide-react";
 import { useApp } from "../store";
@@ -548,7 +549,7 @@ function CustomClis() {
     await refreshAccounts();
   };
   const remove = async (a: Account) => {
-    if (!window.confirm(t(`„${a.name}“ aus dem Cockpit entfernen? Das Werkzeug selbst bleibt installiert.`, `Remove "${a.name}" from the cockpit? The tool itself stays installed.`))) return;
+    if (!(await confirmDialog({ title: t(`„${a.name}“ aus dem Cockpit entfernen?`, `Remove "${a.name}" from the cockpit?`), text: t("Das Werkzeug selbst bleibt installiert.", "The tool itself stays installed."), danger: true }))) return;
     try {
       await api.accountRemove(a.id, true);
       await refreshAccounts();
