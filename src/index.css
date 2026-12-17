@@ -894,6 +894,10 @@ button.board-legend:hover { color: var(--b-ink); background: var(--b-fill); }
 .board-diff-tag { position: absolute; top: 0; right: 12px; transform: translateY(-50%); padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; max-width: 85%; overflow: hidden; text-overflow: ellipsis; color: #fff; z-index: 2; pointer-events: none; }
 .board-diff-tag.is-new { background: var(--b-green); }
 .board-diff-tag.is-changed { background: var(--b-orange); }
+.board-tidy-ghost { border-color: color-mix(in srgb, var(--b-accent) 70%, transparent); background: color-mix(in srgb, var(--b-accent) 9%, transparent); color: var(--b-ink); z-index: 5; }
+.board-tidy-head { color: var(--b-accent); z-index: 5; }
+.board-chip-primary { background: var(--b-accent); border-color: var(--b-accent); color: #fff; }
+.board-chip-primary:disabled { opacity: 0.4; }
 .board-diff-gone { border-color: color-mix(in srgb, var(--b-red, #ff453a) 55%, transparent); background: color-mix(in srgb, var(--b-red, #ff453a) 6%, transparent); color: var(--b-ink3); }
 .board-roundbar { background: var(--b-glass-hi); border-color: var(--b-hair-hi); box-shadow: var(--b-shadow-panel); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); animation: msg-in 0.2s ease-out; }
 .board-round-new { color: var(--b-green); font-weight: 600; }
