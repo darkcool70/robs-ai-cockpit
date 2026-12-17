@@ -42,6 +42,8 @@ import { Tour, TOUR_VERSION } from "./components/Tour";
 import { CloseGuard } from "./components/CloseGuard";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ResumeBanner } from "./components/ResumeBanner";
+import { UpdateBanner } from "./components/UpdateBanner";
+import { startReleaseChecks } from "./lib/releaseUpdate";
 import { cx } from "./components/ui";
 import { api, errMsg } from "./lib/api";
 import { savedKeys } from "./lib/remoteKeys";
@@ -119,6 +121,8 @@ export default function App() {
 
   useEffect(() => {
     init().catch((e) => useApp.getState().toast(`Startup failed: ${errMsg(e)}`, "error"));
+    // a newer version on GitHub? (AL.12; never in debug builds on its own)
+    startReleaseChecks();
   }, [init]);
 
   // WebView2's zoom is on (tauri.conf.json), because only then does a touchpad pinch reach the page
@@ -180,6 +184,7 @@ export default function App() {
   return (
     <div className="flex h-full flex-col">
       <ResumeBanner />
+      <UpdateBanner />
       <div className="min-h-0 flex-1">
         <Group orientation="horizontal">
           <Panel defaultSize={220} minSize={170} maxSize={380}>

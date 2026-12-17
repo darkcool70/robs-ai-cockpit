@@ -18,6 +18,11 @@ jobs:
       # installer is the Pro edition; without it, the free open-source edition is built.
       HAS_PRO_TOKEN: ${{ secrets.PRO_REPO_TOKEN != '' }}
       ROBS_LICENSE_URL: ${{ vars.ROBS_LICENSE_URL }}
+      # With the updater key the installer is signed and latest.json is uploaded: installed
+      # cockpits then offer the new version by themselves (AL.12). Without it: no updater files.
+      HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
@@ -82,4 +87,4 @@ jobs:
             **First start:** install Claude Code (`npm i -g @anthropic-ai/claude-code` or the native installer) or Codex (`npm i -g @openai/codex`) and log in once in a terminal. Then open the cockpit: “Los geht's” walks you through account and first chat. **Ctrl+Alt+Space** opens the quick chat over any program.
           releaseDraft: true
           prerelease: false
-          args: ${{ env.HAS_PRO_TOKEN == 'true' && '--features pro' || '' }}
+          args: ${{ env.HAS_PRO_TOKEN == 'true' && '--features pro' || '' }} ${{ env.HAS_UPDATER_KEY == 'true' && '--config src-tauri/updater.conf.json' || '' }}

@@ -1,4 +1,6 @@
 pub mod activity;
+pub mod release_update;
+pub mod clip;
 pub mod actors;
 pub mod automation;
 pub mod cli;
@@ -223,6 +225,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        // updates from the GitHub releases, signed (AL.12, release_update.rs)
+        .plugin(tauri_plugin_updater::Builder::new().build())
         // Only the main window is remembered: hud.rs places the notification window itself, and
         // the presenter and browser windows are opened per use. No VISIBLE/DECORATIONS flags, so
         // a saved state can never start the app hidden or change the window chrome. The plugin
@@ -331,6 +335,8 @@ pub fn run() {
             commands::update_info,
             commands::update_start,
             commands::update_apply,
+            release_update::release_update_check,
+            release_update::release_update_install,
             commands::settings_get,
             commands::settings_set,
             commands::layout_get,
@@ -469,17 +475,11 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 // Terminate every child CLI when the cockpit exits.
                 let state = app.state::<AppState>();
-                // Killing the children below makes them report an exit, which would hide that they
-                // were running: write the list first (the next start offers to resume them).
-                let running: Vec<String> =
-                    state.pty.all().iter().filter(|h| !h.exited.load(std::sync::atomic::Ordering::SeqCst)).map(|h| h.id.clone()).collect();
-                let _ = store::set_setting(&state.db.0.lock(), "interruptedAtExit", &serde_json::json!(running));
-                // dev servers the agents left running (also detached ones and those a store app's
-                // python started outside the job object) end with the cockpit
-                crate::devservers::stop_all_sessions(&state);
-                for h in state.pty.all() {
-                    h.kill();
-                }
+                // Killing the children makes them report an exit, which would hide that they were
+                // running: end_children writes the list first (the next start offers to resume
+                // them), ends the dev servers the agents left running (also detached ones and those
+                // a store app's python started outside the job object), then the CLIs.
+                crate::release_update::end_children(&state);
                 stt_exit.shutdown();
                 tts_exit.shutdown();
                 wake_exit.stop();

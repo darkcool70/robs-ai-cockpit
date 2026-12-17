@@ -10,7 +10,7 @@ import { PROVIDERS } from "../lib/providers";
 import { ProSettings } from "@pro/ProSettings";
 import { useT } from "../lib/lang";
 import { assistantName } from "../lib/mute";
-import { AppearanceSettings, BudgetSettings, RemoteSettings, TestsSettings, UpdateSettings } from "./SettingsExtras";
+import { AppearanceSettings, ReleaseSettings, BudgetSettings, RemoteSettings, TestsSettings, UpdateSettings } from "./SettingsExtras";
 
 let jump: string | null = null;
 
@@ -158,6 +158,8 @@ export function SettingsView() {
             <Input className="font-mono" defaultValue={(settings.editorCommand as string) ?? ""} placeholder={t("automatisch", "auto")} onBlur={(e) => void put("editorCommand", e.target.value.trim())} />
           </Field>
         </Card>
+
+        <ReleaseSettings settings={settings} put={put} />
 
         <UpdateSettings />
 

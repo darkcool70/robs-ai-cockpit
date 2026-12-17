@@ -10,6 +10,8 @@ import { budgets, type Budgets } from "../lib/workflow";
 import { Badge, Button, Card, Field, Input, SectionTitle, Select, cx } from "../components/ui";
 import { useT } from "../lib/lang";
 import { systemLanguage } from "../lib/uiLang";
+import { getVersion } from "@tauri-apps/api/app";
+import { checkRelease, installRelease, useRelease } from "../lib/releaseUpdate";
 
 type Put = (k: string, v: unknown) => Promise<void>;
 
@@ -338,6 +340,36 @@ export function UpdateSettings() {
           {log.length > 0 && <pre className="max-h-40 overflow-auto rounded border border-line bg-term p-2 font-mono text-[11px] text-muted">{log.join("\n")}</pre>}
         </>
       )}
+    </Card>
+  );
+}
+
+/** Updates from GitHub (AL.12): the version, look now, look on its own. */
+export function ReleaseSettings({ settings, put }: { settings: Record<string, unknown>; put: Put }) {
+  const { t } = useT();
+  const r = useRelease();
+  useEffect(() => { if (!r.current) void getVersion().then((v) => useRelease.setState({ current: v })).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Card className="space-y-2 p-3 text-[12.5px]">
+      <SectionTitle right={<Button size="sm" variant="ghost" disabled={r.phase === "checking" || r.phase === "fetching"} onClick={() => void checkRelease(false)}><RefreshCw size={11} className={cx(r.phase === "checking" && "animate-spin")} /> {t("Jetzt suchen", "Check now")}</Button>}>
+        {t("Updates", "Updates")}
+      </SectionTitle>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span>{t("Diese Version", "This version")}: <b>{r.current ?? "…"}</b></span>
+        {r.update ? (
+          <span className="flex items-center gap-2">
+            <span className="text-accent">{t(`Neu: ${r.update.version}`, `New: ${r.update.version}`)}</span>
+            <Button size="sm" variant="primary" disabled={r.phase === "fetching"} onClick={() => void installRelease()}>{r.phase === "fetching" ? t("Lädt …", "Fetching…") : t("Jetzt neu starten", "Restart now")}</Button>
+          </span>
+        ) : r.checkedAt && r.phase !== "error" ? (
+          <span className="text-faint">{t("aktuell", "up to date")}</span>
+        ) : null}
+        {r.phase === "error" && <span className="text-warn" title={r.error ?? undefined}>{t("Keine Verbindung zu GitHub oder noch keine signierte Version", "No connection to GitHub or no signed version yet")}</span>}
+      </div>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={settings.autoUpdate !== false} onChange={(e) => void put("autoUpdate", e.target.checked)} />
+        {t("Von selbst nach neuen Versionen suchen (nach dem Start und alle 6 Stunden)", "Look for new versions on its own (after the start and every 6 hours)")}
+      </label>
     </Card>
   );
 }

@@ -1878,7 +1878,7 @@ const SETTING_KEYS: &[&str] = &[
     "terminalFontFamily", "indexIntervalSec", "defaultLayout", "orchestration",
     "autoContinueDefault", "autoContinueMessage", "autoContinueRetryMin", "autoFailover",
     "notifyOnWaiting", "defaultAutonomy", "defaultProjectId",
-    "uiLanguage", "voiceEnabled", "voiceModel", "voiceLanguage", "voiceMode", "voiceHotkeyFocused", "voiceStopHotkey", "voiceAutoSend", "voiceStopOnSilence", "voiceSilenceMs",
+    "uiLanguage", "autoUpdate", "voiceEnabled", "voiceModel", "voiceLanguage", "voiceMode", "voiceHotkeyFocused", "voiceStopHotkey", "voiceAutoSend", "voiceStopOnSilence", "voiceSilenceMs",
     "voiceVocabulary", "voiceDevice", "activityDetails", "editorCommand", "notifyPopup", "notifySound",
     "notifyWhen", "voiceSounds", "notifyTimeoutSec", "maxPanes", "whenFull", "voicePaneModifier",
     "voicePickWhileRecording", "voiceTargetDefault", "contextWarnPercent", "conflictWarn", "pushUrl",

@@ -69,6 +69,10 @@ pub fn show(app: &AppHandle, focus: bool) -> AppResult<()> {
             }
         }
     }
+    // the program in front now gets an answer pasted (AL.13)
+    if focus {
+        crate::clip::note_before();
+    }
     w.show().map_err(|e| AppError::other(e.to_string()))?;
     let _ = w.set_always_on_top(true);
     if focus {

@@ -532,6 +532,12 @@ export interface TestRun {
   tail: string;
   timedOut: boolean;
 }
+/** A newer version on GitHub (AL.12). */
+export interface ReleaseUpdate {
+  version: string;
+  notes: string | null;
+  date: string | null;
+}
 export interface Pin {
   id: string;
   projectId: string | null;
@@ -829,6 +835,8 @@ export const api = {
   updateInfo: (fetch = false) => invoke<UpdateInfo>("update_info", { fetch }),
   updateStart: (pull: boolean) => invoke<void>("update_start", { pull }),
   updateApply: (exe: string) => invoke<void>("update_apply", { exe }),
+  releaseUpdateCheck: (auto = false) => invoke<{ current: string; update: ReleaseUpdate | null }>("release_update_check", { auto }),
+  releaseUpdateInstall: () => invoke<void>("release_update_install"),
 
   settingsGet: () => invoke<Record<string, unknown>>("settings_get"),
   settingsSet: (key: string, value: unknown) => invoke<void>("settings_set", { key, value }),
