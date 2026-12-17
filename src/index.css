@@ -894,6 +894,11 @@ button.board-legend:hover { color: var(--b-ink); background: var(--b-fill); }
 .board-diff-tag { position: absolute; top: 0; right: 12px; transform: translateY(-50%); padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; max-width: 85%; overflow: hidden; text-overflow: ellipsis; color: #fff; z-index: 2; pointer-events: none; }
 .board-diff-tag.is-new { background: var(--b-green); }
 .board-diff-tag.is-changed { background: var(--b-orange); }
+.deck-in { animation: deck-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.deck-pop { animation-name: deck-pop; animation-duration: 0.8s; }
+@keyframes deck-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes deck-pop { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .deck-in, .deck-pop { animation: none; } }
 .board-tidy-ghost { border-color: color-mix(in srgb, var(--b-accent) 70%, transparent); background: color-mix(in srgb, var(--b-accent) 9%, transparent); color: var(--b-ink); z-index: 5; }
 .board-tidy-head { color: var(--b-accent); z-index: 5; }
 .board-chip-primary { background: var(--b-accent); border-color: var(--b-accent); color: #fff; }
