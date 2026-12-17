@@ -37,6 +37,8 @@ pub trait OutputSink: Send + Sync + 'static {
 pub struct PtyHandle {
     pub id: String,
     pub pid: Option<u32>,
+    /// Folder the session runs in (dev servers it leaves behind are recognised by it).
+    pub cwd: String,
     pub started_ms: i64,
     pub last_output_ms: AtomicI64,
     pub last_input_ms: AtomicI64,
@@ -205,6 +207,7 @@ impl PtyManager {
         let handle = Arc::new(PtyHandle {
             id: id.to_string(),
             pid: child.process_id(),
+            cwd: spec.cwd.clone(),
             started_ms: now_ms(),
             last_output_ms: AtomicI64::new(0),
             last_input_ms: AtomicI64::new(0),

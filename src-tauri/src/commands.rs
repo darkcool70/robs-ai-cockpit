@@ -1271,6 +1271,10 @@ pub fn session_rename(state: State<AppState>, id: String, name: String) -> AppRe
 #[tauri::command(async)]
 pub fn session_close(state: State<AppState>, id: String) -> AppResult<()> {
     let _operation = state.lifecycle.lock();
+    // dev servers started by the agent end with the session (the job object only ends them with the cockpit)
+    if let Some(pid) = state.pty.get(&id).filter(|h| !h.exited.load(std::sync::atomic::Ordering::SeqCst)).and_then(|h| h.pid) {
+        crate::devservers::stop_session_children(&state, pid);
+    }
     stop_inner(&state, &id);
     for _ in 0..50 {
         if state.pty.get(&id).is_none_or(|h| h.exited.load(std::sync::atomic::Ordering::SeqCst)) { break; }

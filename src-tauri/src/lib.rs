@@ -7,6 +7,7 @@ pub mod login_browser;
 pub mod commands;
 pub mod db;
 pub mod detect;
+pub mod devservers;
 pub mod error;
 pub mod extras;
 pub mod failure;
@@ -274,6 +275,10 @@ pub fn run() {
             commands::session_duplicate,
             commands::session_rename,
             commands::session_close,
+            devservers::dev_servers,
+            devservers::dev_server_stop,
+            devservers::dev_server_up,
+            devservers::dev_server_open,
             commands::session_reopen,
             commands::session_set_auto_continue,
             commands::session_queue_input,
@@ -469,6 +474,9 @@ pub fn run() {
                 let running: Vec<String> =
                     state.pty.all().iter().filter(|h| !h.exited.load(std::sync::atomic::Ordering::SeqCst)).map(|h| h.id.clone()).collect();
                 let _ = store::set_setting(&state.db.0.lock(), "interruptedAtExit", &serde_json::json!(running));
+                // dev servers the agents left running (also detached ones and those a store app's
+                // python started outside the job object) end with the cockpit
+                crate::devservers::stop_all_sessions(&state);
                 for h in state.pty.all() {
                     h.kill();
                 }

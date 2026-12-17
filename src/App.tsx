@@ -44,51 +44,51 @@ import { cx } from "./components/ui";
 import { api, errMsg } from "./lib/api";
 import { savedKeys } from "./lib/remoteKeys";
 import { setTerminalLight } from "./lib/terminals";
+import { appAction, inTerminalTarget } from "./lib/shortcuts";
 
 function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "F1" && !e.ctrlKey && !e.altKey) {
-        e.preventDefault();
-        useApp.getState().setCheatsheet(!useApp.getState().cheatsheetOpen);
-        return;
-      }
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      // In a terminal the shell keeps Ctrl+N / P / W …; the cockpit's own keys are Ctrl+Shift there.
+      const act = appAction(e, inTerminalTarget(e.target));
+      if (!act) return;
       const st = useApp.getState();
-      const k = e.key.toLowerCase();
-      if (k === "n" && e.shiftKey) {
+      if (act === "help") {
+        e.preventDefault();
+        st.setCheatsheet(!st.cheatsheetOpen);
+      } else if (act === "new-pane") {
         e.preventDefault();
         // New agent pane: grow the layout and open the dialog targeting the new slot.
         if (st.mode !== "tabs" && SLOTS[st.mode] < MAX_PANES) st.setMode(modeFor(SLOTS[st.mode] + 1));
         const panes = useApp.getState().panes;
         const free = panes.indexOf(null);
         st.openNewSession(free >= 0 ? free : null);
-      } else if (k === "f" && e.shiftKey) {
+      } else if (act === "zoom") {
         e.preventDefault();
         if (st.mode !== "1" && st.mode !== "tabs") st.setZoom(st.zoomed == null ? st.focused : null);
-      } else if (k === "m" && e.shiftKey) {
+      } else if (act === "mute") {
         // mute / unmute every spoken output (the microphone keeps working)
         e.preventDefault();
         void toggleMute();
-      } else if (k === "n") {
+      } else if (act === "new-session") {
         e.preventDefault();
         st.openNewSession(null);
-      } else if (k === "p" && !e.shiftKey) {
+      } else if (act === "palette") {
         e.preventDefault();
         st.setPalette(!st.paletteOpen);
-      } else if (k === "w" && !e.shiftKey) {
+      } else if (act === "close") {
         e.preventDefault();
         const id = st.panes[st.focused];
         if (!id) return;
         const s = st.sessions[id];
         if (s?.runtime?.running && !window.confirm(`Stop and close "${s.name}"?`)) return;
         void st.closeSession(id);
-      } else if (k === "0" && !e.shiftKey) {
+      } else if (act === "overview") {
         e.preventDefault();
         st.setView(st.view === "overview" ? "workspace" : "overview");
-      } else if (/^[1-9]$/.test(k) && !e.shiftKey) {
+      } else if (act.startsWith("pane-")) {
         e.preventDefault();
-        st.focusPane(Number(k) - 1);
+        st.focusPane(Number(act.slice(5)));
       }
     };
     window.addEventListener("keydown", onKey, true);

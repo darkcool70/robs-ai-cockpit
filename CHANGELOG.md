@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Dev servers in view:** what an agent leaves running in the background (`python -m http.server`, `npm run dev` …) shows as a chip “1 Dev-Server” in the status bar — port, program, session, “Öffnen” and “Stoppen”. Only processes of a cockpit session are listed or stopped: below the agent by parent chain and start time (a reused process id never counts), or – for servers started detached like `(python -m http.server &)`, whose shell is already gone – started after the session, running in its folder and without any window (so a `code .` or browser opened from there is never touched). Closing a session or the cockpit ends them, also the `python` of the Python Install Manager, which used to escape and keep running.
+- **Live page knows its server (Pro):** a browser card on `http://localhost:<port>` says “Server läuft” or “Server aus”, with “Starten lassen” (asks the assistant) and “Neu laden” once it is back.
+- **Form card (Pro):** the assistant asks for real details (prices, opening hours, address, texts) with a card you fill in right on the board; drop a photo or logo on it; “Übergeben” hands everything over in one click.
+- **Keywords card (Pro):** words as calm chips — a click copies one, add or remove by hand; the command centre's “Stichworte” zone starts with one.
+- **Palette by hand (Pro):** add, change and remove colours on the palette card (Ctrl+Z undoes each step).
+- **Moodboard (Pro):** a new frame layout that packs pictures and cards as a wall, keeping each picture's shape; the command centre's design zone uses it. Mind maps are joined by real arrows; a card added to a mind map gets its arrow by itself.
+- **Empty board offers the command centre (Pro)** with one click.
+- **Drop files into the chat:** drag files from Explorer onto the chat view; they become attachments of the next message.
+- `scripts/check-free.mjs`: runs the CI of the open-source edition (without `./pro`) locally before a tag.
+
+### Changed
+- **In a terminal, Ctrl+W, Ctrl+P and Ctrl+N belong to the shell;** the cockpit's actions are on Ctrl+Shift+W / P / N there.
+- **Quieter assistant (Pro):** long answers fold after three sentences (“Mehr”); news of agents that needs nothing from you no longer asks for a next step; its working agreements (agent.md) can no longer override the short way of talking (a starter agent.md asked for “Done · Verified · Next” lines). Spoken “keeping you posted” lines are off by default (the instant “Okay.” stays).
+
+### Fixed
+- The reading-size preview at far zoom stays inside the board (it stuck out on the left).
+- The two-finger hint goes away after the first scroll or pan, or by itself after 20 seconds.
+
 ## [0.5.0] - 2026-12-16
 
 ### Added

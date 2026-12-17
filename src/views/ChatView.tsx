@@ -14,6 +14,7 @@ import { chatAccount, readPrefs, speakable } from "../lib/chatModel";
 import { DEFAULT_BAR_HOTKEY, dictateToChat } from "../lib/voice";
 import { speak } from "../lib/tts";
 import { api } from "../lib/api";
+import { addDropTarget } from "../lib/filedrop";
 
 export function ChatView() {
   const { en, t } = useT();
@@ -34,6 +35,8 @@ export function ChatView() {
   const [files, setFiles] = useState<string[]>([]);
   const [showSettings, setShowSettings] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [dropping, setDropping] = useState(false);
+  const area = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const acc = chatAccount(accounts, settings.chatAccountId);
@@ -64,6 +67,16 @@ export function ChatView() {
     const arr = Array.isArray(picked) ? picked : picked ? [picked] : [];
     if (arr.length) setFiles((f) => [...new Set([...f, ...arr.map(String)])]);
   };
+  // Files dropped from Explorer onto the chat become attachments, like the paperclip.
+  useEffect(
+    () =>
+      addDropTarget({
+        el: () => area.current,
+        onHover: setDropping,
+        onDrop: (paths) => setFiles((f) => [...new Set([...f, ...paths])]),
+      }),
+    [],
+  );
   const suggestions = en
     ? ["Explain this to me simply: ", "Write a friendly email to ", "Help me plan a small website for ", "Summarise this file"]
     : ["Erklär mir einfach: ", "Schreib eine freundliche E-Mail an ", "Hilf mir, eine kleine Website zu planen für ", "Fasse diese Datei zusammen"];
@@ -119,7 +132,7 @@ export function ChatView() {
       </aside>
 
       {/* conversation */}
-      <section className="relative flex min-w-0 flex-1 flex-col">
+      <section ref={area} className="relative flex min-w-0 flex-1 flex-col">
         <header className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-4">
           <div className="min-w-0 flex-1 truncate text-[13px] font-medium text-fg">{current ? list.find((x) => x.id === current)?.title ?? t("Chat", "Chat") : t("Neuer Chat", "New chat")}</div>
           <span className="text-[11.5px] text-faint">{acc ? `${acc.provider === "codex" ? "Codex" : "Claude"} · ${acc.name} · ${speed}` : t("kein Konto angemeldet", "no account logged in")}</span>
@@ -226,6 +239,14 @@ export function ChatView() {
             </div>
           </div>
         </div>
+
+        {dropping && (
+          <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-bg/70 backdrop-blur-[2px]">
+            <div className="flex items-center gap-2 rounded-2xl border border-dashed border-accent/60 bg-panel px-6 py-4 text-[14px] text-fg shadow-lg">
+              <Paperclip size={16} className="text-accent" /> {t("Dateien hier ablegen", "Drop files here")}
+            </div>
+          </div>
+        )}
 
         {showSettings && <ChatSettings onClose={() => setShowSettings(false)} />}
       </section>

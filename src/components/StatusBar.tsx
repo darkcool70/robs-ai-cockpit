@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { api, type DevServer } from "../lib/api";
 import { useApp } from "../store";
 import { cx } from "./ui";
 import { currentWindows, resetLabel } from "../lib/format";
@@ -11,6 +13,53 @@ const AUTH_DOT: Record<string, string> = {
   error: "bg-err",
   unknown: "bg-faint",
 };
+
+/** Servers the agents of the sessions left running: a small chip, a list to open or stop them. */
+function DevServerChip({ t }: { t: (de: string, en: string) => string }) {
+  const [list, setList] = useState<DevServer[]>([]);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const load = () => {
+      if (document.hidden) return;
+      api.devServers().then((l) => live && setList(l), () => {});
+    };
+    load();
+    const timer = window.setInterval(load, 10_000);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+  if (list.length === 0) return null;
+  const stop = (s: DevServer) => api.devServerStop(s.pid).then(() => api.devServers().then(setList), () => {});
+  return (
+    <span className="relative">
+      <button className="rounded px-1 hover:bg-hover hover:text-fg" title={t("Server, die eine Sitzung gestartet hat", "Servers a session has started")} onClick={() => setOpen((o) => !o)}>
+        <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-ok" />
+        {list.length} {t("Dev-Server", list.length === 1 ? "dev server" : "dev servers")}
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="absolute bottom-6 right-0 z-50 min-w-[300px] rounded-md border border-line bg-panel p-1.5 text-fg shadow-lg">
+            {list.map((s) => (
+              <div key={s.pid + ":" + s.port} className="flex items-center gap-2 rounded px-1.5 py-1 hover:bg-hover">
+                <span className="tabular w-11 shrink-0 text-fg/90">:{s.port}</span>
+                <span className="min-w-0 flex-1 truncate" title={s.sessionName ?? ""}>
+                  {s.name.replace(/\.exe$/i, "")}
+                  {s.sessionName && <span className="text-faint"> · {s.sessionName}</span>}
+                </span>
+                <button className="rounded border border-line px-1.5 hover:bg-hover" onClick={() => void api.devServerOpen(s.url).catch(() => {})}>{t("Öffnen", "Open")}</button>
+                <button className="rounded border border-line px-1.5 hover:bg-hover hover:text-err" onClick={() => void stop(s)}>{t("Stoppen", "Stop")}</button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </span>
+  );
+}
 
 export function StatusBar() {
   const accounts = useApp((s) => s.accounts);
@@ -66,6 +115,7 @@ export function StatusBar() {
             {c.provider} {c.version ? c.version.replace(/\s*\(.*\)/, "").replace(/^codex-cli /, "") : t("fehlt", "missing")}
           </span>
         ))}
+        <DevServerChip t={t} />
         <span>{running} {t("laufen", "running")}</span>
         <button className="rounded px-1 hover:bg-hover hover:text-fg" title={t("Tasten- und Sprachbefehle (F1). Das Cockpit sendet keine Telemetrie.", "Keyboard & voice shortcuts (F1). The cockpit sends no telemetry.")} onClick={() => useApp.getState().setCheatsheet(true)}>F1 ?</button>
       </span>

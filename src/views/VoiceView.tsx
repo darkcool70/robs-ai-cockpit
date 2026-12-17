@@ -296,7 +296,7 @@ export function VoiceView() {
             {t("Sofortige Bestätigung im Gespräch", "Instant acknowledgement in conversations")}
           </Toggle>
           {settings.voiceAck !== false && (
-            <Toggle on={settings.voiceFillers !== false} onChange={(v) => put("voiceFillers", v)} hint={en ? "While a long answer is on its way it says what it is doing — “I'm searching the web.”, “I'm reading up on MDN.”, “I'm building the cards.” — at most every 6–8 seconds and never the same twice. Only with nothing to report, a short “Still on it.”" : "Dauert die Antwort, sagt es, was es gerade tut — „Ich suche kurz im Netz.“, „Ich lese gerade bei MDN nach.“, „Ich baue die Karten auf.“ —, höchstens alle 6–8 Sekunden und nie zweimal dasselbe. Nur wenn es nichts zu berichten gibt, ein kurzes „Ich bin noch dran.“"}>
+            <Toggle on={settings.voiceFillers === true} onChange={(v) => put("voiceFillers", v)} hint={en ? "While a long answer is on its way it says what it is doing — “I'm searching the web.”, “I'm reading up on MDN.”, “I'm building the cards.” — at most every 6–8 seconds and never the same twice. Only with nothing to report, a short “Still on it.”" : "Dauert die Antwort, sagt es, was es gerade tut — „Ich suche kurz im Netz.“, „Ich lese gerade bei MDN nach.“, „Ich baue die Karten auf.“ —, höchstens alle 6–8 Sekunden und nie zweimal dasselbe. Nur wenn es nichts zu berichten gibt, ein kurzes „Ich bin noch dran.“"}>
               {t("Auf dem Laufenden halten, während es nachdenkt", "Keep me posted while it thinks")}
             </Toggle>
           )}

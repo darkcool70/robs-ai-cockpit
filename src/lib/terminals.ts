@@ -7,6 +7,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
+import { appAction } from "./shortcuts";
 
 export const terminalTheme: ITheme = {
   background: "#0b0e12",
@@ -124,14 +125,9 @@ async function ensureGlobalListener() {
 }
 
 // Shortcuts the app handles; xterm must not swallow them.
+// Inside a terminal, plain Ctrl+N / P / W (and all readline keys) belong to the shell (see lib/shortcuts.ts).
 export function isAppShortcut(ev: KeyboardEvent): boolean {
-  if (ev.key === "F1" && !ev.ctrlKey && !ev.altKey) return true;
-  if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return false;
-  const k = ev.key.toLowerCase();
-  if (ev.shiftKey && (k === "n" || k === "f")) return true;
-  if (!ev.shiftKey && (k === "n" || k === "p" || k === "w")) return true;
-  if (!ev.shiftKey && /^[0-9]$/.test(k)) return true;
-  return false;
+  return appAction(ev, true) !== null;
 }
 
 function create(id: string): Entry {

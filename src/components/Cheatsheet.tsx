@@ -17,14 +17,15 @@ export function Cheatsheet() {
   const mod = paneModifier(settings);
   const perSession = Object.values(sessions).filter((s) => s.voiceHotkey);
   const rows: [string, string][] = [
-    ["Ctrl N", t("Neue Sitzung", "New session")],
+    ["Ctrl N", t("Neue Sitzung (im Terminal: Strg+Umschalt+N)", "New session (in a terminal: Ctrl+Shift+N)")],
     ["Ctrl Shift N", t("Neue Sitzung in einem zusätzlichen Fenster", "New session in an extra pane")],
     ["Ctrl 1 … 8", t("Fenster 1 … 8 wählen", "Focus pane 1 … 8")],
     ["Ctrl 0", t("Übersicht ↔ Arbeitsbereich", "Overview ↔ workspace")],
     ["Ctrl Shift F", t("Fokus: nur das aktive Fenster (noch mal: alle)", "Focus mode: only the focused pane (again: all)")],
-    ["Ctrl W", t("Aktive Sitzung schließen", "Close the focused session")],
-    ["Ctrl P", t("Befehlspalette", "Command palette")],
+    ["Ctrl W", t("Aktive Sitzung schließen (im Terminal: Strg+Umschalt+W)", "Close the focused session (in a terminal: Ctrl+Shift+W)")],
+    ["Ctrl P", t("Befehlspalette (im Terminal: Strg+Umschalt+P)", "Command palette (in a terminal: Ctrl+Shift+P)")],
     ["Ctrl Shift C / V", t("Kopieren / Einfügen im Terminal", "Copy / paste in a terminal")],
+    [t("Im Terminal", "In a terminal"), t("Strg+N, P, W, R, K … gehören der Shell – das Cockpit nimmt dort Strg+Umschalt", "Ctrl+N, P, W, R, K … belong to the shell — the cockpit uses Ctrl+Shift there")],
     ["F1", t("Diese Übersicht", "This overview")],
   ];
   // the board (Pro): its help line is gone, the gestures live here

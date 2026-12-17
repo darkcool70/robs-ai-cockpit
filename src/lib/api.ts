@@ -600,6 +600,16 @@ export interface IndexReport {
   errors: string[];
 }
 
+/** a server an agent of a session left running */
+export interface DevServer {
+  port: number;
+  pid: number;
+  name: string;
+  sessionId?: string | null;
+  sessionName?: string | null;
+  url: string;
+}
+
 export interface GitStatus {
   isRepo: boolean;
   branch: string | null;
@@ -916,6 +926,15 @@ export const api = {
   /** Free an engine's memory after switching away from it. */
   ttsRelease: (engine: TtsEngineId) => invoke<void>("tts_release", { engine }),
   sessionSetVoiceHotkey: (id: string, hotkey: string | null) => invoke<string | null>("session_set_voice_hotkey", { id, hotkey }),
+
+  /** servers (listening ports) that processes of cockpit sessions have started */
+  devServers: () => invoke<DevServer[]>("dev_servers"),
+  /** ends such a server (and what it started); refuses every process that is not a session's */
+  devServerStop: (pid: number) => invoke<void>("dev_server_stop", { pid }),
+  /** does something answer on this localhost address? */
+  devServerUp: (url: string) => invoke<boolean>("dev_server_up", { url }),
+  /** opens a localhost address in the default browser */
+  devServerOpen: (url: string) => invoke<void>("dev_server_open", { url }),
 
   gitStatus: (path: string) => invoke<GitStatus>("git_status", { path }),
   gitWorktrees: (path: string) => invoke<Worktree[]>("git_worktrees", { path }),

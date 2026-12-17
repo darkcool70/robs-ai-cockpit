@@ -141,7 +141,7 @@ export function LoopsView() {
       </div>
       <aside className="flex w-[360px] shrink-0 flex-col overflow-auto border-l border-line bg-panel p-3">
         <SectionTitle right={<Button size="sm" onClick={() => setEditTpl({ name: "", text: "" })}><Plus size={12} /> {L("Vorlage", "Template")}</Button>}>{L("Prompt-Vorlagen", "Prompt templates")}</SectionTitle>
-        <p className="mb-2 text-[11.5px] text-faint">{L("Wiederverwendbare Prompts – an die aktive Sitzung senden, in Schleifen nutzen oder aus der Befehlspalette (Strg+P) wählen.", "Reusable prompts — send to the focused session, use in loops, or pick from the command palette (Ctrl+P).")}</p>
+        <p className="mb-2 text-[11.5px] text-faint">{L("Wiederverwendbare Prompts – an die aktive Sitzung senden, in Schleifen nutzen oder aus der Befehlspalette (Strg+P, im Terminal Strg+Umschalt+P) wählen.", "Reusable prompts — send to the focused session, use in loops, or pick from the command palette (Ctrl+P, in a terminal Ctrl+Shift+P).")}</p>
         <div className="space-y-1.5">
           {templates.map((t) => (
             <Card key={t.id} className="group px-2.5 py-2">

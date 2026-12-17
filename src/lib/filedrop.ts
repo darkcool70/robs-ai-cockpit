@@ -18,6 +18,37 @@ function paneAt(x: number, y: number): number | null {
   return null;
 }
 
+/** A view that takes dropped files itself (the chat): `el` is its area, `onHover` tells whether files are over it. */
+export interface DropTarget {
+  el: () => HTMLElement | null;
+  onDrop: (paths: string[]) => void;
+  onHover?: (over: boolean) => void;
+}
+const targets = new Set<DropTarget>();
+
+/** True when (x, y) lies inside the element's box. */
+export function insideRect(r: { left: number; top: number; right: number; bottom: number }, x: number, y: number): boolean {
+  return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+}
+
+function targetAt(x: number, y: number): DropTarget | null {
+  for (const t of targets) {
+    const el = t.el();
+    if (el && insideRect(el.getBoundingClientRect(), x, y)) return t;
+  }
+  return null;
+}
+
+/** Register a drop target; returns the function that removes it. Only mounted (= visible) views register. */
+export function addDropTarget(t: DropTarget): () => void {
+  targets.add(t);
+  void initFileDrop().catch(() => {});
+  return () => {
+    targets.delete(t);
+    t.onHover?.(false);
+  };
+}
+
 let started = false;
 export async function initFileDrop() {
   if (started) return;
@@ -28,12 +59,22 @@ export async function initFileDrop() {
     const p = ev.payload;
     if (p.type === "leave") {
       st.setDrag(null);
+      for (const t of targets) t.onHover?.(false);
       return;
     }
     const pos = "position" in p ? p.position : null;
     if (!pos) return;
     const x = pos.x / window.devicePixelRatio;
     const y = pos.y / window.devicePixelRatio;
+    if (targets.size) {
+      const hit = targetAt(x, y);
+      for (const t of targets) t.onHover?.(t === hit && p.type !== "drop");
+      if (hit) {
+        st.setDrag(null);
+        if (p.type === "drop") hit.onDrop(p.paths);
+        return;
+      }
+    }
     const pane = st.view === "workspace" ? paneAt(x, y) : null;
     if (p.type === "over" || p.type === "enter") {
       // Reuse the pane highlight of session drags.

@@ -1191,7 +1191,7 @@ export async function deliver(id: string, text: string, send: boolean) {
     // In a conversation: acknowledge at once, the answer takes a few seconds.
     playSfx("send");
     // "Okay." at once, then — if the answer takes a while — "Moment.", "Ich bin noch dran." …
-    if (st.settings.voiceAck !== false) acknowledge(id, text, st.settings.voiceFillers !== false);
+    if (st.settings.voiceAck !== false) acknowledge(id, text, st.settings.voiceFillers === true); // keeping-posted lines: off unless switched on (AL.14, quieter by default)
   } else signal("send", phrase("sent"));
   st.toast(`🎤 ${s.name}: ${text.length > 90 ? text.slice(0, 90) + "…" : text} ⏎`, "ok");
   logVoice({ heard: text, to: s.name, what: talking ? "conversation" : "sent" });
