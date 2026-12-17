@@ -414,6 +414,26 @@ pub fn run() {
             #[cfg(feature = "pro")]
             pro::commands::pro_open,
             #[cfg(feature = "pro")]
+            pro::company::hq_shift_link,
+            #[cfg(feature = "pro")]
+            pro::company::hq_shift_end,
+            #[cfg(feature = "pro")]
+            pro::company::hq_shifts,
+            #[cfg(feature = "pro")]
+            pro::company::hq_inbox_list,
+            #[cfg(feature = "pro")]
+            pro::company::hq_inbox_add,
+            #[cfg(feature = "pro")]
+            pro::company::hq_inbox_answer,
+            #[cfg(feature = "pro")]
+            pro::company::hq_inbox_set_state,
+            #[cfg(feature = "pro")]
+            pro::company::hq_inbox_forward,
+            #[cfg(feature = "pro")]
+            pro::company::hq_stats,
+            #[cfg(feature = "pro")]
+            pro::company::hq_day_add,
+            #[cfg(feature = "pro")]
             pro::presenter::presenter_open,
             #[cfg(feature = "pro")]
             pro::presenter::presenter_close,

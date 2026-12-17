@@ -3,9 +3,9 @@ import { NAV_GROUPS, navOf, tabsOf, viewLabel } from "./viewLabels";
 
 describe("viewLabel", () => {
   it("names the views in German by default and in English when chosen", () => {
-    expect(viewLabel("assistants", false)).toBe("Assistenten");
+    expect(viewLabel("assistants", false)).toBe("Zentrale");
     expect(viewLabel("overview", false)).toBe("Übersicht");
-    expect(viewLabel("assistants", true)).toBe("Assistants");
+    expect(viewLabel("assistants", true)).toBe("Headquarters");
     expect(viewLabel("overview", true)).toBe("Overview");
   });
 

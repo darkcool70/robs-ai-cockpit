@@ -150,6 +150,8 @@ interface State {
   assistants: Assistant[];
   /** Assistant whose room is open in the Assistants view. */
   assistantOpen: string | null;
+  /** Pro: open items in the boss's inbox (the Zentrale's badge in the sidebar); 0 in the open-source build. */
+  hqBadge: number;
   refreshAssistants: () => Promise<void>;
   /** Pro license; null in the open-source build. */
   pro: ProStatus | null;
@@ -378,6 +380,7 @@ export const useApp = create<State>((set, get) => ({
   tasks: [],
   assistants: [],
   assistantOpen: null,
+  hqBadge: 0,
   refreshAssistants: async () => {
     try {
       set({ assistants: await api.assistantsList() });

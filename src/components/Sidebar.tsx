@@ -1,5 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { FolderPlus, History, LayoutGrid, Settings, Users, FolderOpen, Trash2, Gauge, KanbanSquare, GitPullRequestDraft, Sparkles, AudioLines, MessageCircle } from "lucide-react";
+import { FolderPlus, History, LayoutGrid, Settings, Users, FolderOpen, Trash2, Gauge, KanbanSquare, GitPullRequestDraft, Building2, AudioLines, MessageCircle } from "lucide-react";
 import { useApp, type View } from "../store";
 import { api } from "../lib/api";
 import { sessionDrag } from "../lib/drag";
@@ -14,7 +14,7 @@ const ICON: Partial<Record<View, typeof LayoutGrid>> = {
   chat: MessageCircle,
   overview: Gauge,
   workspace: LayoutGrid,
-  assistants: Sparkles,
+  assistants: Building2,
   voice: AudioLines,
   tasks: KanbanSquare,
   review: GitPullRequestDraft,
@@ -44,6 +44,7 @@ export function Sidebar() {
   const toReview = useApp((s) => s.tasks.filter((t) => t.status === "review").length);
   const assistants = useApp((s) => s.assistants);
   const assistantsBusy = useApp((s) => s.assistants.filter((a) => a.sessionId && s.sessions[a.sessionId]?.runtime?.automation?.state === "running").length);
+  const hqBadge = useApp((s) => s.hqBadge);
   const assistantsNeedYou = useApp((s) => s.assistants.filter((a) => a.sessionId && s.sessions[a.sessionId]?.runtime?.automation?.note?.startsWith("Needs you")).length);
 
   const pick = async () => {
@@ -63,7 +64,11 @@ export function Sidebar() {
           ...g.views.map((v) => { const Icon = ICON[v] ?? LayoutGrid; return (
           <button
             key={v}
-            onClick={() => setView(v)}
+            onClick={() => {
+              // a second click on the tab you are on leads out of an assistant's room, back to the overview of the tab
+              if (v === "assistants" && view === "assistants" && useApp.getState().assistantOpen) useApp.getState().openAssistant(null);
+              else setView(v);
+            }}
             className={cx(
               "flex h-7 items-center gap-2 rounded px-2 text-[12.5px]",
               lit === v ? "bg-hover text-fg" : "text-muted hover:bg-hover/60 hover:text-fg",
@@ -77,12 +82,12 @@ export function Sidebar() {
             {v === "assistants" && !__PRO__ && (
               <span className="ml-auto rounded-full bg-accent/15 px-1.5 text-[10px] font-semibold text-accent" title={en ? "Part of Robs AI Cockpit Pro" : "Teil von Robs AI Cockpit Pro"}>PRO</span>
             )}
-            {v === "assistants" && (assistantsNeedYou > 0 || assistantsBusy > 0) && (
+            {v === "assistants" && (assistantsNeedYou > 0 || assistantsBusy > 0 || hqBadge > 0) && (
               <span
-                className={cx("ml-auto rounded-full px-1.5 text-[10.5px] font-semibold", assistantsNeedYou > 0 ? "bg-warn/20 text-warn" : "bg-accent/20 text-accent")}
-                title={assistantsNeedYou > 0 ? t("Assistenten warten auf dich", "Assistants waiting for you") : t("Assistenten arbeiten an einem Ziel", "Assistants working on a goal")}
+                className={cx("ml-auto rounded-full px-1.5 text-[10.5px] font-semibold", assistantsNeedYou > 0 || hqBadge > 0 ? "bg-warn/20 text-warn" : "bg-accent/20 text-accent")}
+                title={hqBadge > 0 ? t("Offene Einträge im Postfach und wartende Assistenten", "Open inbox items and assistants waiting for you") : assistantsNeedYou > 0 ? t("Assistenten warten auf dich", "Assistants waiting for you") : t("Assistenten arbeiten an einem Ziel", "Assistants working on a goal")}
               >
-                {assistantsNeedYou || assistantsBusy}
+                {hqBadge > 0 ? hqBadge + assistantsNeedYou : assistantsNeedYou || assistantsBusy}
               </span>
             )}
             {v === "tasks" && toReview > 0 && (

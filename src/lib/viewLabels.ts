@@ -5,7 +5,7 @@ const LABELS: Partial<Record<View, [de: string, en: string]>> = {
   chat: ["Chat", "Chat"],
   overview: ["Übersicht", "Overview"],
   workspace: ["Arbeitsbereich", "Workspace"],
-  assistants: ["Assistenten", "Assistants"],
+  assistants: ["Zentrale", "Headquarters"],
   voice: ["Stimme", "Voice"],
   tasks: ["Aufgaben", "Tasks"],
   review: ["Prüfen & Commit", "Review & commit"],
