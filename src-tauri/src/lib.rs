@@ -393,6 +393,8 @@ pub fn run() {
             #[cfg(feature = "pro")]
             pro::commands::assistants_list,
             #[cfg(feature = "pro")]
+            pro::commands::operator_board_guide,
+            #[cfg(feature = "pro")]
             pro::commands::assistant_save,
             #[cfg(feature = "pro")]
             pro::commands::assistant_delete,
