@@ -871,7 +871,10 @@ fn start_inner(app: &AppHandle, state: &AppState, id: &str, cols: u16, rows: u16
         rt.automation = Some(a);
     }
     if s.started_at.is_none() {
-        rt.pending_input = s.options.initial_prompt.clone().filter(|p| !p.trim().is_empty());
+        // its first task goes the way every message goes: into the journal (plan 2.3)
+        if let Some(p) = s.options.initial_prompt.clone().filter(|p| !p.trim().is_empty()) {
+            rt.queue(p);
+        }
     }
     state.runtimes.lock().insert(id.to_string(), rt);
 
