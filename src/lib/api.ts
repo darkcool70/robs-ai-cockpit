@@ -569,6 +569,12 @@ export interface UpdateInfo {
   dirty: boolean;
   building: boolean;
   exe: string;
+  /** what an update builds: the edition that runs (a Pro cockpit builds Pro again) */
+  edition?: "pro" | "free";
+  /** new commits of the Pro source (pro/) */
+  proBehind?: number | null;
+  /** why no update can be built here: no pro/ beside a Pro cockpit, or a Pro build without its licence address */
+  blocked?: "no-pro-source" | "no-licence" | null;
 }
 export interface NamedLayout {
   name: string;

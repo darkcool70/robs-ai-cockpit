@@ -317,6 +317,7 @@ export function UpdateSettings() {
   };
   // Without a source folder (any other PC) the card has no use: hide it completely
   if (!info?.repo) return null;
+  const behind = (info.behind ?? 0) + (info.proBehind ?? 0);
   return (
     <Card className="space-y-2 p-3 text-[12.5px]">
       <SectionTitle right={<Button size="sm" variant="ghost" disabled={checking} onClick={() => void check(true)}><RefreshCw size={11} className={cx(checking && "animate-spin")} /> {t("Prüfen", "Check")}</Button>}>
@@ -327,12 +328,25 @@ export function UpdateSettings() {
           <dl className="grid grid-cols-[110px_1fr] gap-y-0.5 text-[11.5px]">
             <dt className="text-faint">{t("Quelle", "Source")}</dt><dd className="truncate font-mono" title={info.repo}>{info.repo}</dd>
             <dt className="text-faint">Version</dt><dd className="truncate">{info.branch} · {info.head}</dd>
+            <dt className="text-faint">{t("Ausgabe", "Edition")}</dt>
+            <dd>{info.edition === "pro" ? t("Pro – baut wieder Pro (mit pro/)", "Pro — builds Pro again (with pro/)") : t("frei", "free")}</dd>
             <dt className="text-faint">{t("Gegenstelle", "Remote")}</dt>
-            <dd>{info.remote ? (info.behind ? <span className="text-accent">{t(`${info.behind} neue(r) Commit(s) verfügbar`, `${info.behind} new commit(s) available`)}</span> : t("aktuell", "up to date")) : t("keine (lokales Repository – baut den jetzigen Stand)", "none (local repository — builds the current state)")}</dd>
+            <dd>{info.remote ? (behind ? <span className="text-accent">{t(`${behind} neue(r) Commit(s) verfügbar`, `${behind} new commit(s) available`)}</span> : t("aktuell", "up to date")) : t("keine (lokales Repository – baut den jetzigen Stand)", "none (local repository — builds the current state)")}</dd>
             {info.dirty && <><dt className="text-faint">{t("Hinweis", "Note")}</dt><dd className="text-warn">{t("nicht committete Änderungen in der Quelle werden mitgebaut", "uncommitted changes in the source are built too")}</dd></>}
+            {info.blocked && (
+              <>
+                <dt className="text-faint">{t("Geht nicht", "Not possible")}</dt>
+                <dd className="text-err" data-update-blocked={info.blocked}>
+                  {info.blocked === "no-pro-source"
+                    ? t("Der Pro-Quellcode (pro/) fehlt im Quellordner – ein Update würde die freie Ausgabe bauen.", "The Pro source (pro/) is missing in the source folder — an update would build the free edition.")
+                    : t("Dieser Pro-Build kennt seine Lizenzadresse nicht – einmal mit scripts/install-local.ps1 installieren.", "This Pro build does not know its licence address — install it once with scripts/install-local.ps1.")}
+                </dd>
+              </>
+            )}
           </dl>
+          <p className="text-[11.5px] text-faint">{t("Deine Chats und Daten bleiben: Sie liegen getrennt in ~/.ai-cockpit. Vor dem Neustart wird die Datenbank gesichert, die alte Version bleibt als Rückweg daneben.", "Your chats and data stay: they live apart in ~/.ai-cockpit. Before the restart the database is copied, and the old version stays beside the new one as the way back.")}</p>
           <div className="flex gap-2">
-            <Button variant="primary" disabled={info.building} onClick={() => void start()}>
+            <Button variant="primary" disabled={info.building || !!info.blocked} onClick={() => void start()}>
               <Download size={12} /> {info.building ? t("Baue …", "Building…") : info.remote ? t("Holen, bauen & installieren", "Pull, build & install") : t("Bauen & installieren", "Build & install")}
             </Button>
             {ready && <Button variant="primary" onClick={() => void apply()}><Play size={12} /> {t("Mit der neuen Version neu starten", "Restart with the new version")}</Button>}

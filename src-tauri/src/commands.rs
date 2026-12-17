@@ -1837,9 +1837,10 @@ pub fn update_start(app: AppHandle, pull: bool) -> AppResult<()> {
 }
 
 /// Swap in the new build and restart: running agents are stopped by the exit (they resume
-/// from their conversations after the restart).
+/// from their conversations after the restart). The database is copied first (the way back).
 #[tauri::command(async)]
-pub fn update_apply(app: AppHandle, exe: String) -> AppResult<()> {
+pub fn update_apply(app: AppHandle, state: State<AppState>, exe: String) -> AppResult<()> {
+    crate::update::backup_db(&state.db.0.lock())?;
     crate::update::apply(Path::new(&exe))?;
     let h = app.clone();
     std::thread::spawn(move || {
