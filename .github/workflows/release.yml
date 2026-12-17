@@ -24,7 +24,7 @@ jobs:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Pro needs its license server
         if: env.HAS_PRO_TOKEN == 'true' && env.ROBS_LICENSE_URL == ''
@@ -37,7 +37,7 @@ jobs:
 
       - name: Check out Robs AI Cockpit Pro (private)
         if: env.HAS_PRO_TOKEN == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: darkcool70/robs-ai-cockpit-pro
           token: ${{ secrets.PRO_REPO_TOKEN }}
