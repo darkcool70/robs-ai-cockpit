@@ -158,6 +158,18 @@ pub fn sanitize_hook(v: &Value, details: bool) -> Value {
         }
         _ => {}
     }
+    // a task list (TodoWrite): how far it is, for the agent card (plan 2.1) – the words only with details
+    if let Some(list) = v.pointer("/tool_input/todos").and_then(|x| x.as_array()) {
+        let done = list.iter().filter(|t| t.get("status").and_then(|s| s.as_str()) == Some("completed")).count();
+        let mut t = json!({ "done": done, "total": list.len() });
+        if details {
+            let now = list.iter().find(|t| t.get("status").and_then(|s| s.as_str()) == Some("in_progress"));
+            if let Some(w) = now.and_then(|t| t.get("activeForm").or_else(|| t.get("content"))).and_then(|s| s.as_str()) {
+                t["now"] = json!(cut(w, 120));
+            }
+        }
+        m.insert("todos".into(), t);
+    }
     if details {
         if let Some(input) = v.get("tool_input") {
             let mut t = Map::new();
@@ -259,6 +271,16 @@ pub fn run(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn task_list_kept_as_counts_words_only_with_details() {
+        let v = json!({ "hook_event_name": "PreToolUse", "tool_name": "TodoWrite", "tool_input": { "todos": [
+            { "content": "Tests", "status": "completed", "activeForm": "Testing" },
+            { "content": "Docs", "status": "in_progress", "activeForm": "Writing the docs" },
+            { "content": "Ship", "status": "pending", "activeForm": "Shipping" } ] } });
+        assert_eq!(sanitize_hook(&v, true)["todos"], json!({ "done": 1, "total": 3, "now": "Writing the docs" }));
+        assert_eq!(sanitize_hook(&v, false)["todos"], json!({ "done": 1, "total": 3 }));
+    }
 
     #[test]
     fn sessions_refuse_messages_from_other_sessions_unless_chosen() {

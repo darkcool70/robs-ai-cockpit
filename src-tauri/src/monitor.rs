@@ -155,6 +155,28 @@ pub struct RuntimeView {
     pub git_changed: Option<usize>,
     /// The error that ended the last turn (status "error", or "rate-limited" for a limit).
     pub error: Option<crate::failure::TurnError>,
+    /// What the session cost so far (Claude's status line, USD; plan 2.1).
+    pub cost_usd: Option<f64>,
+    /// Its task list (TodoWrite): done of total, and the one it works on (plan 2.1).
+    pub todos: Option<TodoView>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TodoView {
+    pub done: u32,
+    pub total: u32,
+    pub now: Option<String>,
+}
+
+/// The task list of a TodoWrite call (its sanitized `todos`, sink.rs), or None.
+fn todos_of(v: &Value) -> Option<TodoView> {
+    let t = v.get("todos")?;
+    Some(TodoView {
+        done: t.get("done").and_then(|x| x.as_u64()).unwrap_or(0) as u32,
+        total: t.get("total").and_then(|x| x.as_u64()).unwrap_or(0) as u32,
+        now: t.get("now").and_then(|x| x.as_str()).map(str::to_string),
+    })
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -390,6 +412,8 @@ impl Runtime {
                 git_branch: None,
                 git_changed: None,
                 error: None,
+                cost_usd: None,
+                todos: None,
             },
             last_db_touch: 0,
             limit_recorded: None,
@@ -564,6 +588,9 @@ fn poll_claude(rt: &mut Runtime, db: &Db) {
                 rt.view.transcript_path = Some(tp.to_string());
             }
             rt.view.context_percent = v.pointer("/context_window/used_percentage").and_then(|x| x.as_f64());
+            if let Some(c) = v.pointer("/cost/total_cost_usd").and_then(|x| x.as_f64()) {
+                rt.view.cost_usd = Some(c);
+            }
             if let (Some(acc), Some(rl)) = (&rt.account_id, v.get("rate_limits")) {
                 let captured = v.get("ts").and_then(|x| x.as_i64()).unwrap_or(m);
                 let conn = db.0.lock();
@@ -655,6 +682,9 @@ fn claude_activity(rt: &mut Runtime, v: &Value, event: &str, ts: i64) {
         }
         "PreToolUse" => {
             let tool = v.get("tool_name").and_then(|x| x.as_str()).unwrap_or("tool");
+            if let Some(t) = todos_of(v) {
+                rt.view.todos = Some(t);
+            }
             let (label, _) = describe_claude_tool(tool, v.get("tool_input").unwrap_or(&Value::Null));
             rt.view.notice = None;
             // M17: a sentence it wrote before this tool is in the transcript now
@@ -1589,7 +1619,9 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
             || prev.automation != rt.view.automation
             || prev.git_branch != rt.view.git_branch
             || prev.git_changed != rt.view.git_changed
-            || prev.error != rt.view.error;
+            || prev.error != rt.view.error
+            || prev.cost_usd != rt.view.cost_usd
+            || prev.todos != rt.view.todos;
         let active = out_ms > rt.last_db_touch;
         if changed || (active && now - rt.last_db_touch > 30_000) {
             rt.last_db_touch = now;

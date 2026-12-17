@@ -903,6 +903,10 @@ button.board-legend:hover { color: var(--b-ink); background: var(--b-fill); }
 .board-tidy-head { color: var(--b-accent); z-index: 5; }
 .board-chip-primary { background: var(--b-accent); border-color: var(--b-accent); color: #fff; }
 .board-chip-primary:disabled { opacity: 0.4; }
+/* agent card v2 (plan 2.1): the ring breathes while it thinks or works */
+.agent-ring-busy { animation: agent-ring 1.6s ease-in-out infinite; }
+@keyframes agent-ring { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .agent-ring-busy { animation: none; } }
 .board-diff-gone { border-color: color-mix(in srgb, var(--b-red, #ff453a) 55%, transparent); background: color-mix(in srgb, var(--b-red, #ff453a) 6%, transparent); color: var(--b-ink3); }
 .board-roundbar { background: var(--b-glass-hi); border-color: var(--b-hair-hi); box-shadow: var(--b-shadow-panel); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); animation: msg-in 0.2s ease-out; }
 .board-round-new { color: var(--b-green); font-weight: 600; }

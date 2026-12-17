@@ -142,6 +142,10 @@ export interface RuntimeView {
   gitChanged?: number | null;
   /** The error that ended the last turn (status "error", or "rate-limited" for a limit). */
   error?: TurnError | null;
+  /** What the session cost so far (Claude's status line, USD). */
+  costUsd?: number | null;
+  /** Its task list (TodoWrite): done of total, the one it works on. */
+  todos?: { done: number; total: number; now?: string | null } | null;
 }
 
 /** A message on its way to a session (the journal follows it until it was answered). */
