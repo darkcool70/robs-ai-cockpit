@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-17
+
+### Added
+- **Approvals as cards:** when an agent asks for permission (Claude Code's `PermissionRequest` hook over the hook bus), the question waits in the cockpit instead of only in the terminal. A card in the corner says who asks, what (the command, file or page), how risky it is and how long it waits; answer with “Einmal”, “Diese Sitzung”, “Immer in diesem Raum” or “Nein”, with J / N on the keyboard, by voice („ja“, „nein“, „immer“), from the phone (owner link only) or in the chat. The first answer counts. “Im Terminal” hands the question back to the CLI's own dialog. Without an answer the request is refused after the deadline (10 minutes, Settings → Freigaben) and the agent is told why. Rules kept per project folder are listed in the settings and can be forgotten one by one; every decision is written to the audit log.
+- **Charts (Pro):** 15 chart kinds (area, stacked, scatter, heatmap, treemap, sankey, waterfall, radar, gauge, calendar …), several series, a source required; wrong data is refused with a friendly reason.
+- **Board care (Pro):** “Aufräumen” is a suggestion with a preview — groups, merging duplicates, shorter texts — taken per group, with “Vorher” to compare and undo.
+- **Slides (Pro):** the assistant builds real slides from the board's cards (title, big number, chart with text, comparison), drawn with ECharts, with speaker notes in the presenter view.
+
+### Changed
+- **Leaner assistant prompt (Pro):** the operator's long board rules come with its first board change instead of the system prompt (38 % smaller); large source files split into smaller modules without changing behaviour.
+
 ## [0.6.0] - 2026-12-17
 
 ### Added
@@ -679,7 +690,10 @@ First public release.
 - Codex's "Update available" prompt now counts as a dialog: queued text is never typed into it
   (Enter there would run `npm install -g`), and the pane asks you to answer it.
 
-[Unreleased]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.5.1...v0.6.0
+[0.5.1]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.4.0...v0.4.1
