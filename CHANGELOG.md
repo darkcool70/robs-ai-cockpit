@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-17
+
+### Added
+- **Updates by themselves:** the cockpit looks for a newer version on GitHub 20 seconds after the start and every 6 hours and offers it in a calm bar — “Jetzt neu starten” fetches the signed installer, running sessions stop as on a normal exit (resumable after the restart), the new version starts. “Später” waits for the next one; Settings → Updates shows the version, “Jetzt suchen” and the switch. Releases are signed when the updater key is set as a repository secret (docs: release workflow).
+- **The quick-chat bar can do more:** text you copied (Ctrl+C) or a picture in the clipboard goes along with one click (“Kopierten Text mitschicken”, without a question it asks “Was ist das?”); the scissors open Windows' snipping and the part of the screen comes along; files dropped on the bar too. Under an answer: “Einfügen” pastes it into the program that was in front before, “Kopieren” copies it. The speaker reads answers to the bar aloud in two sentences; the magnifier searches earlier conversations.
+
+## [0.5.1] - 2026-12-17
+
 ### Added
 - **Dev servers in view:** what an agent leaves running in the background (`python -m http.server`, `npm run dev` …) shows as a chip “1 Dev-Server” in the status bar — port, program, session, “Öffnen” and “Stoppen”. Only processes of a cockpit session are listed or stopped: below the agent by parent chain and start time (a reused process id never counts), or – for servers started detached like `(python -m http.server &)`, whose shell is already gone – started after the session, running in its folder and without any window (so a `code .` or browser opened from there is never touched). Closing a session or the cockpit ends them, also the `python` of the Python Install Manager, which used to escape and keep running.
 - **Live page knows its server (Pro):** a browser card on `http://localhost:<port>` says “Server läuft” or “Server aus”, with “Starten lassen” (asks the assistant) and “Neu laden” once it is back.

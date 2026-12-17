@@ -76,3 +76,17 @@ describe("chat sessions are not agents", () => {
     expect(isChatSession(null)).toBe(false);
   });
 });
+
+describe("the quick-chat bar (AL.13)", async () => {
+  const { shortSpoken, withCopied } = await import("./chatModel");
+  it("speaks the first two sentences of an answer", () => {
+    expect(shortSpoken("Das ist **Rust**. Es ist schnell! Mehr dazu später. Und noch mehr.")).toBe("Das ist Rust. Es ist schnell!");
+    expect(shortSpoken("Nur ein Satz ohne Punkt")).toBe("Nur ein Satz ohne Punkt");
+    expect(shortSpoken(`${"wort ".repeat(80)}.`).length).toBeLessThanOrEqual(282);
+  });
+  it("puts copied text below the question, and asks what it is without one", () => {
+    expect(withCopied("", "const x = 1", false)).toBe("Was ist das?\n\nKopierter Text:\n```\nconst x = 1\n```");
+    expect(withCopied("Erklär das", null, false)).toBe("Erklär das");
+    expect(withCopied("", "a ``` b", true)).toContain("~~~");
+  });
+});

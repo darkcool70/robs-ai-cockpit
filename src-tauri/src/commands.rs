@@ -1878,7 +1878,7 @@ const SETTING_KEYS: &[&str] = &[
     "terminalFontFamily", "indexIntervalSec", "defaultLayout", "orchestration",
     "autoContinueDefault", "autoContinueMessage", "autoContinueRetryMin", "autoFailover",
     "notifyOnWaiting", "defaultAutonomy", "defaultProjectId",
-    "uiLanguage", "autoUpdate", "voiceEnabled", "voiceModel", "voiceLanguage", "voiceMode", "voiceHotkeyFocused", "voiceStopHotkey", "voiceAutoSend", "voiceStopOnSilence", "voiceSilenceMs",
+    "uiLanguage", "autoUpdate", "barSpeak", "voiceEnabled", "voiceModel", "voiceLanguage", "voiceMode", "voiceHotkeyFocused", "voiceStopHotkey", "voiceAutoSend", "voiceStopOnSilence", "voiceSilenceMs",
     "voiceVocabulary", "voiceDevice", "activityDetails", "editorCommand", "notifyPopup", "notifySound",
     "notifyWhen", "voiceSounds", "notifyTimeoutSec", "maxPanes", "whenFull", "voicePaneModifier",
     "voicePickWhileRecording", "voiceTargetDefault", "contextWarnPercent", "conflictWarn", "pushUrl",
@@ -2078,6 +2078,60 @@ pub fn bar_hide(app: AppHandle) -> AppResult<()> {
 #[tauri::command(async)]
 pub fn bar_layout(app: AppHandle, width: f64, height: f64) -> AppResult<()> {
     crate::chatbar::layout(&app, width, height)
+}
+
+/// What the clipboard holds for the bar (AL.13): its change counter, copied text (at most 8000
+/// characters, with the full length) and whether a picture is there.
+#[tauri::command(async)]
+pub fn bar_clipboard() -> AppResult<Value> {
+    let text = crate::clip::text().filter(|t| !t.trim().is_empty());
+    let chars = text.as_ref().map(|t| t.chars().count()).unwrap_or(0);
+    Ok(json!({
+        "seq": crate::clip::seq(),
+        "text": text.map(|t| t.chars().take(8000).collect::<String>()),
+        "chars": chars,
+        "image": crate::clip::has_image(),
+    }))
+}
+
+/// The clipboard's picture as a PNG file to attach; its path.
+#[tauri::command(async)]
+pub fn bar_clipboard_image() -> AppResult<String> {
+    let png = crate::clip::image_png().ok_or_else(|| AppError::invalid("no picture in the clipboard"))?;
+    let dir = std::env::temp_dir().join("robs-cockpit-bar");
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join(format!("ausschnitt-{}.png", chrono::Local::now().format("%Y%m%d-%H%M%S")));
+    std::fs::write(&path, png)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// A part of the screen: the bar steps aside, Windows' snipping tool opens; once a new picture is
+/// in the clipboard (or after 90 s) the bar comes back and hears `bar-snipped` (true = picture).
+#[tauri::command(async)]
+pub fn bar_snip(app: AppHandle) -> AppResult<()> {
+    crate::chatbar::hide(&app)?;
+    let before = crate::clip::seq();
+    std::process::Command::new("explorer.exe").arg("ms-screenclip:").spawn()?;
+    std::thread::spawn(move || {
+        let mut got = false;
+        for _ in 0..300 {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            if crate::clip::seq() != before && crate::clip::has_image() {
+                got = true;
+                break;
+            }
+        }
+        let _ = crate::chatbar::show(&app, true);
+        let _ = app.emit_to(crate::chatbar::LABEL, "bar-snipped", got);
+    });
+    Ok(())
+}
+
+/// Paste an answer into the program that was in front before the bar (the bar hides first).
+#[tauri::command(async)]
+pub fn bar_paste(app: AppHandle, text: String) -> AppResult<bool> {
+    crate::chatbar::hide(&app)?;
+    Ok(crate::clip::paste_before(&text))
 }
 
 /// The folder chats run in (`~/.ai-cockpit/chat`), made on first use: a chat is a CLI

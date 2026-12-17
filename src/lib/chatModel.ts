@@ -175,6 +175,24 @@ export function chatNotice(notice: string | null | undefined, en = false): { tex
 }
 
 /** Plain text for reading aloud: no code blocks, no markdown marks. */
+/** A short spoken answer for the quick-chat bar (AL.13): its first two sentences, at most about
+ *  280 characters, cut at a word. */
+export function shortSpoken(text: string): string {
+  const s = speakable(text);
+  const two = s.match(/^(.+?[.!?])(\s+.+?[.!?])?(\s|$)/)?.[0]?.trim() ?? s;
+  if (two.length <= 280) return two;
+  const cut = two.slice(0, 280);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 200))} …`;
+}
+
+/** The message for a question with copied text along (AL.13); no question → "Was ist das?". */
+export function withCopied(question: string, copied: string | null, en: boolean): string {
+  const q = question.trim() || (en ? "What is this?" : "Was ist das?");
+  if (!copied?.trim()) return q;
+  const fence = copied.includes("```") ? "~~~" : "```";
+  return `${q}\n\n${en ? "Copied text:" : "Kopierter Text:"}\n${fence}\n${copied.trim()}\n${fence}`;
+}
+
 export function speakable(text: string): string {
   return text
     .replace(/```[\s\S]*?```/g, " ")

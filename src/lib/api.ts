@@ -837,6 +837,10 @@ export const api = {
   updateApply: (exe: string) => invoke<void>("update_apply", { exe }),
   releaseUpdateCheck: (auto = false) => invoke<{ current: string; update: ReleaseUpdate | null }>("release_update_check", { auto }),
   releaseUpdateInstall: () => invoke<void>("release_update_install"),
+  barClipboard: () => invoke<{ seq: number; text: string | null; chars: number; image: boolean }>("bar_clipboard"),
+  barClipboardImage: () => invoke<string>("bar_clipboard_image"),
+  barSnip: () => invoke<void>("bar_snip"),
+  barPaste: (text: string) => invoke<boolean>("bar_paste", { text }),
 
   settingsGet: () => invoke<Record<string, unknown>>("settings_get"),
   settingsSet: (key: string, value: unknown) => invoke<void>("settings_set", { key, value }),

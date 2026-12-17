@@ -6,7 +6,7 @@ import { create } from "zustand";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { api, errMsg, type TimelineItem } from "./api";
 import { useApp } from "../store";
-import { arrived, chatAccount, chatMessages, chatModelFor, chatNotice, chatStyle, readPrefs, readThreads, speakable, titleFrom, withFiles, withStyle, type ChatMsg, type Thread } from "./chatModel";
+import { arrived, chatAccount, chatMessages, chatModelFor, chatNotice, chatStyle, readPrefs, readThreads, shortSpoken, speakable, titleFrom, withFiles, withStyle, type ChatMsg, type Thread } from "./chatModel";
 import { speak } from "./tts";
 import { markChatUsed } from "./onboarding";
 import { dictateToChat } from "./voice";
@@ -229,11 +229,18 @@ export interface BarState {
   dictating: boolean;
   en: boolean;
   theme: unknown;
+  /** answers to the bar are spoken short (AL.13) */
+  speak: boolean;
+  /** the conversations, newest first, for the bar's search */
+  threads: { id: string; title: string; at: number }[];
+  current: string | null;
 }
 
 export type BarAction =
   | { action: "hello" }
-  | { action: "send"; text: string }
+  | { action: "send"; text: string; files?: string[] }
+  | { action: "speak"; on: boolean }
+  | { action: "thread"; id: string }
   | { action: "new" }
   | { action: "stop" }
   | { action: "notice"; yes: boolean }
@@ -242,6 +249,8 @@ export type BarAction =
   | { action: "hide" };
 
 let barTimer: number | null = null;
+/** conversations whose next answer was asked for in the bar */
+const fromBar = new Set<string>();
 
 /** Tell the bar what to show (bundled: at most every 120 ms). */
 export function pushBar() {
@@ -262,6 +271,9 @@ export function pushBar() {
       dictating: st.voice.state !== "idle" && st.voice.target === "chat",
       en: en(),
       theme: st.settings.theme,
+      speak: st.settings.barSpeak === true,
+      threads: threads().slice().sort((a, b) => b.at - a.at).slice(0, 60).map((t) => ({ id: t.id, title: t.title, at: t.at })),
+      current: id,
     };
     void emitTo("bar", "chat-state", state).catch(() => {});
   }, 120);
@@ -296,6 +308,9 @@ export async function initChat() {
         const first = lastTurn[id] === undefined;
         lastTurn[id] = ended;
         if (!first && st.settings.chatSpeak === true && rt.lastMessage) speak(speakable(rt.lastMessage).slice(0, 900), { sessionId: id, name: chatName(), polite: true });
+        // an answer to the bar: short and spoken, when the bar's speaker is on (AL.13)
+        else if (!first && fromBar.has(id) && st.settings.barSpeak === true && rt.lastMessage) speak(shortSpoken(rt.lastMessage), { sessionId: id, name: chatName(), polite: true });
+        fromBar.delete(id);
       }
     }
     pushBar();
@@ -308,7 +323,13 @@ export async function initChat() {
         pushBar();
         break;
       case "send":
-        void send(a.text);
+        void send(a.text, a.files ?? []).then((ok) => { const id = useChat.getState().current; if (ok && id) fromBar.add(id); });
+        break;
+      case "speak":
+        void useApp.getState().setSetting("barSpeak", a.on).then(pushBar);
+        break;
+      case "thread":
+        openThread(a.id);
         break;
       case "new":
         newChat();
