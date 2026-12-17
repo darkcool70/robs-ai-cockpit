@@ -14,6 +14,8 @@ All notable changes to this project are documented here. The format follows
 - **Palette by hand (Pro):** add, change and remove colours on the palette card (Ctrl+Z undoes each step).
 - **Moodboard (Pro):** a new frame layout that packs pictures and cards as a wall, keeping each picture's shape; the command centre's design zone uses it. Mind maps are joined by real arrows; a card added to a mind map gets its arrow by itself.
 - **Empty board offers the command centre (Pro)** with one click.
+- **The command centre keeps its order (Pro):** every new card finds its zone by itself — named by the zone's title or id, next to a card in it, or by its kind (a task into the plan, a form into the open questions, a palette into design) — instead of opening new sections beside the frames; the first real card in a zone clears the template's placeholders.
+- **The live page remembers how it looked (Pro):** when the page looks different from the last picture, the card keeps it (the last five) and says “geändert 14:32”; the clock button shows the earlier looks on the card. A phone button shows the page 390 px wide, in its own phone layout.
 - **Drop files into the chat:** drag files from Explorer onto the chat view; they become attachments of the next message.
 - `scripts/check-free.mjs`: runs the CI of the open-source edition (without `./pro`) locally before a tag.
 
@@ -24,6 +26,7 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 - The reading-size preview at far zoom stays inside the board (it stuck out on the left).
 - The two-finger hint goes away after the first scroll or pan, or by itself after 20 seconds.
+- **A live page leaves its picture on the card again (Pro):** the picture shown while the page steps aside (a menu over it, zooming, another board) was never taken — the card said “Seite lädt …” instead.
 
 ## [0.5.0] - 2026-12-16
 
