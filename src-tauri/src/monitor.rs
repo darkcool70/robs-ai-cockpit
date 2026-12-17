@@ -662,11 +662,9 @@ fn apply_activity(rt: &mut Runtime, a: crate::activity::Activity) {
         }
         _ => {}
     }
-    // Reads and searches would drown the timeline; the live view still shows them.
+    // Reads and searches would drown the timeline: kept as "look", for the agent's trail only (plan 2.2)
     let noisy = a.kind == "tool" && (a.text.starts_with("Reading ") || a.text.starts_with("Searching ") || a.text == "Updating the todo list");
-    if !noisy {
-        rt.new_activity.push(a);
-    }
+    rt.new_activity.push(if noisy { crate::activity::Activity { kind: "look".into(), ..a } } else { a });
 }
 
 fn claude_activity(rt: &mut Runtime, v: &Value, event: &str, ts: i64) {
@@ -1675,7 +1673,8 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
             let _ = crate::activity::insert(&conn, id, a);
         }
         drop(conn);
-        for (id, a) in new_activity {
+        // (looks stay out of the live list: the trail reads them from the table)
+        for (id, a) in new_activity.into_iter().filter(|(_, a)| a.kind != "look") {
             let _ = app.emit("session-activity", serde_json::json!({ "id": id, "activity": a }));
         }
     }

@@ -380,6 +380,7 @@ pub fn run() {
             commands::chat_dir,
             commands::activity_recent_files,
             commands::activity_timeline,
+            commands::activity_trail,
             commands::file_open,
             commands::file_diff,
             commands::automation_list,

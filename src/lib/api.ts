@@ -336,7 +336,7 @@ export interface Template {
   sort: number;
 }
 
-export type ActivityKind = "prompt" | "tool" | "file" | "done" | "limit" | "continue" | "loop" | "input" | "start" | "exit" | "error";
+export type ActivityKind = "prompt" | "tool" | "file" | "done" | "limit" | "continue" | "loop" | "input" | "start" | "exit" | "error" | "look";
 
 export interface Activity {
   ts: number;
@@ -866,6 +866,8 @@ export const api = {
   focusMain: () => invoke<void>("focus_main"),
   recentFiles: (limit = 100, sessionId?: string) => invoke<RecentFile[]>("activity_recent_files", { limit, sessionId }),
   timeline: (sessionId?: string, limit = 200) => invoke<TimelineItem[]>("activity_timeline", { sessionId, limit }),
+  /** All one session did since `since`, reads and searches ("look") too, oldest first (the agent's trail). */
+  activityTrail: (sessionId: string, since?: number, limit = 2000) => invoke<Activity[]>("activity_trail", { sessionId, since, limit }),
   fileOpen: (path: string) => invoke<void>("file_open", { path }),
   fileDiff: (path: string) => invoke<{ kind: "diff" | "new" | "unchanged"; text: string }>("file_diff", { path }),
   automationList: (sessionId?: string) => invoke<Automation[]>("automation_list", { sessionId }),

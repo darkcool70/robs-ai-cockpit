@@ -458,7 +458,7 @@ pub struct TimelineItem {
 pub fn timeline(c: &Connection, session: Option<&str>, limit: i64) -> AppResult<Vec<TimelineItem>> {
     let mut st = c.prepare(
         "SELECT a.session_id, a.ts, a.kind, a.text, a.file, s.name FROM activity a LEFT JOIN sessions s ON s.id=a.session_id
-         WHERE (?1 IS NULL OR a.session_id=?1) ORDER BY a.ts DESC, a.id DESC LIMIT ?2",
+         WHERE (?1 IS NULL OR a.session_id=?1) AND a.kind <> 'look' ORDER BY a.ts DESC, a.id DESC LIMIT ?2",
     )?;
     let rows = st
         .query_map(params![session, limit.clamp(1, 1000)], |r| {
@@ -468,6 +468,19 @@ pub fn timeline(c: &Connection, session: Option<&str>, limit: i64) -> AppResult<
                 activity: Activity { ts: r.get(1)?, kind: r.get(2)?, text: r.get(3)?, file: r.get(4)? },
             })
         })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+/// Everything one session did since `since`, reads and searches too, oldest first (the agent's trail,
+/// plan 2.2): the newest `limit` of it.
+pub fn trail(c: &Connection, session: &str, since: i64, limit: i64) -> AppResult<Vec<Activity>> {
+    let mut st = c.prepare(
+        "SELECT ts, kind, text, file FROM (SELECT id, ts, kind, text, file FROM activity WHERE session_id=?1 AND ts >= ?2
+         ORDER BY ts DESC, id DESC LIMIT ?3) ORDER BY ts, id",
+    )?;
+    let rows = st
+        .query_map(params![session, since, limit.clamp(1, 5000)], |r| Ok(Activity { ts: r.get(0)?, kind: r.get(1)?, text: r.get(2)?, file: r.get(3)? }))?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(rows)
 }
@@ -610,5 +623,12 @@ mod tests {
         assert_eq!(timeline(&c, Some("s1"), 10).unwrap()[0].activity.kind, "done");
         assert!(is_known_file(&c, "c:/w/b.ts"));
         assert!(!is_known_file(&c, "C:/Windows/system32/x.dll"));
+        // reads stay out of the timeline, the trail has them, oldest first and the newest `limit`
+        insert(&c, "s1", &Activity::new(5, "look", "Reading c.ts", None)).unwrap();
+        assert!(timeline(&c, Some("s1"), 10).unwrap().iter().all(|i| i.activity.kind != "look"));
+        let tr = trail(&c, "s1", 0, 10).unwrap();
+        assert_eq!(tr.iter().map(|a| a.ts).collect::<Vec<_>>(), vec![1, 2, 3, 4, 5]);
+        assert_eq!(trail(&c, "s1", 0, 2).unwrap().iter().map(|a| a.ts).collect::<Vec<_>>(), vec![4, 5]);
+        assert_eq!(trail(&c, "s1", 4, 10).unwrap().len(), 2);
     }
 }

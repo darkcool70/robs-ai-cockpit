@@ -2202,6 +2202,12 @@ pub fn activity_timeline(state: State<AppState>, session_id: Option<String>, lim
     crate::activity::timeline(&state.db.0.lock(), session_id.as_deref(), limit.unwrap_or(200))
 }
 
+/// The agent's trail (plan 2.2): all it did since `since`, reads and searches too, oldest first.
+#[tauri::command(async)]
+pub fn activity_trail(state: State<AppState>, session_id: String, since: Option<i64>, limit: Option<i64>) -> AppResult<Vec<crate::activity::Activity>> {
+    crate::activity::trail(&state.db.0.lock(), &session_id, since.unwrap_or(0), limit.unwrap_or(2000))
+}
+
 fn known_file(state: &AppState, path: &str) -> AppResult<PathBuf> {
     if !crate::activity::is_known_file(&state.db.0.lock(), path) {
         return Err(AppError::invalid("Only files touched by a session can be opened here"));
