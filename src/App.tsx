@@ -43,6 +43,8 @@ import { CloseGuard } from "./components/CloseGuard";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ResumeBanner } from "./components/ResumeBanner";
 import { UpdateBanner } from "./components/UpdateBanner";
+import { ApprovalCards } from "./components/ApprovalCards";
+import { startApprovals } from "./lib/approvals";
 import { startReleaseChecks } from "./lib/releaseUpdate";
 import { cx } from "./components/ui";
 import { api, errMsg } from "./lib/api";
@@ -123,6 +125,7 @@ export default function App() {
     init().catch((e) => useApp.getState().toast(`Startup failed: ${errMsg(e)}`, "error"));
     // a newer version on GitHub? (AL.12; never in debug builds on its own)
     startReleaseChecks();
+    startApprovals();
   }, [init]);
 
   // WebView2's zoom is on (tauri.conf.json), because only then does a touchpad pinch reach the page
@@ -185,6 +188,7 @@ export default function App() {
     <div className="flex h-full flex-col">
       <ResumeBanner />
       <UpdateBanner />
+      <ApprovalCards />
       <div className="min-h-0 flex-1">
         <Group orientation="horizontal">
           <Panel defaultSize={220} minSize={170} maxSize={380}>

@@ -461,6 +461,8 @@ fn handle(mut stream: TcpStream, db: &Db, runtimes: &Runtimes, keys: &Mutex<Acce
             let away = digest.lock().clone();
             let mut v = state_json(db, runtimes, shared.as_ref(), away.as_ref());
             v["role"] = json!("owner");
+            // permission requests waiting for an answer (plan 1.8) – only the owner may give it
+            v["approvals"] = json!(crate::approvals::pending());
             v["expires"] = json!(expires);
             respond(&mut stream, "200 OK", "application/json", v.to_string().as_bytes())
         }
@@ -474,6 +476,17 @@ fn handle(mut stream: TcpStream, db: &Db, runtimes: &Runtimes, keys: &Mutex<Acce
             match queue(runtimes, id, &text) {
                 Ok(()) => respond(&mut stream, "200 OK", "application/json", b"{\"ok\":true}"),
                 Err(e) => respond(&mut stream, "400 Bad Request", "application/json", json!({ "error": e.to_string() }).to_string().as_bytes()),
+            }
+        }
+        ("POST", "/api/decide") => {
+            let v: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+            let choice = v["choice"].as_str().and_then(crate::approvals::Choice::parse);
+            match (v["id"].as_u64(), choice) {
+                (Some(id), Some(c)) => {
+                    let ok = crate::approvals::decide(id, c, "phone");
+                    respond(&mut stream, "200 OK", "application/json", json!({ "ok": ok }).to_string().as_bytes())
+                }
+                _ => respond(&mut stream, "400 Bad Request", "application/json", b"{\"error\":\"id and choice\"}"),
             }
         }
         _ => respond(&mut stream, "404 Not Found", "text/plain", b"not found"),
@@ -578,6 +591,8 @@ function loadBoard(){const f=$('frame');if(f.dataset.ts===String(boardTs)){if(go
 let y=0;try{y=f.contentWindow.scrollY||0}catch(e){}
 f.onload=()=>{const a=goA;goA=null;if(a&&jump(a))return;try{f.contentWindow.scrollTo(0,y)}catch(e){}};f.dataset.ts=String(boardTs);f.src='/board?k='+k+'&t='+boardTs}
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>show(b.dataset.tab));
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-ask]');if(!b)return;b.disabled=true;
+const r=await fetch('/api/decide?k='+k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:Number(b.dataset.ask),choice:b.dataset.c})});if(await denied(r))return;load()});
 document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-a]');if(t)goTo(t.dataset.a)});
 $('opsend').onclick=()=>{const t=$('opmsg');if(opId&&t.value.trim())send(opId,t.value).then(()=>{t.value='';t.blur()})};
 const dline=l=>`<li${l.anchor?` class="go" data-a="${esc(l.anchor)}"`:''}><span class="dot ${esc(l.kind)}"></span><span>${esc(l.text)}</span>${l.anchor?'<span class="arr">›</span>':''}</li>`;
@@ -593,8 +608,12 @@ if(op)$('opmsg').placeholder='Nachricht an '+op.name+'…';if(tab==='board')load
 const list=d.sessions.sort((a,b)=>b.operator-a.operator||(b.status==='waiting-for-input')-(a.status==='waiting-for-input')||b.running-a.running);
 const focused=document.activeElement&&document.activeElement.dataset.id;
 const dg=d.digest;boardDigest(d.board?dg:null);
+const names=Object.fromEntries(d.sessions.map(s=>[s.id,s.name]));const risk={low:'liest nur',mid:'ändert etwas',high:'riskant'};
+const asks=(d.approvals||[]).map(a=>`<div class="card ask" style="border-color:${a.risk==='high'?'#f87171':'#e3b341'}"><div class="row"><span class="name">${esc(a.name||names[a.session]||'Agent')} möchte</span><span class="st">${risk[a.risk]||a.risk}</span></div>
+<div class="msg" style="color:#d6dde6">${esc(a.what)}${a.detail?'<br><span class="muted">'+esc(a.detail)+'</span>':''}</div>
+<div class="btns" style="flex-wrap:wrap"><button data-ask="${a.id}" data-c="once">Ja, einmal</button><button data-ask="${a.id}" data-c="session">Diese Sitzung</button><button data-ask="${a.id}" data-c="room">Immer hier</button><button data-ask="${a.id}" data-c="no" style="color:#f87171;border-color:#f8717199;background:#f8717122">Nein</button></div></div>`).join('');
 const away=dg&&dg.lines.length?`<div class="card away"><div class="row"><span class="name">Seit du weg bist</span><span class="muted">seit ${hm(dg.since)}</span></div><ul>${dg.lines.map(dline).join('')}</ul></div>`:'';
-$('list').innerHTML=away+(list.map(s=>`<div class="card ${s.status==='waiting-for-input'&&s.running?'wait':''} ${s.operator?'op':''}">
+$('list').innerHTML=asks+away+(list.map(s=>`<div class="card ${s.status==='waiting-for-input'&&s.running?'wait':''} ${s.operator?'op':''}">
 <div class="row"><span class="name">${esc(s.name)}</span>${s.operator?'<span class="badge">Operator</span>':''}<span class="st ${s.status}">${label[s.status]||s.status}</span></div>
 ${s.notice?`<div class="msg" style="color:#e3b341">${esc(s.notice)}</div>`:''}
 ${s.lastMessage?`<div class="msg">${esc(s.lastMessage)}</div>`:''}
@@ -672,6 +691,13 @@ mod tests {
         let body = r#"{"id":"nope","text":"hi"}"#;
         let sent = request(port, &format!("POST /api/send?k={key} HTTP/1.1\r\nContent-Length: {}\r\n\r\n{body}", body.len()));
         assert!(sent.starts_with("HTTP/1.1 400") && sent.contains("not running"));
+        // approvals from the phone (plan 1.8): waiting ones are listed, an answer to a gone one finds nothing
+        assert!(ok.contains("\"approvals\":["), "{ok}");
+        let body = r#"{"id":999999,"choice":"once"}"#;
+        let d = request(port, &format!("POST /api/decide?k={key} HTTP/1.1\r\nContent-Length: {}\r\n\r\n{body}", body.len()));
+        assert!(d.starts_with("HTTP/1.1 200") && d.contains("\"ok\":false"), "{d}");
+        let body = r#"{"id":1,"choice":"vielleicht"}"#;
+        assert!(request(port, &format!("POST /api/decide?k={key} HTTP/1.1\r\nContent-Length: {}\r\n\r\n{body}", body.len())).starts_with("HTTP/1.1 400"));
         // no board shared yet: a calm placeholder, and the state says so
         let none = request(port, &format!("GET /board?k={key} HTTP/1.1\r\n\r\n"));
         assert!(none.starts_with("HTTP/1.1 200") && none.contains("Noch kein Board"));

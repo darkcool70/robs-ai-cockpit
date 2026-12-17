@@ -10,7 +10,7 @@ import { PROVIDERS } from "../lib/providers";
 import { ProSettings } from "@pro/ProSettings";
 import { useT } from "../lib/lang";
 import { assistantName } from "../lib/mute";
-import { AppearanceSettings, ReleaseSettings, BudgetSettings, RemoteSettings, TestsSettings, UpdateSettings } from "./SettingsExtras";
+import { AppearanceSettings, ApprovalSettings, ReleaseSettings, BudgetSettings, RemoteSettings, TestsSettings, UpdateSettings } from "./SettingsExtras";
 
 let jump: string | null = null;
 
@@ -160,6 +160,7 @@ export function SettingsView() {
         </Card>
 
         <ReleaseSettings settings={settings} put={put} />
+        <ApprovalSettings settings={settings} put={put} />
 
         <UpdateSettings />
 

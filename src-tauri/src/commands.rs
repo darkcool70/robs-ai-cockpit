@@ -775,7 +775,9 @@ fn start_inner(app: &AppHandle, state: &AppState, id: &str, cols: u16, rows: u16
     let hook_bus = if hooks && setting_bool(&state.db, "claudeHttpHooks", true) && sink::supports_http_hooks(
         state.clis.lock().iter().find(|c| c.provider == provider.as_str()).and_then(|c| c.version.clone()).as_deref(),
     ) {
-        crate::mcp::get().hook_route(id, run_dir.clone(), details).ok()
+        // approvals as cards (plan 1.8): its permission requests wait for the user's answer
+        let approvals = setting_bool(&state.db, "approvalCards", true).then(|| crate::mcp::Approvals { name: s.name.clone(), room: s.cwd.clone(), wait: std::time::Duration::from_secs(approval_wait_secs(&state.db)) });
+        crate::mcp::get().hook_route_with(id, run_dir.clone(), details, approvals).ok()
     } else {
         None
     };
@@ -783,6 +785,12 @@ fn start_inner(app: &AppHandle, state: &AppState, id: &str, cols: u16, rows: u16
         let exe = std::env::current_exe()?;
         let mut settings = sink::claude_session_settings(&exe, &run_dir, statusline, details, stop_failure, hook_bus.as_ref().map(|h| h.url.as_str()));
         settings["crossSessionInbound"] = sink::cross_session_inbound(setting_str(&state.db, "claudeCrossSession").as_deref()).into();
+        // the request waits up to the deadline for the user: the CLI must wait a little longer
+        if hook_bus.is_some() && setting_bool(&state.db, "approvalCards", true) {
+            if let Some(h) = settings.pointer_mut(&format!("/hooks/{}/0/hooks/0", sink::PERMISSION_EVENT)) {
+                h["timeout"] = json!(approval_wait_secs(&state.db) + 30);
+            }
+        }
         if let Some(allow) = sink::session_permissions(cockpit_tools, s.options.web_free || s.options.web_search_free, s.options.web_free) {
             settings["permissions"] = allow;
         }
@@ -895,6 +903,7 @@ pub fn session_start(app: AppHandle, state: State<AppState>, id: String, cols: u
 }
 
 fn stop_inner(state: &AppState, id: &str) {
+    crate::approvals::session_ended(id);
     if let Some(rt) = state.runtimes.lock().get_mut(id) {
         rt.stopped_by_user = true;
     }
@@ -1878,7 +1887,7 @@ const SETTING_KEYS: &[&str] = &[
     "terminalFontFamily", "indexIntervalSec", "defaultLayout", "orchestration",
     "autoContinueDefault", "autoContinueMessage", "autoContinueRetryMin", "autoFailover",
     "notifyOnWaiting", "defaultAutonomy", "defaultProjectId",
-    "uiLanguage", "autoUpdate", "barSpeak", "voiceEnabled", "voiceModel", "voiceLanguage", "voiceMode", "voiceHotkeyFocused", "voiceStopHotkey", "voiceAutoSend", "voiceStopOnSilence", "voiceSilenceMs",
+    "uiLanguage", "autoUpdate", "approvalCards", "approvalWaitMin", "barSpeak", "voiceEnabled", "voiceModel", "voiceLanguage", "voiceMode", "voiceHotkeyFocused", "voiceStopHotkey", "voiceAutoSend", "voiceStopOnSilence", "voiceSilenceMs",
     "voiceVocabulary", "voiceDevice", "activityDetails", "editorCommand", "notifyPopup", "notifySound",
     "notifyWhen", "voiceSounds", "notifyTimeoutSec", "maxPanes", "whenFull", "voicePaneModifier",
     "voicePickWhileRecording", "voiceTargetDefault", "contextWarnPercent", "conflictWarn", "pushUrl",
@@ -2125,6 +2134,42 @@ pub fn bar_snip(app: AppHandle) -> AppResult<()> {
         let _ = app.emit_to(crate::chatbar::LABEL, "bar-snipped", got);
     });
     Ok(())
+}
+
+/// How long a permission request waits for the user (setting `approvalWaitMin`, minutes, default 10;
+/// at least 3 s – the tests use a fraction of a minute – at most an hour).
+fn approval_wait_secs(db: &Db) -> u64 {
+    let v = store::get_setting(&db.0.lock(), "approvalWaitMin").ok().flatten();
+    let min = v.and_then(|v| v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))).unwrap_or(10.0);
+    ((min.clamp(0.0, 60.0) * 60.0).round() as u64).max(3)
+}
+
+/// The permission requests waiting for the user (plan 1.8).
+#[tauri::command]
+pub fn approvals_pending() -> Vec<crate::approvals::Ask> {
+    crate::approvals::pending()
+}
+
+/// The user's answer: once · session · room · no. False: already answered elsewhere.
+#[tauri::command]
+pub fn approval_decide(id: u64, choice: String, by: Option<String>) -> AppResult<bool> {
+    let c = crate::approvals::Choice::parse(&choice).ok_or_else(|| AppError::invalid(format!("unknown choice {choice}")))?;
+    Ok(crate::approvals::decide(id, c, by.as_deref().unwrap_or("card")))
+}
+
+#[tauri::command]
+pub fn approval_rules(room: String) -> Vec<String> {
+    crate::approvals::rules_of(&room)
+}
+
+#[tauri::command]
+pub fn approval_rules_all() -> std::collections::HashMap<String, Vec<String>> {
+    crate::approvals::all_rules()
+}
+
+#[tauri::command]
+pub fn approval_forget(room: String, rule: String) {
+    crate::approvals::forget_rule(&room, &rule)
 }
 
 /// Paste an answer into the program that was in front before the bar (the bar hides first).

@@ -54,6 +54,16 @@ pub struct Mcp {
 struct HookRoute {
     run_dir: PathBuf,
     details: bool,
+    /// permission requests wait for the user's answer (approvals.rs, plan 1.8): the room and how long
+    approvals: Option<Approvals>,
+}
+
+/// Where a session's permission requests go (approvals.rs): its name, its room (folder), how long they wait.
+#[derive(Debug, Clone)]
+pub struct Approvals {
+    pub name: String,
+    pub room: String,
+    pub wait: std::time::Duration,
 }
 
 /// What a session needs for HTTP hooks: the address and its token (given to the CLI in its
@@ -150,8 +160,13 @@ impl Mcp {
 
     /// Hook events of this session are taken at `/hook` and go to `run_dir/events.jsonl`.
     pub fn hook_route(&self, caller: &str, run_dir: PathBuf, details: bool) -> AppResult<HookAccess> {
+        self.hook_route_with(caller, run_dir, details, None)
+    }
+
+    /// The same, and its permission requests go to the approval broker (room = the session's folder).
+    pub fn hook_route_with(&self, caller: &str, run_dir: PathBuf, details: bool, approvals: Option<Approvals>) -> AppResult<HookAccess> {
         let access = self.issue_token(caller)?;
-        self.hooks.lock().insert(caller.to_string(), HookRoute { run_dir, details });
+        self.hooks.lock().insert(caller.to_string(), HookRoute { run_dir, details, approvals });
         Ok(HookAccess { url: access.url.trim_end_matches("/mcp").to_string() + "/hook", token: access.token })
     }
 
@@ -208,6 +223,15 @@ impl Mcp {
         if req.path == "/hook" && req.method == "POST" {
             // an empty 2xx answer: the CLI goes on as without the hook (observe only)
             return if self.take_hook(&caller, &req.body) {
+                // a permission request: held until the user decides (or a rule does); else empty – the CLI asks itself
+                let route = self.hooks.lock().get(&caller).cloned();
+                if let (Some(a), Ok(v)) = (route.and_then(|r| r.approvals), serde_json::from_slice::<Value>(&req.body)) {
+                    if v.get("hook_event_name").and_then(|e| e.as_str()) == Some(crate::sink::PERMISSION_EVENT) {
+                        if let Some(d) = crate::approvals::ask(&caller, &a.name, &a.room, &v, a.wait) {
+                            return respond(&mut stream, "200 OK", "application/json", crate::approvals::hook_answer(&d).to_string().as_bytes());
+                        }
+                    }
+                }
                 respond(&mut stream, "200 OK", "application/json", b"")
             } else {
                 respond(&mut stream, "404 Not Found", "text/plain", b"no hooks for this session")

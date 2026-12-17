@@ -1,6 +1,7 @@
 pub mod activity;
 pub mod release_update;
 pub mod clip;
+pub mod approvals;
 pub mod actors;
 pub mod automation;
 pub mod cli;
@@ -245,6 +246,22 @@ pub fn run() {
             let output_tx = commands::spawn_output_emitter(app.handle().clone());
             app.manage(AppState { db: db.clone(), pty: pty.clone(), runtimes: runtimes.clone(), clis: parking_lot::Mutex::new(clis), output_tx, lifecycle: parking_lot::Mutex::new(()), stt: stt.clone(), tts: tts.clone(), wake: wake.clone(), remote: Arc::new(remote::Remote::default()) });
             monitor::spawn_monitor(app.handle().clone(), db.clone(), pty.clone(), runtimes.clone());
+            {
+                use tauri::Emitter;
+                let h = app.handle().clone();
+                let audit_db = db.clone();
+                approvals::set_emitter(
+                    Arc::new(move |e: &str, v: serde_json::Value| {
+                        // every settled request in the audit log: what, whose, how decided (plan 1.8)
+                        if e == "approval-gone" {
+                            let by = v.get("by").and_then(|b| b.as_str()).unwrap_or("cockpit").to_string();
+                            let _ = store::audit(&audit_db.0.lock(), &by, "approval", &v);
+                        }
+                        let _ = h.emit(e, v);
+                    }),
+                    paths::root().join("approval-rules.json"),
+                );
+            }
             monitor::spawn_git_watch(app.handle().clone(), db.clone(), runtimes.clone());
             if let Err(e) = hud::create(app.handle()) {
                 eprintln!("{e}");
@@ -340,6 +357,11 @@ pub fn run() {
             commands::bar_clipboard_image,
             commands::bar_snip,
             commands::bar_paste,
+            commands::approvals_pending,
+            commands::approval_decide,
+            commands::approval_rules,
+            commands::approval_forget,
+            commands::approval_rules_all,
             release_update::release_update_install,
             commands::settings_get,
             commands::settings_set,

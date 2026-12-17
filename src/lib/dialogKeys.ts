@@ -3,6 +3,7 @@
 // So: find the options and the cursor, then move to the wanted answer and confirm.
 
 import { api } from "./api";
+import { answerApprovalOf } from "./approvals";
 
 const MARK = /^(\s*)([❯›>])\s+(\S.*)$/;
 const YES = /^(yes|ja|allow|trust|proceed|continue|accept)\b/i;
@@ -46,6 +47,8 @@ export function isTrustDialog(screen: string): boolean {
 /** Answer the dialog of session `id`: reads its screen, presses the keys one by one (a CLI reads a
  *  burst of keys as one), Enter / Esc when the screen shows no options it understands. */
 export async function answerDialog(id: string, yes: boolean): Promise<void> {
+  // the question waits at the approval broker (plan 1.8): no dialog on the screen, answer it there
+  if (answerApprovalOf(id, yes, "chat")) return;
   const screen = await api.ptyScreen(id).catch(() => "");
   const keys = dialogKeys(screen, yes) ?? [yes ? "\r" : "\x1b"];
   for (const [i, k] of keys.entries()) {

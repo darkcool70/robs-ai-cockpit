@@ -18,6 +18,7 @@ import { isNoise } from "./noise";
 import { isChatSession } from "./chatModel";
 import { cantAnswer, cantAnswerSpeech, continueLabel, failoverHooks, holdsMessages } from "./cantAnswer";
 import { uiEn } from "./uiLang";
+import { answerApprovalBySpeech } from "./approvals";
 
 // Ctrl+Alt+Space is often taken (IMEs, overlays); Alt+Shift+Space is free and clashes with no editor.
 export const DEFAULT_FOCUSED_HOTKEY = "Alt+Shift+Space";
@@ -992,6 +993,12 @@ export async function stopDictation(send = false) {
     if (speech) {
       logVoice({ heard: r.text, to: "Cockpit", what: `speech: ${speech}` });
       await applySpeechControl(speech, { sessionId: chosen, then: inTalk ? again : undefined });
+      return;
+    }
+    // „ja“ / „nein“ / „immer“ while an agent waits for an approval (plan 1.8)
+    if (r.text && commands && answerApprovalBySpeech(r.text)) {
+      logVoice({ heard: r.text, to: "Cockpit", what: "approval" });
+      if (inTalk) window.setTimeout(again, 200);
       return;
     }
     // the board's presentation ("weiter", "zurück", "tiefer") and other Pro commands

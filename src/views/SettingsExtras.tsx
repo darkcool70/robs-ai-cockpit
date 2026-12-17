@@ -374,6 +374,45 @@ export function ReleaseSettings({ settings, put }: { settings: Record<string, un
   );
 }
 
+/** Approvals as cards (plan 1.8): on / off, how long a request waits, the rules kept per room. */
+export function ApprovalSettings({ settings, put }: { settings: Record<string, unknown>; put: Put }) {
+  const { t } = useT();
+  const [rules, setRules] = useState<Record<string, string[]>>({});
+  const load = () => void api.approvalRulesAll().then(setRules).catch(() => {});
+  useEffect(load, []);
+  const wait = Number(settings.approvalWaitMin ?? 10) || 10;
+  const rooms = Object.entries(rules).filter(([, l]) => l.length);
+  return (
+    <Card className="space-y-2 p-3 text-[12.5px]">
+      <SectionTitle>{t("Freigaben", "Approvals")}</SectionTitle>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={settings.approvalCards !== false} onChange={(e) => void put("approvalCards", e.target.checked)} />
+        {t("Fragen der Agenten als Karte zeigen (J / N, Stimme, Handy) – gilt ab dem nächsten Start einer Sitzung", "Show the agents' questions as cards (Y / N, voice, phone) – from a session's next start")}
+      </label>
+      <label className="flex items-center gap-2">
+        {t("Ohne Antwort ablehnen nach", "Refuse without an answer after")}
+        <Select value={String(wait)} onChange={(e) => void put("approvalWaitMin", Number(e.target.value))}>
+          {[2, 5, 10, 20, 30, 60].map((m) => <option key={m} value={m}>{m} min</option>)}
+        </Select>
+      </label>
+      <div>
+        <div className="text-muted">{t("Immer erlaubt (je Raum)", "Always allowed (per room)")}</div>
+        {rooms.length === 0 && <div className="text-faint">{t("Noch nichts – „Immer in diesem Raum“ auf einer Karte merkt es sich hier.", "Nothing yet – „Always in this room“ on a card keeps it here.")}</div>}
+        {rooms.map(([room, list]) => (
+          <div key={room} className="mt-1">
+            <div className="truncate font-mono text-[11.5px] text-faint" title={room}>{room}</div>
+            <div className="flex flex-wrap gap-1">
+              {list.map((r) => (
+                <button key={r} className="rounded-full border border-line px-2 py-0.5 hover:border-err/60 hover:text-err" title={t("Vergessen", "Forget")} onClick={() => void api.approvalForget(room, r).then(load)}>{r} ×</button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 /** Light / dark theme. */
 export function AppearanceSettings({ settings, put }: { settings: Record<string, unknown>; put: Put }) {
   const { t } = useT();
