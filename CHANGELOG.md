@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-18
+
+### Added
+- **The Zentrale (Pro):** the assistants tab becomes the cockpit's headquarters. The dashboard (the operator's room with the board, chat, info and crew) stays its first view; above it a team bar shows everyone at work with a status ring and today's load. Further views: “Lage” (who waits for you, who works, who is free), “Postfach” and “Team”. A card per person shows their numbers (time at work, turns, files, cost, tests) and the boss buttons: command, note, pause/continue, look inside, more power.
+- **Status bubbles without disturbing (Pro):** rest on a face, hold it or press S for all: a short line of what each one does right now, read from what the cockpit already sees – nobody is interrupted and no quota is spent.
+- **Inbox (Pro):** agents ask you with `ask_boss` instead of stopping; questions with answer buttons wait in the Postfach, the answer reaches the agent after its current step. Notes for a working agent are held until its step ends and delivered once.
+- **Firms & projects on the left (Pro):** instead of a projects list plus a long session list, the sidebar shows your firms (project folders) with faces and who is waiting; a click opens the Zentrale of that firm. The full session list stays one click away, folded.
+- **Teams with a lead (Pro):** drag a person onto another to form a team led by the target, onto a team to join, onto free space to leave; Ctrl-click or a lasso picks several. Right-click: make lead, new team with the picked, rename, dissolve. Closed teams show the lead large and the members small, so the bar stays calm. A double-click jumps to the person's card on the board.
+- **“+ Member” creates many at once (Pro):** 1–12 agents with role, account, model, effort, an optional lead and an optional first task; they join the lead's team right away.
+- **Shared context and team settings (Pro):** a team note (up to 2000 characters) reaches every member once – when it changes or someone joins. A member's question goes to their lead first, who answers or passes it on to you. Per team: model, effort (taken over by new members) and a daily budget shown as a light.
+- **Agent card v2 and work trail (Pro):** the board's agent card shows signs of life (ring, current thought, tool, tasks, run time, cost, buttons) and a trail of dots per step with a time slider; tasks are handed out by dragging cards onto agents, onto “+ Agent” or onto “the operator splits it”.
+
+### Changed
+- **Update from the source folder keeps the edition:** a Pro cockpit builds Pro again (it refuses with a clear reason instead of quietly building the free edition), copies the database first (the five newest copies are kept) and leaves the previous version next to the new one as the way back. Chats and data in `~/.ai-cockpit` are never touched by an update.
+
 ## [0.7.0] - 2026-12-17
 
 ### Added
@@ -690,7 +705,8 @@ First public release.
 - Codex's "Update available" prompt now counts as a dialog: queued text is never typed into it
   (Enter there would run `npm install -g`), and the pane asks you to answer it.
 
-[Unreleased]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/darkcool70/robs-ai-cockpit/compare/v0.5.0...v0.5.1
