@@ -434,6 +434,16 @@ pub fn run() {
             #[cfg(feature = "pro")]
             pro::company::hq_day_add,
             #[cfg(feature = "pro")]
+            pro::company::hq_teams,
+            #[cfg(feature = "pro")]
+            pro::company::hq_team_create,
+            #[cfg(feature = "pro")]
+            pro::company::hq_team_update,
+            #[cfg(feature = "pro")]
+            pro::company::hq_team_delete,
+            #[cfg(feature = "pro")]
+            pro::company::hq_member_set,
+            #[cfg(feature = "pro")]
             pro::presenter::presenter_open,
             #[cfg(feature = "pro")]
             pro::presenter::presenter_close,

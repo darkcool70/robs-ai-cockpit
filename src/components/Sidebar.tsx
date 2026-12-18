@@ -1,5 +1,4 @@
-import { open } from "@tauri-apps/plugin-dialog";
-import { FolderPlus, History, LayoutGrid, Settings, Users, FolderOpen, Trash2, Gauge, KanbanSquare, GitPullRequestDraft, Building2, AudioLines, MessageCircle } from "lucide-react";
+import { FolderPlus, History, LayoutGrid, Settings, Users, FolderOpen, Trash2, Gauge, KanbanSquare, GitPullRequestDraft, Building2, AudioLines, MessageCircle, ChevronDown, ChevronRight } from "lucide-react";
 import { useApp, type View } from "../store";
 import { api } from "../lib/api";
 import { sessionDrag } from "../lib/drag";
@@ -9,6 +8,9 @@ import { assistantOf, moodOf } from "../lib/assistants";
 import { NAV_GROUPS, navOf, viewLabel } from "../lib/viewLabels";
 import logo from "../logo.png";
 import { uiEn } from "../lib/uiLang";
+import { useAddProject } from "../lib/addProject";
+import { FirmList } from "@pro/FirmList";
+import { useState } from "react";
 
 const ICON: Partial<Record<View, typeof LayoutGrid>> = {
   chat: MessageCircle,
@@ -29,28 +31,22 @@ export function Sidebar() {
   const view = useApp((s) => s.view);
   const lit = navOf(view);
   const setView = useApp((s) => s.setView);
-  const projects = useApp((s) => s.projects);
-  const active = useApp((s) => s.activeProjectId);
-  const selectProject = useApp((s) => s.selectProject);
-  const addProject = useApp((s) => s.addProject);
   const order = useApp((s) => s.order);
-  const sessions = useApp((s) => s.sessions);
-  const accounts = useApp((s) => s.accounts);
-  const panes = useApp((s) => s.panes);
-  const showSession = useApp((s) => s.showSession);
-  const refreshProjects = useApp((s) => s.refreshProjects);
+  // Pro: firms replace the project and session lists (the sessions stay one fold away)
+  // a hook is always called (rules of hooks), even where __PRO__ is a constant
+  const licenceOk = useApp((s) => s.pro?.state !== "expired");
+  const showFirms = __PRO__ && licenceOk;
+  const [allOpen, setAllOpen] = useState(() => localStorage.getItem("sidebar.allSessions") === "1");
+  const toggleAll = () => {
+    localStorage.setItem("sidebar.allSessions", allOpen ? "0" : "1");
+    setAllOpen(!allOpen);
+  };
   const waiting = useApp((s) => Object.values(s.sessions).filter((x) => x.kind === "agent" && x.runtime?.running && x.runtime.status === "waiting-for-input").length);
   const loopsRunning = useApp((s) => Object.values(s.sessions).filter((x) => x.runtime?.automation?.state === "running").length);
   const toReview = useApp((s) => s.tasks.filter((t) => t.status === "review").length);
-  const assistants = useApp((s) => s.assistants);
   const assistantsBusy = useApp((s) => s.assistants.filter((a) => a.sessionId && s.sessions[a.sessionId]?.runtime?.automation?.state === "running").length);
   const hqBadge = useApp((s) => s.hqBadge);
   const assistantsNeedYou = useApp((s) => s.assistants.filter((a) => a.sessionId && s.sessions[a.sessionId]?.runtime?.automation?.note?.startsWith("Needs you")).length);
-
-  const pick = async () => {
-    const dir = await open({ directory: true, multiple: false, title: t("Projektordner hinzufügen", "Add project directory") });
-    if (typeof dir === "string") await addProject(dir);
-  };
 
   return (
     <aside className="flex h-full w-full flex-col border-r border-line bg-panel">
@@ -101,6 +97,42 @@ export function Sidebar() {
         ])}
       </nav>
 
+      {showFirms ? (
+        <>
+          <FirmList />
+          <div className="flex min-h-0 flex-1 flex-col">
+            <button
+              data-all-sessions
+              data-open={allOpen ? "1" : "0"}
+              onClick={toggleAll}
+              className="flex items-center gap-1 px-3 pt-3 pb-1 text-left text-[10.5px] font-semibold tracking-wider text-faint uppercase hover:text-muted"
+            >
+              {allOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+              {t("Alle Sitzungen", "All sessions")} ({order.length})
+            </button>
+            {allOpen && <SessionList showHeader={false} />}
+          </div>
+        </>
+      ) : (
+        <>
+          <ProjectList />
+          <SessionList showHeader />
+        </>
+      )}
+    </aside>
+  );
+}
+
+function ProjectList() {
+  const en = useApp((s) => uiEn(s.settings));
+  const t = (de: string, english: string) => (en ? english : de);
+  const projects = useApp((s) => s.projects);
+  const active = useApp((s) => s.activeProjectId);
+  const selectProject = useApp((s) => s.selectProject);
+  const refreshProjects = useApp((s) => s.refreshProjects);
+  const pick = useAddProject();
+  return (
+    <>
       <div className="flex items-center justify-between px-3 pt-3 pb-1">
         <span className="text-[10.5px] font-semibold tracking-wider text-faint uppercase">{t("Projekte", "Projects")}</span>
         <IconButton title={t("Projektordner hinzufügen", "Add project directory")} onClick={pick}>
@@ -144,11 +176,27 @@ export function Sidebar() {
           </div>
         ))}
       </div>
+    </>
+  );
+}
 
-      <div className="flex items-center justify-between px-3 pt-3 pb-1">
-        <span className="text-[10.5px] font-semibold tracking-wider text-faint uppercase">{t("Sitzungen", "Sessions")}</span>
-        <span className="text-[10.5px] text-faint tabular">{order.length}</span>
-      </div>
+function SessionList({ showHeader }: { showHeader: boolean }) {
+  const en = useApp((s) => uiEn(s.settings));
+  const t = (de: string, english: string) => (en ? english : de);
+  const order = useApp((s) => s.order);
+  const sessions = useApp((s) => s.sessions);
+  const accounts = useApp((s) => s.accounts);
+  const panes = useApp((s) => s.panes);
+  const showSession = useApp((s) => s.showSession);
+  const assistants = useApp((s) => s.assistants);
+  return (
+    <>
+      {showHeader && (
+        <div className="flex items-center justify-between px-3 pt-3 pb-1">
+          <span className="text-[10.5px] font-semibold tracking-wider text-faint uppercase">{t("Sitzungen", "Sessions")}</span>
+          <span className="text-[10.5px] text-faint tabular">{order.length}</span>
+        </div>
+      )}
       <div className="flex-1 overflow-auto px-1.5 pb-2">
         {order.map((id) => {
           const s = sessions[id];
@@ -185,6 +233,6 @@ export function Sidebar() {
           );
         })}
       </div>
-    </aside>
+    </>
   );
 }
