@@ -827,6 +827,9 @@ export const api = {
   /** an exported deck (.pptx as base64) where the user chose to save it */
   saveOfficeFile: (path: string, data: string, open = true) => invoke<void>("save_office_file", { path, data, open }),
   taskMerge: (id: string) => invoke<MergeResult>("task_merge", { id }),
+  /** a note for a session at work: goes with its next hook (after a tool; urgent: also at Stop); false: no hook route */
+  hookNoteSet: (sessionId: string, ids: string[], text: string, atStop: boolean) => invoke<boolean>("hook_note_set", { sessionId, ids, text, atStop }),
+  hookNoteClear: (sessionId: string) => invoke<string[]>("hook_note_clear", { sessionId }),
   testsRun: (dir: string, command: string, timeoutSec?: number) => invoke<TestRun>("tests_run", { dir, command, timeoutSec }),
   pinsList: () => invoke<Pin[]>("pins_list"),
   pinSave: (pin: Partial<Pin> & { text: string }) => invoke<Pin>("pin_save", { pin: { id: "", projectId: null, sessionId: null, sessionName: null, note: null, createdAt: "", ...pin } }),

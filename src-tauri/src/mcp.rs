@@ -48,6 +48,29 @@ pub struct Mcp {
     /// session → where its hook events go (its run dir) and whether details are kept
     hooks: Mutex<HashMap<String, HookRoute>>,
     hook_write: Mutex<()>,
+    /// session → a note waiting for its next hook (delivery without interrupting, plan Z4.6)
+    notes: Mutex<HashMap<String, HookNote>>,
+    /// tells the UI which notes went out (event `hook-note-delivered`)
+    delivered: Mutex<Option<Arc<dyn Fn(&str, &[String]) + Send + Sync>>>,
+}
+
+/// A note for a session at work: it goes along with the answer to its next `PostToolUse` hook
+/// (`additionalContext`: the model reads it after the tool, nothing is typed, nothing stops); an
+/// urgent one also holds the turn once at `Stop` ("read this first").
+#[derive(Debug, Clone, PartialEq)]
+pub struct HookNote {
+    pub ids: Vec<String>,
+    pub text: String,
+    pub at_stop: bool,
+}
+
+/// The hook answer that carries a note, for this event; None: the note waits. Pure.
+pub fn note_answer(event: &str, note: &HookNote) -> Option<Value> {
+    match event {
+        "PostToolUse" => Some(json!({ "hookSpecificOutput": { "hookEventName": "PostToolUse", "additionalContext": note.text } })),
+        "Stop" if note.at_stop => Some(json!({ "decision": "block", "reason": note.text })),
+        _ => None,
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -100,6 +123,10 @@ pub struct McpCall {
 impl Mcp {
     /// The UI says which tools exist (and gives the handle to reach it). Starts the server once.
     pub fn register(&self, app: AppHandle, tools: Vec<Value>) -> AppResult<()> {
+        let handle = app.clone();
+        *self.delivered.lock() = Some(Arc::new(move |session: &str, ids: &[String]| {
+            let _ = handle.emit("hook-note-delivered", json!({ "session": session, "ids": ids }));
+        }));
         *self.to_ui.lock() = Some(Arc::new(move |c: &McpCall| app.emit("mcp-call", c).is_ok()));
         *self.tools.lock() = tools;
         self.ensure_started()?;
@@ -184,6 +211,34 @@ impl Mcp {
         true
     }
 
+    /// A note for this session's next hook (replaces one not yet delivered). false: the session has no
+    /// hook route (another CLI) – the caller then delivers otherwise.
+    pub fn hook_note(&self, caller: &str, note: HookNote) -> bool {
+        if !self.hooks.lock().contains_key(caller) {
+            return false;
+        }
+        self.notes.lock().insert(caller.to_string(), note);
+        true
+    }
+
+    /// Take back a note not delivered yet (the session went idle: it is typed instead); its ids.
+    pub fn hook_note_clear(&self, caller: &str) -> Vec<String> {
+        self.notes.lock().remove(caller).map(|n| n.ids).unwrap_or_default()
+    }
+
+    /// The answer to this hook event when a note waits for it (and the note is then gone).
+    fn note_for(&self, caller: &str, body: &[u8]) -> Option<Value> {
+        let event = serde_json::from_slice::<Value>(body).ok()?.get("hook_event_name")?.as_str()?.to_string();
+        let mut notes = self.notes.lock();
+        let answer = note_answer(&event, notes.get(caller)?)?;
+        let note = notes.remove(caller)?;
+        drop(notes);
+        if let Some(f) = self.delivered.lock().clone() {
+            f(caller, &note.ids);
+        }
+        Some(answer)
+    }
+
     /// Only these tools for this session (empty: all of them again). Set before the session starts.
     pub fn scope(&self, caller: &str, tools: &[String]) {
         let mut scopes = self.scopes.lock();
@@ -231,6 +286,9 @@ impl Mcp {
                             return respond(&mut stream, "200 OK", "application/json", crate::approvals::hook_answer(&d).to_string().as_bytes());
                         }
                     }
+                }
+                if let Some(answer) = self.note_for(&caller, &req.body) {
+                    return respond(&mut stream, "200 OK", "application/json", answer.to_string().as_bytes());
                 }
                 respond(&mut stream, "200 OK", "application/json", b"")
             } else {
@@ -391,6 +449,24 @@ pub fn claude_config(access: &McpAccess) -> Value {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_waiting_note_goes_with_the_next_tool_and_holds_stop_only_when_urgent() {
+        let n = HookNote { ids: vec!["a".into()], text: "📬 Kai: ja".into(), at_stop: false };
+        assert_eq!(note_answer("PostToolUse", &n).unwrap()["hookSpecificOutput"]["additionalContext"], json!("📬 Kai: ja"));
+        assert!(note_answer("Stop", &n).is_none());
+        assert!(note_answer("PreToolUse", &n).is_none());
+        let urgent = HookNote { at_stop: true, ..n };
+        assert_eq!(note_answer("Stop", &urgent).unwrap(), json!({ "decision": "block", "reason": "📬 Kai: ja" }));
+        let m = Mcp::default();
+        assert!(!m.hook_note("s1", urgent.clone()), "no hook route: not taken");
+        m.hooks.lock().insert("s1".into(), HookRoute { run_dir: std::env::temp_dir(), details: false, approvals: None });
+        assert!(m.hook_note("s1", urgent));
+        assert!(m.note_for("s1", br#"{"hook_event_name":"PreToolUse"}"#).is_none());
+        assert!(m.note_for("s1", br#"{"hook_event_name":"PostToolUse"}"#).is_some());
+        assert!(m.note_for("s1", br#"{"hook_event_name":"PostToolUse"}"#).is_none(), "delivered once");
+        assert!(m.hook_note_clear("s1").is_empty());
+    }
+
     use super::*;
 
     /// The server is one for the whole process: tests that set its tool list run one after another.

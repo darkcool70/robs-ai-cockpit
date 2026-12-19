@@ -338,6 +338,8 @@ pub fn run() {
             commands::save_text_file,
             commands::save_office_file,
             commands::task_merge,
+            commands::hook_note_set,
+            commands::hook_note_clear,
             commands::tests_run,
             commands::pins_list,
             commands::pin_save,

@@ -1727,6 +1727,19 @@ pub fn save_office_file(app: AppHandle, path: String, data: String, open: bool) 
     Ok(())
 }
 
+/// A note for a session at work, delivered with the answer to its next hook (plan Z4.6); false: no hook route.
+#[tauri::command]
+pub fn hook_note_set(session_id: String, ids: Vec<String>, text: String, at_stop: bool) -> bool {
+    let text: String = text.chars().take(8000).collect();
+    crate::mcp::get().hook_note(&session_id, crate::mcp::HookNote { ids, text, at_stop })
+}
+
+/// Take back a note not delivered yet; the ids it carried.
+#[tauri::command]
+pub fn hook_note_clear(session_id: String) -> Vec<String> {
+    crate::mcp::get().hook_note_clear(&session_id)
+}
+
 /// Merge a task's worktree branch back into its project.
 #[tauri::command(async)]
 pub fn task_merge(state: State<AppState>, id: String) -> AppResult<crate::extras::MergeResult> {
@@ -1918,7 +1931,7 @@ const SETTING_KEYS: &[&str] = &[
     // mute every spoken output / keep spoken answers short (speechControl.ts, mute.ts)
     "voiceMuted", "voiceBrief",
     // assistants, operator and board (Pro)
-    "assistantVoices", "hqProfiles", "operatorConfirm", "operatorReview", "planMaxAgents", "planMaxUsed", "operatorSpeaks", "boardAutoShare", "boardWheelZoom", "operatorMemory", "ambientOrb",
+    "assistantVoices", "hqProfiles", "hqMeetings", "operatorConfirm", "operatorReview", "planMaxAgents", "planMaxUsed", "operatorSpeaks", "boardAutoShare", "boardWheelZoom", "operatorMemory", "ambientOrb",
     // Atlas starts on the fast model instead of Sonnet when it has no model of its own ("Schnell starten")
     "atlasFastStart",
     // the operator's web without a prompt: "search" = WebSearch only, true = WebFetch too (off unless chosen)
