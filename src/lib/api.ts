@@ -71,6 +71,8 @@ export interface SessionOptions {
   webFree?: boolean;
   /** Claude: WebSearch alone without a permission prompt; opening a page still asks. */
   webSearchFree?: boolean;
+  /** Claude only: tools refused in this session (permissions.deny) */
+  deny?: string[];
 }
 
 export interface ProjectDefaults {

@@ -285,6 +285,9 @@ pub struct SessionOptions {
     pub web_free: bool,
     /// Claude only: WebSearch alone without a permission prompt; WebFetch still asks.
     pub web_search_free: bool,
+    /// Claude only: tools this session may not use (`permissions.deny` in its settings file, so
+    /// they are refused even in bypass mode), e.g. "WebFetch" or "Bash(git push:*)".
+    pub deny: Vec<String>,
 }
 
 pub const AUTONOMY_LEVELS: &[&str] = &["manual", "accept-edits", "plan", "auto", "full"];

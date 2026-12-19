@@ -794,6 +794,13 @@ fn start_inner(app: &AppHandle, state: &AppState, id: &str, cols: u16, rows: u16
         if let Some(allow) = sink::session_permissions(cockpit_tools, s.options.web_free || s.options.web_search_free, s.options.web_free) {
             settings["permissions"] = allow;
         }
+        let deny: Vec<&String> = s.options.deny.iter().filter(|d| !d.trim().is_empty()).collect();
+        if !deny.is_empty() {
+            if !settings["permissions"].is_object() {
+                settings["permissions"] = json!({});
+            }
+            settings["permissions"]["deny"] = json!(deny);
+        }
         let f = run_dir.join("settings.json");
         std::fs::write(&f, serde_json::to_vec_pretty(&settings)?)?;
         // Fresh event log for this run.
@@ -1911,7 +1918,7 @@ const SETTING_KEYS: &[&str] = &[
     // mute every spoken output / keep spoken answers short (speechControl.ts, mute.ts)
     "voiceMuted", "voiceBrief",
     // assistants, operator and board (Pro)
-    "assistantVoices", "operatorConfirm", "operatorReview", "planMaxAgents", "planMaxUsed", "operatorSpeaks", "boardAutoShare", "boardWheelZoom", "operatorMemory", "ambientOrb",
+    "assistantVoices", "hqProfiles", "operatorConfirm", "operatorReview", "planMaxAgents", "planMaxUsed", "operatorSpeaks", "boardAutoShare", "boardWheelZoom", "operatorMemory", "ambientOrb",
     // Atlas starts on the fast model instead of Sonnet when it has no model of its own ("Schnell starten")
     "atlasFastStart",
     // the operator's web without a prompt: "search" = WebSearch only, true = WebFetch too (off unless chosen)

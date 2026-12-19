@@ -444,6 +444,12 @@ pub fn run() {
             #[cfg(feature = "pro")]
             pro::company::hq_member_set,
             #[cfg(feature = "pro")]
+            pro::profile::hq_skills,
+            #[cfg(feature = "pro")]
+            pro::profile::hq_notes,
+            #[cfg(feature = "pro")]
+            pro::profile::hq_notes_add,
+            #[cfg(feature = "pro")]
             pro::presenter::presenter_open,
             #[cfg(feature = "pro")]
             pro::presenter::presenter_close,

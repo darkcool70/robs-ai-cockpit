@@ -21,7 +21,84 @@ export const PRESETS: Preset[] = [
   { id: "astro", label: "Astronaut", color: "#38bdf8" },
   { id: "knight", label: "Knight", color: "#e3b341" },
   { id: "ghost", label: "Ghost", color: "#c7d2fe" },
+  // calm people (plan Z2.3): hair and skin are their own, `color` is the clothing
+  { id: "p-short", label: "Short hair", color: "#6ea8fe" },
+  { id: "p-side", label: "Side parting", color: "#56c087" },
+  { id: "p-bob", label: "Bob", color: "#f472b6" },
+  { id: "p-long", label: "Long hair", color: "#a78bfa" },
+  { id: "p-bun", label: "Bun", color: "#f59e0b" },
+  { id: "p-tail", label: "Ponytail", color: "#22d3ee" },
+  { id: "p-curly", label: "Curls", color: "#fb7185" },
+  { id: "p-beard", label: "Beard", color: "#94a3b8" },
+  { id: "p-cap", label: "Cap", color: "#e5534b" },
+  { id: "p-phones", label: "Headphones", color: "#34d399" },
+  { id: "p-glasses", label: "Glasses", color: "#e3b341" },
+  { id: "p-beanie", label: "Beanie", color: "#38bdf8" },
 ];
+
+/** skin and hair of the calm people: [skin, hair] */
+const PEOPLE: Record<string, [string, string]> = {
+  "p-short": ["#f1c9a5", "#4a3426"],
+  "p-side": ["#c99a74", "#1f1a17"],
+  "p-bob": ["#f6d7bd", "#7a4a2a"],
+  "p-long": ["#8d5a3b", "#1c1512"],
+  "p-bun": ["#e8b98f", "#2b2320"],
+  "p-tail": ["#f3d0b0", "#c98b3a"],
+  "p-curly": ["#6f4630", "#1a1411"],
+  "p-beard": ["#e2b48c", "#6b4a33"],
+  "p-cap": ["#b97f57", "#2a211c"],
+  "p-phones": ["#f4cfae", "#9b9b9b"],
+  "p-glasses": ["#d6a47c", "#3b2a22"],
+  "p-beanie": ["#a86f4c", "#241b16"],
+};
+
+/** A calm person: shoulders in `color`, face, hair by style. */
+function Person({ id, color, mood }: { id: string; color: string; mood: Mood }): ReactNode {
+  const [skin, hair] = PEOPLE[id] ?? PEOPLE["p-short"];
+  const dark = "#2a211c";
+  const fringe = <path d="M26 50 Q26 26 50 26 Q74 26 74 50 Q70 36 50 35 Q31 36 26 50 Z" fill={hair} />;
+  const back: ReactNode =
+    id === "p-long" ? <path d="M21 52 Q21 22 50 22 Q79 22 79 52 L81 92 L19 92 Z" fill={hair} />
+    : id === "p-bob" ? <path d="M22 54 Q22 23 50 23 Q78 23 78 54 L78 74 Q72 78 66 74 L34 74 Q28 78 22 74 Z" fill={hair} />
+    : id === "p-tail" ? <ellipse cx="77" cy="50" rx="7" ry="15" fill={hair} />
+    : id === "p-bun" ? <circle cx="50" cy="20" r="9" fill={hair} />
+    : null;
+  const front: ReactNode =
+    id === "p-side" || id === "p-glasses" ? <path d="M25 52 Q23 25 52 25 Q77 27 75 50 Q66 34 40 39 Q30 42 25 52 Z" fill={hair} />
+    : id === "p-curly" ? <g fill={hair}>{[[28, 44], [33, 33], [42, 27], [52, 25], [62, 28], [70, 35], [74, 45]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r="8.5" />)}</g>
+    : id === "p-cap" ? <><path d="M25 47 Q25 23 50 23 Q75 23 75 47 Z" fill={color} /><path d="M52 44 L88 46 Q88 51 78 51 L52 48 Z" fill={color} opacity="0.85" /></>
+    : id === "p-beanie" ? <><path d="M25 48 Q25 19 50 19 Q75 19 75 48 Z" fill={color} /><rect x="23" y="41" width="54" height="9" rx="4.5" fill={color} opacity="0.8" /><circle cx="50" cy="16" r="5" fill={color} /></>
+    : fringe;
+  return (
+    <>
+      {back}
+      <path d="M16 100 Q18 82 50 80 Q82 82 84 100 Z" fill={color} />
+      <rect x="44" y="74" width="12" height="9" rx="3" fill={skin} />
+      <ellipse cx="26" cy="57" rx="4" ry="6" fill={skin} />
+      <ellipse cx="74" cy="57" rx="4" ry="6" fill={skin} />
+      <ellipse cx="50" cy="55" rx="24" ry="27" fill={skin} />
+      {id === "p-beard" && <path d="M27 58 Q29 84 50 86 Q71 84 73 58 Q66 72 50 72 Q34 72 27 58 Z" fill={hair} />}
+      {front}
+      {id === "p-phones" && (
+        <g>
+          <path d="M23 54 Q23 22 50 22 Q77 22 77 54" stroke="#2b2f36" strokeWidth="4" fill="none" />
+          <rect x="17" y="48" width="9" height="16" rx="4" fill={color} />
+          <rect x="74" y="48" width="9" height="16" rx="4" fill={color} />
+        </g>
+      )}
+      <Eyes y={56} gap={10} r={3.6} fill={dark} mood={mood} />
+      {id === "p-glasses" && (
+        <g stroke="#2b2f36" strokeWidth="2" fill="none">
+          <circle cx="40" cy="56" r="7.5" />
+          <circle cx="60" cy="56" r="7.5" />
+          <path d="M47.5 56 L52.5 56" />
+        </g>
+      )}
+      <g transform="translate(0 2)"><Mouth mood={mood} color={id === "p-beard" ? "#f4e3d3" : dark} /></g>
+      <Cheeks y={64} />
+    </>
+  );
+}
 
 export const presetOf = (avatar: string | null | undefined): Preset | undefined =>
   avatar?.startsWith("preset:") ? PRESETS.find((p) => p.id === avatar.slice(7)) : undefined;
@@ -70,6 +147,7 @@ function Cheeks({ y = 62 }: { y?: number }) {
 
 function Character({ id, color, mood }: { id: string; color: string; mood: Mood }): ReactNode {
   const dark = "#11151a";
+  if (id.startsWith("p-")) return <Person id={id} color={color} mood={mood} />;
   switch (id) {
     case "robot":
       return (
