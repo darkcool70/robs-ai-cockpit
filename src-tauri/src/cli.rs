@@ -389,9 +389,13 @@ fn base_env(account: &AccountEnv) -> (Vec<(String, String)>, Vec<String>) {
 /// The lone `@` (cmd's "do not echo") keeps the quotes: when what follows `/c` starts with a quote,
 /// cmd drops the first and the last one – a shim in a folder with a space plus any other argument
 /// with a space (a session's name) was then "not found", and the session ended at once.
-fn wrap_program(binary: &str, args: Vec<String>) -> (String, Vec<String>) {
+fn is_shim(binary: &str) -> bool {
     let lower = binary.to_lowercase();
-    if cfg!(windows) && (lower.ends_with(".cmd") || lower.ends_with(".bat")) {
+    cfg!(windows) && (lower.ends_with(".cmd") || lower.ends_with(".bat"))
+}
+
+fn wrap_program(binary: &str, args: Vec<String>) -> (String, Vec<String>) {
+    if is_shim(binary) {
         let mut a = vec!["/d".to_string(), "/c".to_string(), "@".to_string(), binary.to_string()];
         a.extend(args);
         ("cmd.exe".to_string(), a)
@@ -446,7 +450,10 @@ pub fn build_agent_command(l: &AgentLaunch) -> LaunchSpec {
             }
             if let Some(p) = opt(&o.append_system_prompt) {
                 // Windows caps a command line at 32 767 characters: a long persona goes through a file.
-                match (p.len() > INLINE_PROMPT_MAX).then(|| prompt_file(p)).flatten() {
+                // So does one with line breaks for a .cmd shim (npm installs): cmd.exe ends the command
+                // at the first line break, and every flag after the prompt (MCP, name …) was lost.
+                let file = p.len() > INLINE_PROMPT_MAX || (p.contains('\n') && is_shim(l.binary));
+                match file.then(|| prompt_file(p)).flatten() {
                     Some(f) => {
                         args.push("--append-system-prompt-file".into());
                         args.push(f.to_string_lossy().into_owned());
@@ -947,6 +954,17 @@ mod tests {
         });
         assert_eq!(spec.args[0], "--append-system-prompt-file");
         assert_eq!(std::fs::read_to_string(&spec.args[1]).unwrap(), long);
+        // several lines for a .cmd shim: a file too (cmd.exe would end the command at the line break)
+        let lines = SessionOptions { append_system_prompt: Some("Erste Zeile\nZweite Zeile".into()), ..Default::default() };
+        let launch = |binary| build_agent_command(&AgentLaunch {
+            binary, account: claude_acc("/p/a"), cwd: "/w", mode: SessionMode::New { session_id: None },
+            model: None, display_name: None, settings_file: None, options: &lines, extra_args: &[],
+        });
+        let first = |s: &LaunchSpec| s.args.iter().find(|a| a.starts_with("--append")).cloned();
+        assert_eq!(first(&launch("claude")).as_deref(), Some("--append-system-prompt"));
+        if cfg!(windows) {
+            assert!(launch(r"C:\npm\claude.cmd").args.iter().any(|a| a == "--append-system-prompt-file"));
+        }
     }
 
     #[test]

@@ -450,6 +450,14 @@ pub fn run() {
             #[cfg(feature = "pro")]
             pro::profile::hq_notes_add,
             #[cfg(feature = "pro")]
+            pro::missions::hq_missions,
+            #[cfg(feature = "pro")]
+            pro::missions::hq_mission_save,
+            #[cfg(feature = "pro")]
+            pro::missions::hq_mission_delete,
+            #[cfg(feature = "pro")]
+            pro::missions::hq_mission_shift,
+            #[cfg(feature = "pro")]
             pro::presenter::presenter_open,
             #[cfg(feature = "pro")]
             pro::presenter::presenter_close,
