@@ -262,6 +262,14 @@ pub fn run() {
                     paths::root().join("approval-rules.json"),
                 );
             }
+            {
+                // an answer from the phone to a question of the team: the cockpit delivers it (Pro)
+                use tauri::Emitter;
+                let h = app.handle().clone();
+                app.state::<AppState>().remote.on_hq_answer(Arc::new(move |id: &str, answer: &str| {
+                    let _ = h.emit("hq-phone-answer", serde_json::json!({ "id": id, "answer": answer }));
+                }));
+            }
             monitor::spawn_git_watch(app.handle().clone(), db.clone(), runtimes.clone());
             if let Err(e) = hud::create(app.handle()) {
                 eprintln!("{e}");
@@ -351,6 +359,7 @@ pub fn run() {
             commands::remote_status,
             commands::remote_share_board,
             commands::remote_share_digest,
+            commands::remote_share_hq,
             commands::update_info,
             commands::update_start,
             commands::update_apply,

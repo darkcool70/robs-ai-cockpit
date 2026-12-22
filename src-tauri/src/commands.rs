@@ -1846,6 +1846,12 @@ pub fn remote_share_digest(state: State<AppState>, since: u64, lines: Vec<crate:
     state.remote.share_digest(since, lines)
 }
 
+/// The team strip and the waiting questions for the phone page (Pro). Ignored while the remote is off.
+#[tauri::command(async)]
+pub fn remote_share_hq(state: State<AppState>, hq: crate::remote::PhoneHq) -> bool {
+    state.remote.share_hq(hq)
+}
+
 #[tauri::command(async)]
 pub fn update_info(fetch: Option<bool>) -> crate::update::UpdateInfo {
     crate::update::info(fetch.unwrap_or(false))
@@ -1931,7 +1937,7 @@ const SETTING_KEYS: &[&str] = &[
     // mute every spoken output / keep spoken answers short (speechControl.ts, mute.ts)
     "voiceMuted", "voiceBrief",
     // assistants, operator and board (Pro)
-    "assistantVoices", "hqProfiles", "hqMeetings", "hqFirm", "operatorConfirm", "operatorReview", "planMaxAgents", "planMaxUsed", "operatorSpeaks", "boardAutoShare", "boardWheelZoom", "operatorMemory", "ambientOrb",
+    "assistantVoices", "hqProfiles", "hqMeetings", "hqFirm", "hqDay", "operatorConfirm", "operatorReview", "planMaxAgents", "planMaxUsed", "operatorSpeaks", "boardAutoShare", "boardWheelZoom", "operatorMemory", "ambientOrb",
     // Atlas starts on the fast model instead of Sonnet when it has no model of its own ("Schnell starten")
     "atlasFastStart",
     // the operator's web without a prompt: "search" = WebSearch only, true = WebFetch too (off unless chosen)

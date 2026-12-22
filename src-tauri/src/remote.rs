@@ -35,6 +35,8 @@ pub struct Remote {
     board: Arc<Mutex<Option<SharedBoard>>>,
     /// "Seit du weg bist": what happened since you left the cockpit (Pro), while you are away.
     digest: Arc<Mutex<Option<AwayDigest>>>,
+    /// The team and its questions to you (Pro), and who takes an answer given on the phone.
+    hq: Arc<HqShare>,
     /// Who may ask: the owner's key and the optional view-only key, each with its expiry.
     access: Arc<Mutex<Access>>,
 }
@@ -131,6 +133,61 @@ pub struct AwayDigest {
     pub lines: Vec<AwayLine>,
 }
 
+/// Someone of the team on the phone: the name, the ring's word, one status line.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PhonePerson {
+    pub name: String,
+    pub ring: String,
+    pub line: String,
+}
+
+/// A question of the team that waits for the owner.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PhoneQuestion {
+    pub id: String,
+    pub from: String,
+    pub text: String,
+    #[serde(default)]
+    pub options: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PhoneHq {
+    pub people: Vec<PhonePerson>,
+    pub questions: Vec<PhoneQuestion>,
+}
+
+type HqAnswer = Arc<dyn Fn(&str, &str) + Send + Sync>;
+
+#[derive(Default)]
+struct HqShare {
+    data: Mutex<Option<PhoneHq>>,
+    answer: Mutex<Option<HqAnswer>>,
+}
+
+/// The longest answer a question takes from the phone.
+pub const MAX_HQ_ANSWER: usize = 2000;
+
+impl HqShare {
+    /// An answer from the phone: only to a question that is shared right now. It leaves the list at
+    /// once, so a second tap finds nothing.
+    fn take(&self, id: &str, answer: &str) -> bool {
+        let answer = answer.trim();
+        if answer.is_empty() || answer.chars().count() > MAX_HQ_ANSWER {
+            return false;
+        }
+        let Some(cb) = self.answer.lock().clone() else { return false };
+        {
+            let mut data = self.data.lock();
+            let Some(hq) = data.as_mut() else { return false };
+            let Some(at) = hq.questions.iter().position(|q| q.id == id) else { return false };
+            hq.questions.remove(at);
+        }
+        cb(id, answer);
+        true
+    }
+}
+
 /// The digest stays short: this many lines of at most this many characters.
 pub const MAX_DIGEST_LINES: usize = 8;
 pub const MAX_DIGEST_CHARS: usize = 200;
@@ -187,6 +244,7 @@ impl Default for Remote {
             info: Mutex::new(None),
             board: Arc::new(Mutex::new(None)),
             digest: Arc::new(Mutex::new(None)),
+            hq: Arc::default(),
             access: Arc::new(Mutex::new(Access::default())),
         }
     }
@@ -242,6 +300,7 @@ impl Remote {
         *self.info.lock() = Some(info.clone());
         let board = self.board.clone();
         let digest = self.digest.clone();
+        let hq = self.hq.clone();
         let keys = self.access.clone();
         let running = flag.clone();
         let thread = std::thread::spawn(move || {
@@ -256,10 +315,10 @@ impl Remote {
                         // On Windows an accepted socket inherits the listener's non-blocking
                         // mode: a request that arrives a moment later would read as "no data".
                         let _ = stream.set_nonblocking(false);
-                        let (db, rts, keys, board, digest) = (db.clone(), runtimes.clone(), keys.clone(), board.clone(), digest.clone());
+                        let (db, rts, keys, board, digest, hq) = (db.clone(), runtimes.clone(), keys.clone(), board.clone(), digest.clone(), hq.clone());
                         std::thread::spawn(move || {
                             let closer = stream.try_clone().ok();
-                            let _ = handle(stream, &db, &rts, &keys, &board, &digest);
+                            let _ = handle(stream, &db, &rts, &keys, &board, &digest, &hq);
                             // Close gracefully: send FIN, then drain. Dropping a socket with unread
                             // bytes makes Windows send a reset, and the phone loses the response.
                             if let Some(mut c) = closer {
@@ -294,6 +353,7 @@ impl Remote {
         *self.info.lock() = None;
         *self.board.lock() = None;
         *self.digest.lock() = None;
+        *self.hq.data.lock() = None;
         *self.access.lock() = Access::default();
     }
 
@@ -306,6 +366,35 @@ impl Remote {
         *cur = RemoteInfo::new(cur.base.clone(), cur.port, &access);
         *self.access.lock() = access;
         Ok(cur.clone())
+    }
+
+    /// Who delivers an answer given on the phone (set once at start-up).
+    pub fn on_hq_answer(&self, f: HqAnswer) {
+        *self.hq.answer.lock() = Some(f);
+    }
+
+    /// The team and its questions for the phone page, cut to a sane size. Ignored while the remote
+    /// is off; returns whether it was taken.
+    pub fn share_hq(&self, hq: PhoneHq) -> bool {
+        if self.info.lock().is_none() {
+            return false;
+        }
+        let cut = |s: String, n: usize| s.trim().chars().take(n).collect::<String>();
+        let people = hq
+            .people
+            .into_iter()
+            .take(60)
+            .map(|p| PhonePerson { name: cut(p.name, 60), ring: p.ring.chars().filter(|c| c.is_ascii_lowercase()).take(12).collect(), line: cut(p.line, 200) })
+            .collect();
+        let questions = hq
+            .questions
+            .into_iter()
+            .filter(|q| !q.id.is_empty() && q.id.len() <= 80 && q.id.chars().all(|c| c.is_ascii_alphanumeric() || "-_:".contains(c)))
+            .take(20)
+            .map(|q| PhoneQuestion { id: q.id, from: cut(q.from, 60), text: cut(q.text, 2000), options: q.options.into_iter().take(6).map(|o| cut(o, 120)).collect() })
+            .collect();
+        *self.hq.data.lock() = Some(PhoneHq { people, questions });
+        true
     }
 
     /// The cockpit says what happened since you left (no lines: you are back, the digest goes).
@@ -431,7 +520,7 @@ fn deny(stream: &mut TcpStream, req: &Request, expired: Option<Role>) -> std::io
     respond(stream, "401 Unauthorized", "application/json", body)
 }
 
-fn handle(mut stream: TcpStream, db: &Db, runtimes: &Runtimes, keys: &Mutex<Access>, board: &Mutex<Option<SharedBoard>>, digest: &Mutex<Option<AwayDigest>>) -> std::io::Result<()> {
+fn handle(mut stream: TcpStream, db: &Db, runtimes: &Runtimes, keys: &Mutex<Access>, board: &Mutex<Option<SharedBoard>>, digest: &Mutex<Option<AwayDigest>>, hq: &HqShare) -> std::io::Result<()> {
     let Some(req) = read_request(&mut stream) else { return respond(&mut stream, "400 Bad Request", "text/plain", b"bad request") };
     let auth = authorize(&keys.lock(), param(&req.query, "k").as_deref(), crate::db::now_ms() as u64);
     let (role, expires) = match auth {
@@ -464,6 +553,7 @@ fn handle(mut stream: TcpStream, db: &Db, runtimes: &Runtimes, keys: &Mutex<Acce
             // permission requests waiting for an answer (plan 1.8) – only the owner may give it
             v["approvals"] = json!(crate::approvals::pending());
             v["expires"] = json!(expires);
+            v["hq"] = json!(hq.data.lock().clone());
             respond(&mut stream, "200 OK", "application/json", v.to_string().as_bytes())
         }
         ("GET", "/board") => serve_board(&mut stream, board),
@@ -477,6 +567,11 @@ fn handle(mut stream: TcpStream, db: &Db, runtimes: &Runtimes, keys: &Mutex<Acce
                 Ok(()) => respond(&mut stream, "200 OK", "application/json", b"{\"ok\":true}"),
                 Err(e) => respond(&mut stream, "400 Bad Request", "application/json", json!({ "error": e.to_string() }).to_string().as_bytes()),
             }
+        }
+        ("POST", "/api/hq-answer") => {
+            let v: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+            let ok = hq.take(v["id"].as_str().unwrap_or(""), v["answer"].as_str().unwrap_or(""));
+            respond(&mut stream, "200 OK", "application/json", json!({ "ok": ok }).to_string().as_bytes())
         }
         ("POST", "/api/decide") => {
             let v: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
@@ -566,6 +661,7 @@ button{background:#6ea8fe26;color:#6ea8fe;border:1px solid #6ea8fe99;border-radi
 .x{background:none;border:0;color:#8a95a3;padding:0 4px;font-size:18px;line-height:1}
 .gone{display:grid;place-items:center;min-height:90vh;text-align:center;padding:16px}.gone p{margin:6px auto;max-width:34ch}
 .dot{flex:none;width:7px;height:7px;border-radius:50%;background:#38bdf8;transform:translateY(-1px)}.dot.error{background:#f87171}.dot.need,.dot.choice,.dot.red{background:#e3b341}.dot.crew,.dot.done{background:#56c087}.dot.working,.dot.quiet{background:#5d6773}
+.team{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}.p{flex:none;padding:7px 12px;border-radius:99px;border:1px solid #222932;background:#11151a;color:#d6dde6;min-height:40px}.p i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#5d6773;margin-right:7px}.p.on{border-color:#6ea8fe}.p .working,.p .thinking,.p .starting{background:#6ea8fe}.p .waiting{background:#e3b341}.p .done{background:#56c087}.p .error{background:#f87171}
 .opbar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;align-items:flex-end;padding:8px 10px;background:#11151a;border-top:1px solid #222932}.opbar textarea{flex:1;min-height:44px;max-height:120px}
 </style></head><body>
 <header><div class="logo">R</div><b>Cockpit</b><span class="muted" id="t"></span><nav class="tabs" id="tabs" hidden><button class="tab on" data-tab="list">Agenten</button><button class="tab" data-tab="board">Board</button></nav></header>
@@ -576,7 +672,7 @@ button{background:#6ea8fe26;color:#6ea8fe;border:1px solid #6ea8fe99;border-radi
 const k=new URLSearchParams(location.search).get('k');const drafts={};
 const esc=s=>(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const label={"waiting-for-input":"wartet auf dich","working":"arbeitet","rate-limited":"Limit","idle":"bereit","stopped":"gestoppt","failed":"Fehler","error":"Fehler","starting":"startet"};
-let tab='list',boardTs=0,opId=null,goA=null,dgHide='',dead=false;const $=id=>document.getElementById(id);
+let who='';let tab='list',boardTs=0,opId=null,goA=null,dgHide='',dead=false;const $=id=>document.getElementById(id);
 const hm=t=>new Date(t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
 function gone(exp){dead=true;document.body.innerHTML=`<div class="gone"><div><div class="logo" style="margin:0 auto 14px">R</div><p><b>${exp?'Link abgelaufen – scanne den QR-Code neu':'Dieser Link gilt nicht (mehr) – scanne den QR-Code neu'}</b></p><p class="muted">Im Cockpit: Einstellungen → Phone remote → QR code.</p></div></div>`}
 async function denied(r){if(r.status!==401)return false;const e=await r.json().catch(()=>({}));gone(e.error==='expired');return true}
@@ -593,6 +689,10 @@ f.onload=()=>{const a=goA;goA=null;if(a&&jump(a))return;try{f.contentWindow.scro
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>show(b.dataset.tab));
 document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-ask]');if(!b)return;b.disabled=true;
 const r=await fetch('/api/decide?k='+k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:Number(b.dataset.ask),choice:b.dataset.c})});if(await denied(r))return;load()});
+async function answer(id,text){if(!text.trim())return load();const r=await fetch('/api/hq-answer?k='+k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,answer:text})});if(await denied(r))return;
+const d=await r.json().catch(()=>({}));if(!d.ok)alert('Diese Frage ist schon beantwortet.');delete drafts['q:'+id];if(document.activeElement)document.activeElement.blur();load()}
+document.addEventListener('click',e=>{if(!e.target.closest)return;const p=e.target.closest('[data-p]');if(p){who=who===p.dataset.p?'':p.dataset.p;load();return}
+const o=e.target.closest('[data-q]');if(!o)return;o.disabled=true;answer(o.dataset.q,o.dataset.o!==undefined?o.dataset.o:(drafts['q:'+o.dataset.q]||''))});
 document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-a]');if(t)goTo(t.dataset.a)});
 $('opsend').onclick=()=>{const t=$('opmsg');if(opId&&t.value.trim())send(opId,t.value).then(()=>{t.value='';t.blur()})};
 const dline=l=>`<li${l.anchor?` class="go" data-a="${esc(l.anchor)}"`:''}><span class="dot ${esc(l.kind)}"></span><span>${esc(l.text)}</span>${l.anchor?'<span class="arr">›</span>':''}</li>`;
@@ -612,13 +712,20 @@ const names=Object.fromEntries(d.sessions.map(s=>[s.id,s.name]));const risk={low
 const asks=(d.approvals||[]).map(a=>`<div class="card ask" style="border-color:${a.risk==='high'?'#f87171':'#e3b341'}"><div class="row"><span class="name">${esc(a.name||names[a.session]||'Agent')} möchte</span><span class="st">${risk[a.risk]||a.risk}</span></div>
 <div class="msg" style="color:#d6dde6">${esc(a.what)}${a.detail?'<br><span class="muted">'+esc(a.detail)+'</span>':''}</div>
 <div class="btns" style="flex-wrap:wrap"><button data-ask="${a.id}" data-c="once">Ja, einmal</button><button data-ask="${a.id}" data-c="session">Diese Sitzung</button><button data-ask="${a.id}" data-c="room">Immer hier</button><button data-ask="${a.id}" data-c="no" style="color:#f87171;border-color:#f8717199;background:#f8717122">Nein</button></div></div>`).join('');
+const hq=d.hq||{people:[],questions:[]};const sel=hq.people.find(p=>p.name===who);
+const team=hq.people.length?`<div class="team" id="team">${hq.people.map(p=>`<button class="p ${p.name===who?'on':''}" data-p="${esc(p.name)}"><i class="${esc(p.ring)}"></i>${esc(p.name)}</button>`).join('')}</div>${sel?`<div class="card"><b>${esc(sel.name)}</b><div class="msg">${esc(sel.line)}</div></div>`:''}`:'';
+const qs=hq.questions.map(q=>`<div class="card" style="border-color:#e3b341"><div class="row"><span class="name">${esc(q.from)} fragt</span></div><div class="msg" style="color:#d6dde6">${esc(q.text)}</div>
+${q.options.length?`<div class="btns" style="flex-wrap:wrap">${q.options.map(o=>`<button data-q="${esc(q.id)}" data-o="${esc(o)}">${esc(o)}</button>`).join('')}</div>`:''}
+<textarea data-id="q:${esc(q.id)}" placeholder="Eigene Antwort…" style="margin-top:8px">${esc(drafts['q:'+q.id]||'')}</textarea><div class="btns"><button data-q="${esc(q.id)}">Antworten</button></div></div>`).join('');
+const strip=$('team')?$('team').scrollLeft:0;
 const away=dg&&dg.lines.length?`<div class="card away"><div class="row"><span class="name">Seit du weg bist</span><span class="muted">seit ${hm(dg.since)}</span></div><ul>${dg.lines.map(dline).join('')}</ul></div>`:'';
-$('list').innerHTML=asks+away+(list.map(s=>`<div class="card ${s.status==='waiting-for-input'&&s.running?'wait':''} ${s.operator?'op':''}">
+$('list').innerHTML=team+asks+qs+away+(list.map(s=>`<div class="card ${s.status==='waiting-for-input'&&s.running?'wait':''} ${s.operator?'op':''}">
 <div class="row"><span class="name">${esc(s.name)}</span>${s.operator?'<span class="badge">Operator</span>':''}<span class="st ${s.status}">${label[s.status]||s.status}</span></div>
 ${s.notice?`<div class="msg" style="color:#e3b341">${esc(s.notice)}</div>`:''}
 ${s.lastMessage?`<div class="msg">${esc(s.lastMessage)}</div>`:''}
 ${s.running?`<textarea data-id="${s.id}" placeholder="Antwort…">${esc(drafts[s.id]||'')}</textarea>
 <div class="btns"><button data-send="${s.id}">Senden</button><button data-go="${s.id}">weiter</button>${s.pending?'<span class="muted">wartet in der Warteschlange…</span>':''}</div>`:'<div class="muted">läuft nicht</div>'}</div>`).join('')||'<p class="muted">Keine Agenten.</p>');
+if($('team'))$('team').scrollLeft=strip;
 document.querySelectorAll('textarea').forEach(t=>{t.oninput=()=>drafts[t.dataset.id]=t.value;if(t.dataset.id===focused)t.focus()});
 document.querySelectorAll('[data-send]').forEach(b=>b.onclick=()=>send(b.dataset.send,drafts[b.dataset.send]||''));
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>send(b.dataset.go,'weiter'));
@@ -745,6 +852,42 @@ mod tests {
         assert!(request(port, &format!("GET /?k={key} HTTP/1.1\r\n\r\n")).contains("Seit du weg bist"));
         r.stop();
         assert!(r.digest.lock().is_none());
+    }
+
+    #[test]
+    fn team_and_questions_reach_only_the_owner_and_are_answered_once() {
+        let db = Arc::new(Db::new(crate::db::open_in_memory().unwrap()));
+        let r = Remote::default();
+        let hq = || PhoneHq {
+            people: vec![PhonePerson { name: "Mira".into(), ring: "waiting\"><x".into(), line: "Wartet".into() }],
+            questions: vec![
+                PhoneQuestion { id: "q-1".into(), from: "Mira".into(), text: "Netto?".into(), options: vec!["Netto".into(), "Brutto".into()] },
+                PhoneQuestion { id: "bad\" id".into(), ..Default::default() },
+            ],
+        };
+        assert!(!r.share_hq(hq()), "off: ignored");
+        let got: Arc<Mutex<Vec<(String, String)>>> = Default::default();
+        let sink = got.clone();
+        r.on_hq_answer(Arc::new(move |id: &str, a: &str| sink.lock().push((id.into(), a.into()))));
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let (own, view) = ("h".repeat(32), "w".repeat(32));
+        r.start(db, Default::default(), port, own.clone(), 0, Some((view.clone(), 0))).unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(r.share_hq(hq()));
+        let state = |k: &str| request(port, &format!("GET /api/state?k={k} HTTP/1.1\r\n\r\n"));
+        let st = state(&own);
+        assert!(st.contains("\"ring\":\"waitingx\"") && st.contains("Netto?") && !st.contains("bad"), "{st}");
+        assert!(!state(&view).contains("Mira"), "colleagues do not see the team");
+        let post = |k: &str, body: &str| request(port, &format!("POST /api/hq-answer?k={k} HTTP/1.1\r\nContent-Length: {}\r\n\r\n{body}", body.len()));
+        let body = r#"{"id":"q-1","answer":" Brutto "}"#;
+        assert!(post(&view, body).starts_with("HTTP/1.1 403"));
+        assert!(post(&own, r#"{"id":"q-1","answer":"  "}"#).contains("\"ok\":false"));
+        assert!(post(&own, r#"{"id":"q-9","answer":"x"}"#).contains("\"ok\":false"));
+        assert!(post(&own, body).contains("\"ok\":true"));
+        assert!(post(&own, body).contains("\"ok\":false"), "a second tap finds nothing");
+        assert_eq!(*got.lock(), vec![("q-1".to_string(), "Brutto".to_string())]);
+        r.stop();
+        assert!(r.hq.data.lock().is_none());
     }
 
     fn entry(key: &str, expires: u64) -> KeyEntry {
