@@ -266,7 +266,7 @@ pub fn run() {
                 // an answer from the phone to a question of the team: the cockpit delivers it (Pro)
                 use tauri::Emitter;
                 let h = app.handle().clone();
-                app.state::<AppState>().remote.on_hq_answer(Arc::new(move |id: &str, answer: &str| {
+                app.state::<AppState>().remote.on_hq_answer(Arc::new(move |id: &str, answer: Option<&str>| {
                     let _ = h.emit("hq-phone-answer", serde_json::json!({ "id": id, "answer": answer }));
                 }));
             }

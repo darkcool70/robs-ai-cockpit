@@ -151,13 +151,25 @@ pub struct PhoneQuestion {
     pub options: Vec<String>,
 }
 
+/// Something to read: a report, a wish, a notice, a result.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PhoneNews {
+    pub id: String,
+    pub from: String,
+    pub kind: String,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PhoneHq {
     pub people: Vec<PhonePerson>,
     pub questions: Vec<PhoneQuestion>,
+    #[serde(default)]
+    pub news: Vec<PhoneNews>,
 }
 
-type HqAnswer = Arc<dyn Fn(&str, &str) + Send + Sync>;
+/// The item's id and the answer; no answer: „read“.
+type HqAnswer = Arc<dyn Fn(&str, Option<&str>) + Send + Sync>;
 
 #[derive(Default)]
 struct HqShare {
@@ -183,7 +195,21 @@ impl HqShare {
             let Some(at) = hq.questions.iter().position(|q| q.id == id) else { return false };
             hq.questions.remove(at);
         }
-        cb(id, answer);
+        cb(id, Some(answer));
+        true
+    }
+
+    /// „Gelesen“ on the phone: only something shared right now, and never a result (that is decided
+    /// at the computer).
+    fn read(&self, id: &str) -> bool {
+        let Some(cb) = self.answer.lock().clone() else { return false };
+        {
+            let mut data = self.data.lock();
+            let Some(hq) = data.as_mut() else { return false };
+            let Some(at) = hq.news.iter().position(|n| n.id == id && n.kind != "result") else { return false };
+            hq.news.remove(at);
+        }
+        cb(id, None);
         true
     }
 }
@@ -386,14 +412,22 @@ impl Remote {
             .take(60)
             .map(|p| PhonePerson { name: cut(p.name, 60), ring: p.ring.chars().filter(|c| c.is_ascii_lowercase()).take(12).collect(), line: cut(p.line, 200) })
             .collect();
+        let plain = |id: &str| !id.is_empty() && id.len() <= 80 && id.chars().all(|c| c.is_ascii_alphanumeric() || "-_:".contains(c));
+        let news = hq
+            .news
+            .into_iter()
+            .filter(|n| plain(&n.id))
+            .take(15)
+            .map(|n| PhoneNews { id: n.id, from: cut(n.from, 60), kind: n.kind.chars().filter(|c| c.is_ascii_lowercase()).take(12).collect(), text: cut(n.text, 3000) })
+            .collect();
         let questions = hq
             .questions
             .into_iter()
-            .filter(|q| !q.id.is_empty() && q.id.len() <= 80 && q.id.chars().all(|c| c.is_ascii_alphanumeric() || "-_:".contains(c)))
+            .filter(|q| plain(&q.id))
             .take(20)
             .map(|q| PhoneQuestion { id: q.id, from: cut(q.from, 60), text: cut(q.text, 2000), options: q.options.into_iter().take(6).map(|o| cut(o, 120)).collect() })
             .collect();
-        *self.hq.data.lock() = Some(PhoneHq { people, questions });
+        *self.hq.data.lock() = Some(PhoneHq { people, questions, news });
         true
     }
 
@@ -573,6 +607,11 @@ fn handle(mut stream: TcpStream, db: &Db, runtimes: &Runtimes, keys: &Mutex<Acce
             let ok = hq.take(v["id"].as_str().unwrap_or(""), v["answer"].as_str().unwrap_or(""));
             respond(&mut stream, "200 OK", "application/json", json!({ "ok": ok }).to_string().as_bytes())
         }
+        ("POST", "/api/hq-read") => {
+            let v: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+            let ok = hq.read(v["id"].as_str().unwrap_or(""));
+            respond(&mut stream, "200 OK", "application/json", json!({ "ok": ok }).to_string().as_bytes())
+        }
         ("POST", "/api/decide") => {
             let v: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
             let choice = v["choice"].as_str().and_then(crate::approvals::Choice::parse);
@@ -692,6 +731,7 @@ const r=await fetch('/api/decide?k='+k,{method:'POST',headers:{'Content-Type':'a
 async function answer(id,text){if(!text.trim())return load();const r=await fetch('/api/hq-answer?k='+k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,answer:text})});if(await denied(r))return;
 const d=await r.json().catch(()=>({}));if(!d.ok)alert('Diese Frage ist schon beantwortet.');delete drafts['q:'+id];if(document.activeElement)document.activeElement.blur();load()}
 document.addEventListener('click',e=>{if(!e.target.closest)return;const p=e.target.closest('[data-p]');if(p){who=who===p.dataset.p?'':p.dataset.p;load();return}
+const n=e.target.closest('[data-n]');if(n){n.disabled=true;fetch('/api/hq-read?k='+k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:n.dataset.n})}).then(async r=>{if(!await denied(r))load()}).catch(()=>{n.disabled=false});return}
 const o=e.target.closest('[data-q]');if(!o)return;o.disabled=true;answer(o.dataset.q,o.dataset.o!==undefined?o.dataset.o:(drafts['q:'+o.dataset.q]||''))});
 document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-a]');if(t)goTo(t.dataset.a)});
 $('opsend').onclick=()=>{const t=$('opmsg');if(opId&&t.value.trim())send(opId,t.value).then(()=>{t.value='';t.blur()})};
@@ -712,14 +752,15 @@ const names=Object.fromEntries(d.sessions.map(s=>[s.id,s.name]));const risk={low
 const asks=(d.approvals||[]).map(a=>`<div class="card ask" style="border-color:${a.risk==='high'?'#f87171':'#e3b341'}"><div class="row"><span class="name">${esc(a.name||names[a.session]||'Agent')} möchte</span><span class="st">${risk[a.risk]||a.risk}</span></div>
 <div class="msg" style="color:#d6dde6">${esc(a.what)}${a.detail?'<br><span class="muted">'+esc(a.detail)+'</span>':''}</div>
 <div class="btns" style="flex-wrap:wrap"><button data-ask="${a.id}" data-c="once">Ja, einmal</button><button data-ask="${a.id}" data-c="session">Diese Sitzung</button><button data-ask="${a.id}" data-c="room">Immer hier</button><button data-ask="${a.id}" data-c="no" style="color:#f87171;border-color:#f8717199;background:#f8717122">Nein</button></div></div>`).join('');
-const hq=d.hq||{people:[],questions:[]};const sel=hq.people.find(p=>p.name===who);
+const hq=d.hq||{people:[],questions:[]};const KIND={report:'Bericht',wish:'Wunsch',info:'Meldung',result:'Ergebnis'};
+const news=(hq.news||[]).map(n=>`<div class="card"><div class="row"><span class="name">${esc(n.from)}</span><span class="msg">${KIND[n.kind]||'Nachricht'}</span></div><div class="msg" style="color:#d6dde6;white-space:pre-wrap">${esc(n.text)}</div>${n.kind==='result'?'<div class="msg">Übernehmen geht am Computer.</div>':`<div class="btns"><button data-n="${esc(n.id)}">Gelesen</button></div>`}</div>`).join('');const sel=hq.people.find(p=>p.name===who);
 const team=hq.people.length?`<div class="team" id="team">${hq.people.map(p=>`<button class="p ${p.name===who?'on':''}" data-p="${esc(p.name)}"><i class="${esc(p.ring)}"></i>${esc(p.name)}</button>`).join('')}</div>${sel?`<div class="card"><b>${esc(sel.name)}</b><div class="msg">${esc(sel.line)}</div></div>`:''}`:'';
 const qs=hq.questions.map(q=>`<div class="card" style="border-color:#e3b341"><div class="row"><span class="name">${esc(q.from)} fragt</span></div><div class="msg" style="color:#d6dde6">${esc(q.text)}</div>
 ${q.options.length?`<div class="btns" style="flex-wrap:wrap">${q.options.map(o=>`<button data-q="${esc(q.id)}" data-o="${esc(o)}">${esc(o)}</button>`).join('')}</div>`:''}
 <textarea data-id="q:${esc(q.id)}" placeholder="Eigene Antwort…" style="margin-top:8px">${esc(drafts['q:'+q.id]||'')}</textarea><div class="btns"><button data-q="${esc(q.id)}">Antworten</button></div></div>`).join('');
 const strip=$('team')?$('team').scrollLeft:0;
 const away=dg&&dg.lines.length?`<div class="card away"><div class="row"><span class="name">Seit du weg bist</span><span class="muted">seit ${hm(dg.since)}</span></div><ul>${dg.lines.map(dline).join('')}</ul></div>`:'';
-$('list').innerHTML=team+asks+qs+away+(list.map(s=>`<div class="card ${s.status==='waiting-for-input'&&s.running?'wait':''} ${s.operator?'op':''}">
+$('list').innerHTML=team+asks+qs+news+away+(list.map(s=>`<div class="card ${s.status==='waiting-for-input'&&s.running?'wait':''} ${s.operator?'op':''}">
 <div class="row"><span class="name">${esc(s.name)}</span>${s.operator?'<span class="badge">Operator</span>':''}<span class="st ${s.status}">${label[s.status]||s.status}</span></div>
 ${s.notice?`<div class="msg" style="color:#e3b341">${esc(s.notice)}</div>`:''}
 ${s.lastMessage?`<div class="msg">${esc(s.lastMessage)}</div>`:''}
@@ -864,11 +905,15 @@ mod tests {
                 PhoneQuestion { id: "q-1".into(), from: "Mira".into(), text: "Netto?".into(), options: vec!["Netto".into(), "Brutto".into()] },
                 PhoneQuestion { id: "bad\" id".into(), ..Default::default() },
             ],
+            news: vec![
+                PhoneNews { id: "n-1".into(), from: "Lea".into(), kind: "report".into(), text: "Alles grün".into() },
+                PhoneNews { id: "n-2".into(), from: "Kai".into(), kind: "result".into(), text: "Fertig".into() },
+            ],
         };
         assert!(!r.share_hq(hq()), "off: ignored");
         let got: Arc<Mutex<Vec<(String, String)>>> = Default::default();
         let sink = got.clone();
-        r.on_hq_answer(Arc::new(move |id: &str, a: &str| sink.lock().push((id.into(), a.into()))));
+        r.on_hq_answer(Arc::new(move |id: &str, a: Option<&str>| sink.lock().push((id.into(), a.unwrap_or("(gelesen)").into()))));
         let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let (own, view) = ("h".repeat(32), "w".repeat(32));
         r.start(db, Default::default(), port, own.clone(), 0, Some((view.clone(), 0))).unwrap();
@@ -885,7 +930,17 @@ mod tests {
         assert!(post(&own, r#"{"id":"q-9","answer":"x"}"#).contains("\"ok\":false"));
         assert!(post(&own, body).contains("\"ok\":true"));
         assert!(post(&own, body).contains("\"ok\":false"), "a second tap finds nothing");
-        assert_eq!(*got.lock(), vec![("q-1".to_string(), "Brutto".to_string())]);
+        // reading: once, only what is shared, a result stays for the computer
+        assert!(st.contains("Alles grün"));
+        let read = |k: &str, id: &str| {
+            let b = format!("{{\"id\":\"{id}\"}}");
+            request(port, &format!("POST /api/hq-read?k={k} HTTP/1.1\r\nContent-Length: {}\r\n\r\n{b}", b.len()))
+        };
+        assert!(read(&view, "n-1").starts_with("HTTP/1.1 403"));
+        assert!(read(&own, "n-2").contains("\"ok\":false"));
+        assert!(read(&own, "n-1").contains("\"ok\":true"));
+        assert!(read(&own, "n-1").contains("\"ok\":false"));
+        assert_eq!(*got.lock(), vec![("q-1".to_string(), "Brutto".to_string()), ("n-1".to_string(), "(gelesen)".to_string())]);
         r.stop();
         assert!(r.hq.data.lock().is_none());
     }
