@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-22
+
+### Added
+- **Build your people (Pro):** a kit in four steps with 12 role templates and calm faces; character, skills, rights (files, shell, web, git push) and a budget per person, plus their history and memory. A temporary agent can be hired for good.
+- **Missions (Pro):** describe a goal, the cockpit drafts the line-up, one click sends the team off. The lead plans the tasks, everyone works in their own git worktree on a kanban; a substitute takes over when someone drops out, you accept the result, a short retro follows.
+- **The team talks (Pro):** members tell, ask and answer each other, hand work over and hold short meetings; you can listen in. A guard stops endless back-and-forth. When someone's context is nearly full, a fresh shift takes over with a hand-over note.
+- **The firm (Pro):** departments with a lead in an organisation chart, founded by a sentence or by dragging faces. Each department has its own models (lead, member, helper) – rework moves one step up – and a daily budget that stops new work. Reports go up the line, leads hire and assign, a job board matches wishes with work, goals show progress, a view shows the numbers per person and per account. Drag an open task onto a department; the firm's history keeps every decision.
+- **Helpers for small side jobs (Pro):** people in a department hand searching and reading to a cheaper Claude Code subagent; a dot per running helper shows under their face, with its model and what it does.
+- **A boss's day (Pro):** “Heute” with what matters now, a map of the firm, a gallery of results, a demo, more by voice.
+- **On the phone:** the team with its status, open questions, reports and notices to read and tick off.
+
+### Changed
+- Notes for a working agent arrive with its next tool call over the hooks instead of waiting for the end of its step.
+
+### Fixed
+- An additional system prompt with several lines was cut at the first line break when the CLI is an npm `.cmd` starter, and every option after it was lost.
+- What a subagent does no longer changes the task list and the state of its session.
+- Board (Pro): slides and the shape you picked survive closing and opening the board.
+
 ## [0.8.0] - 2026-12-18
 
 ### Added
