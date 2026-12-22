@@ -228,7 +228,12 @@ impl Mcp {
 
     /// The answer to this hook event when a note waits for it (and the note is then gone).
     fn note_for(&self, caller: &str, body: &[u8]) -> Option<Value> {
-        let event = serde_json::from_slice::<Value>(body).ok()?.get("hook_event_name")?.as_str()?.to_string();
+        let v = serde_json::from_slice::<Value>(body).ok()?;
+        // a helper's event (subagent): the note is for the session itself, the helper would swallow it
+        if v.get("agent_id").and_then(|x| x.as_str()).is_some_and(|x| !x.is_empty()) {
+            return None;
+        }
+        let event = v.get("hook_event_name")?.as_str()?.to_string();
         let mut notes = self.notes.lock();
         let answer = note_answer(&event, notes.get(caller)?)?;
         let note = notes.remove(caller)?;
@@ -462,6 +467,7 @@ mod tests {
         m.hooks.lock().insert("s1".into(), HookRoute { run_dir: std::env::temp_dir(), details: false, approvals: None });
         assert!(m.hook_note("s1", urgent));
         assert!(m.note_for("s1", br#"{"hook_event_name":"PreToolUse"}"#).is_none());
+        assert!(m.note_for("s1", br#"{"hook_event_name":"PostToolUse","agent_id":"h1","agent_type":"helper"}"#).is_none(), "not to a helper");
         assert!(m.note_for("s1", br#"{"hook_event_name":"PostToolUse"}"#).is_some());
         assert!(m.note_for("s1", br#"{"hook_event_name":"PostToolUse"}"#).is_none(), "delivered once");
         assert!(m.hook_note_clear("s1").is_empty());

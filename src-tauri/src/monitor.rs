@@ -159,6 +159,69 @@ pub struct RuntimeView {
     pub cost_usd: Option<f64>,
     /// Its task list (TodoWrite): done of total, and the one it works on (plan 2.1).
     pub todos: Option<TodoView>,
+    /// Helpers (subagents) at work for it right now (plan AB.5).
+    pub helpers: Vec<HelperView>,
+    /// How many helpers finished since the session started.
+    pub helpers_done: u32,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HelperView {
+    pub id: String,
+    /// its kind: "helper" (the cockpit's), "Explore", …
+    pub kind: String,
+    /// known with its first tool call
+    pub model: Option<String>,
+    pub since: i64,
+    pub now: Option<String>,
+}
+
+/// A helper nobody heard of for this long is over (its stop got lost).
+const HELPER_STALE_MS: i64 = 30 * 60_000;
+
+/// An event about or from inside a helper: who works, on what. True: nothing else to do with it
+/// (the session's own state – busy, todo list, activity – must not follow its helpers).
+fn helper_event(rt: &mut Runtime, v: &Value, event: &str, ts: i64) -> bool {
+    let text = |k: &str| v.get(k).and_then(|x| x.as_str()).filter(|s| !s.is_empty()).map(str::to_string);
+    if event == "SessionStart" || event == "SessionEnd" {
+        rt.view.helpers.clear();
+    }
+    let Some(id) = text("agent_id") else { return matches!(event, "SubagentStart" | "SubagentStop") };
+    match event {
+        "SubagentStart" => {
+            let Some(kind) = text("agent_type") else { return true };
+            rt.view.helpers.retain(|h| h.id != id && ts - h.since < HELPER_STALE_MS);
+            rt.view.helpers.push(HelperView { id, kind, model: text("model"), since: ts, now: None });
+            true
+        }
+        "SubagentStop" => {
+            // the CLI's own side questions stop without ever having started: not counted
+            let before = rt.view.helpers.len();
+            rt.view.helpers.retain(|h| h.id != id);
+            rt.view.helpers_done += (before - rt.view.helpers.len()) as u32;
+            true
+        }
+        "PreToolUse" | "PostToolUse" => {
+            let label = v.get("tool_name").and_then(|x| x.as_str()).map(|t| crate::activity::describe_claude_tool(t, v.get("tool_input").unwrap_or(&Value::Null)));
+            if let Some(h) = rt.view.helpers.iter_mut().find(|h| h.id == id) {
+                h.model = text("model").or(h.model.take());
+                if let Some((l, _)) = &label {
+                    h.now = Some(l.clone());
+                }
+            }
+            if event == "PostToolUse" {
+                // a permission it asked for was answered; what it changed belongs to the session's work
+                rt.view.notice = None;
+                if let Some((l, Some(f))) = label {
+                    rt.view.turn_files += 1;
+                    rt.new_activity.push(crate::activity::Activity::new(ts, "file", l, Some(f)));
+                }
+            }
+            true
+        }
+        _ => false,
+    }
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -414,6 +477,8 @@ impl Runtime {
                 error: None,
                 cost_usd: None,
                 todos: None,
+                helpers: Vec::new(),
+                helpers_done: 0,
             },
             last_db_touch: 0,
             limit_recorded: None,
@@ -543,6 +608,10 @@ fn poll_claude(rt: &mut Runtime, db: &Db) {
             let event = v.get("hook_event_name").and_then(|x| x.as_str()).unwrap_or("");
             if !event.is_empty() {
                 rt.last_signal = Some((event.to_string(), ts));
+            }
+            if helper_event(rt, &v, event, ts) {
+                rt.session_started = true;
+                continue;
             }
             match event {
                 "UserPromptSubmit" | "PreToolUse" | "PostToolUse" => rt.last_hook = Some((true, ts)),
@@ -1619,6 +1688,8 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
             || prev.git_changed != rt.view.git_changed
             || prev.error != rt.view.error
             || prev.cost_usd != rt.view.cost_usd
+            || prev.helpers != rt.view.helpers
+            || prev.helpers_done != rt.view.helpers_done
             || prev.todos != rt.view.todos;
         let active = out_ms > rt.last_db_touch;
         if changed || (active && now - rt.last_db_touch > 30_000) {
@@ -1763,6 +1834,42 @@ mod tests {
         std::fs::write(dir.path().join("statusline.json"), r#"{"model":{"id":"claude-opus-test","display_name":"Opus Test"}}"#).unwrap();
         poll_claude(&mut rt, &db);
         assert_eq!(rt.view.model.as_deref(), Some("claude-opus-test"));
+    }
+
+    #[test]
+    fn helpers_are_seen_and_do_not_change_the_sessions_own_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::new(crate::db::open_in_memory().unwrap());
+        let mut rt = Runtime::new("s", Provider::Claude, "agent", None, None, "/w", dir.path().into(), true, None, None);
+        let mut all = String::new();
+        let mut feed = |rt: &mut Runtime, lines: &[&str]| {
+            all.push_str(&(lines.join("\n") + "\n"));
+            std::fs::write(dir.path().join("events.jsonl"), &all).unwrap();
+            poll_claude(rt, &db);
+        };
+        feed(&mut rt, &[
+            r#"{"hook_event_name":"UserPromptSubmit","prompt":"Go","ts":1}"#,
+            r#"{"hook_event_name":"PreToolUse","tool_name":"TodoWrite","todos":{"done":1,"total":4},"ts":2}"#,
+            r#"{"hook_event_name":"SubagentStart","agent_id":"h1","agent_type":"helper","ts":3}"#,
+            r#"{"hook_event_name":"SubagentStart","agent_id":"h2","agent_type":"Explore","ts":4}"#,
+            r#"{"hook_event_name":"PreToolUse","agent_id":"h1","agent_type":"helper","model":"claude-haiku-4-5","tool_name":"Bash","tool_input":{"command":"npm test"},"todos":{"done":0,"total":9},"ts":5}"#,
+            r#"{"hook_event_name":"PostToolUse","agent_id":"h1","agent_type":"helper","tool_name":"Edit","tool_input":{"file_path":"C:/w/a.ts"},"ts":6}"#,
+        ]);
+        assert_eq!(rt.view.helpers.iter().map(|h| (h.kind.as_str(), h.model.as_deref())).collect::<Vec<_>>(), vec![("helper", Some("claude-haiku-4-5")), ("Explore", None)]);
+        assert_eq!(rt.view.todos.as_ref().map(|t| t.total), Some(4), "the helper's list is not the session's");
+        assert_eq!((rt.view.turn_files, rt.view.helpers[0].now.as_deref()), (1, Some("Editing a.ts")));
+        // the session's turn is over while a helper goes on in the background: it stays over
+        feed(&mut rt, &[
+            r#"{"hook_event_name":"SubagentStop","agent_id":"h1","agent_type":"helper","ts":7}"#,
+            r#"{"hook_event_name":"SubagentStop","agent_id":"side","agent_type":"","ts":8}"#,
+            r#"{"hook_event_name":"Stop","last_assistant_message":"Done","ts":9}"#,
+            r#"{"hook_event_name":"PreToolUse","agent_id":"h2","tool_name":"Read","tool_input":{"file_path":"C:/w/b.ts"},"ts":10}"#,
+        ]);
+        assert_eq!((rt.view.helpers.len(), rt.view.helpers_done), (1, 1));
+        assert_eq!(rt.last_hook, Some((false, 9)));
+        assert_eq!(rt.view.current_activity, None);
+        feed(&mut rt, &[r#"{"hook_event_name":"SessionStart","ts":11}"#]);
+        assert!(rt.view.helpers.is_empty());
     }
 
     #[test]

@@ -288,6 +288,25 @@ pub struct SessionOptions {
     /// Claude only: tools this session may not use (`permissions.deny` in its settings file, so
     /// they are refused even in bypass mode), e.g. "WebFetch" or "Bash(git push:*)".
     pub deny: Vec<String>,
+    /// Claude only: a cheaper helper (subagent "helper") with this model for small side jobs.
+    pub helper_model: Option<String>,
+}
+
+/// The most steps a helper takes for one side job (its budget).
+pub const HELPER_TURNS: u32 = 25;
+
+/// The definition of the helper for `--agents`. It has no cockpit tools (reports and messages are the
+/// session's own) and starts no helpers itself. The words avoid what cmd.exe would read as an
+/// operator (npm shims): no & | < > ^ % and no line breaks.
+fn helper_agents(model: &str) -> String {
+    serde_json::json!({ "helper": {
+        "description": "Cheap helper for small, clearly described side jobs: searching, reading, listing, summarising, simple edits. Not for core decisions.",
+        "prompt": "You are a helper. Do exactly the small job you are given, nothing beyond it. Answer briefly: the result, the files with lines, and what you could not do or are unsure about. Do not guess.",
+        "model": model,
+        "maxTurns": HELPER_TURNS,
+        "disallowedTools": ["Agent", "mcp__cockpit"],
+    } })
+    .to_string()
 }
 
 pub const AUTONOMY_LEVELS: &[&str] = &["manual", "accept-edits", "plan", "auto", "full"];
@@ -318,6 +337,11 @@ impl SessionOptions {
         for d in &self.add_dirs {
             if !d.trim().is_empty() && !Path::new(d.trim()).is_dir() {
                 return Err(format!("Additional directory {d} does not exist"));
+            }
+        }
+        if let Some(m) = nonempty(&self.helper_model) {
+            if m.len() > 80 || m.starts_with('-') || !m.chars().all(|c| c.is_ascii_alphanumeric() || "-._[]".contains(c)) {
+                return Err(format!("Unsupported helper model {m}"));
             }
         }
         if let Some(m) = nonempty(&self.fallback_model) {
@@ -463,6 +487,10 @@ pub fn build_agent_command(l: &AgentLaunch) -> LaunchSpec {
                         args.push(p.into());
                     }
                 }
+            }
+            if let Some(m) = opt(&o.helper_model) {
+                args.push("--agents".into());
+                args.push(helper_agents(m));
             }
             if o.chrome {
                 args.push("--chrome".into());
@@ -965,6 +993,32 @@ mod tests {
         if cfg!(windows) {
             assert!(launch(r"C:\npm\claude.cmd").args.iter().any(|a| a == "--append-system-prompt-file"));
         }
+    }
+
+    #[test]
+    fn a_helper_is_defined_for_the_session() {
+        let o = SessionOptions { helper_model: Some("haiku".into()), ..Default::default() };
+        let args = |binary| build_agent_command(&AgentLaunch {
+            binary, account: claude_acc("/p/a"), cwd: "/w", mode: SessionMode::New { session_id: None },
+            model: None, display_name: None, settings_file: None, options: &o, extra_args: &[],
+        }).args;
+        let a = args("claude");
+        let at = a.iter().position(|x| x == "--agents").unwrap();
+        let v: serde_json::Value = serde_json::from_str(&a[at + 1]).unwrap();
+        assert_eq!(v["helper"]["model"], "haiku");
+        assert_eq!(v["helper"]["maxTurns"], HELPER_TURNS);
+        assert!(v["helper"]["disallowedTools"].as_array().unwrap().iter().any(|t| t == "Agent"));
+        // survives cmd.exe
+        assert!(!a[at + 1].contains(['&', '|', '<', '>', '^', '%', '!', '\n']));
+        assert!(o.validate(Provider::Claude).is_ok());
+        for bad in ["-x", "a b", "a\"b", "a&b"] {
+            assert!(SessionOptions { helper_model: Some(bad.into()), ..Default::default() }.validate(Provider::Claude).is_err(), "{bad}");
+        }
+        let none = SessionOptions::default();
+        assert!(!build_agent_command(&AgentLaunch {
+            binary: "claude", account: claude_acc("/p/a"), cwd: "/w", mode: SessionMode::New { session_id: None },
+            model: None, display_name: None, settings_file: None, options: &none, extra_args: &[],
+        }).args.iter().any(|x| x == "--agents"));
     }
 
     #[test]

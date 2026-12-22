@@ -148,6 +148,10 @@ export interface RuntimeView {
   costUsd?: number | null;
   /** Its task list (TodoWrite): done of total, the one it works on. */
   todos?: { done: number; total: number; now?: string | null } | null;
+  /** Helpers (subagents) at work for it right now. */
+  helpers?: { id: string; kind: string; model?: string | null; since: number; now?: string | null }[];
+  /** How many helpers finished since the session started. */
+  helpersDone?: number;
 }
 
 /** A message on its way to a session (the journal follows it until it was answered). */

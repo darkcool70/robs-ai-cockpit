@@ -26,7 +26,13 @@ pub const HOOK_EVENTS: &[&str] = &[
     // fires instead of Stop when an API error ended the turn (failure.rs)
     "StopFailure",
     "SessionEnd",
+    // helpers (subagents) at work for the session: who, since when (plan AB.5)
+    "SubagentStart",
+    "SubagentStop",
 ];
+
+/// Events only registered for CLIs known to be new enough (`supports_stop_failure`).
+const NEWER_EVENTS: &[&str] = &["StopFailure", "SubagentStart", "SubagentStop"];
 
 /// The environment variable that carries a session's hook token (HTTP hooks, `mcp.rs` `/hook`):
 /// Claude Code puts it into the header itself (`allowedEnvVars`), so it is in no file.
@@ -107,7 +113,7 @@ pub fn claude_session_settings(exe: &Path, run_dir: &Path, statusline: bool, det
     // Claude Code runs SessionStart only as a command hook (seen with 2.1.336: never over HTTP) –
     // without it the cockpit took a running session for one that never started.
     let command = json!({ "type": "command", "command": hook_cmd, "timeout": 10 });
-    for ev in HOOK_EVENTS.iter().copied().filter(|e| stop_failure || *e != "StopFailure").chain(extra) {
+    for ev in HOOK_EVENTS.iter().copied().filter(|e| stop_failure || !NEWER_EVENTS.contains(e)).chain(extra) {
         let h = if ev == "SessionStart" { &command } else { &handler };
         hooks.insert(ev.to_string(), json!([{ "hooks": [h.clone()] }]));
     }
@@ -140,7 +146,11 @@ fn cut(s: &str, n: usize) -> Value {
 /// and ids are kept; with it also file paths, short command/prompt excerpts and the last
 /// answer (still local only — used for the activity view and notifications).
 pub fn sanitize_hook(v: &Value, details: bool) -> Value {
-    let mut m = pick(v, &["hook_event_name", "session_id", "transcript_path", "tool_name", "notification_type", "source", "reason"]);
+    let mut m = pick(v, &["hook_event_name", "session_id", "transcript_path", "tool_name", "notification_type", "source", "reason", "agent_id", "agent_type"]);
+    // the model at work – inside a helper: the helper's own (a string there; other events carry none)
+    if let Some(s) = v.get("model").and_then(|x| x.as_str()) {
+        m.insert("model".into(), cut(s, 80));
+    }
     if let Some(msg) = v.get("message").and_then(|m| m.as_str()) {
         // Notification messages are short system strings ("Claude needs your permission…").
         m.insert("message".into(), cut(msg, 160));
@@ -351,6 +361,7 @@ mod tests {
         let v2 = claude_session_settings(Path::new("a"), Path::new("b"), false, true, false, None);
         assert!(v2.get("statusLine").is_none());
         assert!(v2["hooks"].get("StopFailure").is_none(), "only for CLIs known to accept it");
+        assert!(v2["hooks"].get("SubagentStart").is_none() && v["hooks"].get("SubagentStart").is_some());
         assert!(supports_stop_failure(Some("2.1.295 (Claude Code)")) && supports_stop_failure(Some("2.2.0")));
         assert!(!supports_stop_failure(Some("2.1.120 (Claude Code)")) && !supports_stop_failure(None));
         assert!(v2["hooks"]["Stop"][0]["hooks"][0]["command"].as_str().unwrap().ends_with("--details"));
