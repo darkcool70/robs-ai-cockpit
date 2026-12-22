@@ -171,7 +171,7 @@ pub struct HelperView {
     pub id: String,
     /// its kind: "helper" (the cockpit's), "Explore", …
     pub kind: String,
-    /// known with its first tool call
+    /// known with its first tool call, from Claude Code 2.1.345 on
     pub model: Option<String>,
     pub since: i64,
     pub now: Option<String>,

@@ -73,6 +73,8 @@ export interface SessionOptions {
   webSearchFree?: boolean;
   /** Claude only: tools refused in this session (permissions.deny) */
   deny?: string[];
+  /** Claude only: the model of the session's helper (subagent "helper") for small side jobs. */
+  helperModel?: string | null;
 }
 
 export interface ProjectDefaults {
