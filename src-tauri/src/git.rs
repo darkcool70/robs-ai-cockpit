@@ -196,6 +196,46 @@ pub fn add_worktree(repo: &Path, name: &str, base: Option<&str>) -> AppResult<Wo
         .ok_or_else(|| AppError::other("worktree created but not listed"))
 }
 
+/// New files taken along into a forked worktree: at most this many, none bigger than this.
+const FORK_FILES: usize = 500;
+const FORK_FILE_MAX: u64 = 20 * 1024 * 1024;
+
+/// A worktree with the files as they are in `from` (another checkout of the same repository): its
+/// commit, its uncommitted changes, its new files (not the ignored ones). `from` stays as it is.
+pub fn fork_worktree(repo: &Path, name: &str, from: &Path) -> AppResult<Worktree> {
+    let common = |d: &Path| -> AppResult<PathBuf> {
+        let p = PathBuf::from(git(d, &["rev-parse", "--git-common-dir"])?.trim());
+        let p = if p.is_absolute() { p } else { d.join(p) };
+        Ok(p.canonicalize().unwrap_or(p))
+    };
+    if common(repo)? != common(from)? {
+        return Err(AppError::invalid("The folder does not belong to this project's repository"));
+    }
+    let from = PathBuf::from(git(from, &["rev-parse", "--show-toplevel"])?.trim());
+    let head = git(&from, &["rev-parse", "HEAD"])?.trim().to_string();
+    // a commit object with the changes of the tracked files; it moves nothing and lists nowhere
+    let changes = git(&from, &["-c", "user.name=cockpit", "-c", "user.email=cockpit@localhost", "stash", "create"])?.trim().to_string();
+    let new_files = git(&from, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    let wt = add_worktree(repo, name, Some(&head))?;
+    let to = PathBuf::from(&wt.path);
+    if !changes.is_empty() {
+        git(&to, &["stash", "apply", "-q", &changes])?;
+    }
+    for f in new_files.split('\0').filter(|f| !f.is_empty()).take(FORK_FILES) {
+        let src = from.join(f);
+        // links are not followed: they could lead out of the project
+        if !std::fs::symlink_metadata(&src).is_ok_and(|m| m.is_file() && m.len() <= FORK_FILE_MAX) {
+            continue;
+        }
+        let dst = to.join(f);
+        if let Some(d) = dst.parent() {
+            std::fs::create_dir_all(d)?;
+        }
+        std::fs::copy(&src, &dst)?;
+    }
+    Ok(wt)
+}
+
 /// Make sure `.worktrees/` is ignored locally (via .git/info/exclude, not a tracked file).
 fn ensure_ignored(top: &Path) -> AppResult<()> {
     let git_dir = PathBuf::from(git(top, &["rev-parse", "--git-common-dir"])?.trim());
@@ -273,6 +313,42 @@ mod tests {
 
     fn has_git() -> bool {
         std::process::Command::new("git").arg("--version").output().is_ok()
+    }
+
+    #[test]
+    fn a_forked_worktree_has_the_files_as_they_are_now() {
+        if !has_git() {
+            eprintln!("git not installed; skipping");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        let run = |d: &Path, args: &[&str]| git(d, args).unwrap();
+        run(repo, &["init", "-q", "-b", "main"]);
+        std::fs::write(repo.join("a.txt"), "eins\n").unwrap();
+        run(repo, &["add", "a.txt"]);
+        let commit = |d: &Path, m: &str| run(d, &["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-am", m]);
+        commit(repo, "init");
+        // the origin works in a worktree of its own: one commit, one open change, one new file
+        let origin = PathBuf::from(add_worktree(repo, "origin", None).unwrap().path);
+        std::fs::write(origin.join("a.txt"), "zwei\n").unwrap();
+        commit(&origin, "zwei");
+        std::fs::write(origin.join("a.txt"), "drei\n").unwrap();
+        std::fs::create_dir_all(origin.join("neu")).unwrap();
+        std::fs::write(origin.join("neu/ä b.txt"), "neu").unwrap();
+        let before = run(&origin, &["status", "--porcelain"]);
+
+        let fork = fork_worktree(repo, "variante", &origin).unwrap();
+        let f = PathBuf::from(&fork.path);
+        assert_eq!(std::fs::read_to_string(f.join("a.txt")).unwrap().trim(), "drei");
+        assert_eq!(std::fs::read_to_string(f.join("neu/ä b.txt")).unwrap(), "neu");
+        assert!(f.parent().unwrap().ends_with(".worktrees") && !f.starts_with(&origin), "beside the origin, not in it");
+        // the origin is as it was, and nothing is left on the stash
+        assert_eq!(run(&origin, &["status", "--porcelain"]), before);
+        assert_eq!(run(repo, &["stash", "list"]), "");
+        let other = tempfile::tempdir().unwrap();
+        git(other.path(), &["init", "-q"]).unwrap();
+        assert!(fork_worktree(repo, "fremd", other.path()).is_err(), "another repository");
     }
 
     #[test]

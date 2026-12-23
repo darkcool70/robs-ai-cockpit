@@ -815,6 +815,13 @@ fn start_inner(app: &AppHandle, state: &AppState, id: &str, cols: u16, rows: u16
         (Provider::Claude, Some(psid)) if claude_transcript_exists(&acc.config_dir, psid) => {
             SessionMode::Resume { session_id: psid.clone() }
         }
+        // branched off another conversation, nothing of its own yet: it starts with what that one knows
+        (Provider::Claude, Some(psid)) if s.options.fork_of.as_deref().is_some_and(|f| claude_transcript_exists(&acc.config_dir, f)) => {
+            SessionMode::Fork { from: s.options.fork_of.clone().unwrap_or_default(), session_id: psid.clone() }
+        }
+        (Provider::Claude, Some(_)) if s.options.fork_of.is_some() => {
+            return Err(AppError::invalid("The conversation to branch off was not found in this profile (send at least one message first)."));
+        }
         (Provider::Claude, psid) => SessionMode::New { session_id: psid.clone() },
         (Provider::Codex, Some(psid)) => SessionMode::Resume { session_id: psid.clone() },
         (Provider::Codex, None) => SessionMode::New { session_id: None },
@@ -1015,7 +1022,7 @@ pub fn session_duplicate(state: State<AppState>, id: String) -> AppResult<Sessio
             model: s.requested_model.clone(),
             extra_args: Some(s.extra_args.clone()),
             resume_provider_session_id: None,
-            options: Some(SessionOptions { initial_prompt: None, ..s.options.clone() }),
+            options: Some(SessionOptions { initial_prompt: None, fork_of: None, ..s.options.clone() }),
             auto_continue: Some(s.auto_continue),
         },
     )
@@ -3003,6 +3010,18 @@ pub async fn git_worktree_add(state: State<'_, AppState>, project_id: String, na
         .await
         .map_err(|e| AppError::other(e.to_string()))??;
     store::audit(&state.db.0.lock(), "user", "git.worktree.add", &json!({ "path": r.path, "branch": r.branch }))?;
+    Ok(r)
+}
+
+/// A worktree that starts with the files as they are in `from` (a folder of the project's repository):
+/// its commit, its uncommitted changes and its new files. `from` itself is not touched.
+#[tauri::command]
+pub async fn git_worktree_fork(state: State<'_, AppState>, project_id: String, name: String, from: String) -> AppResult<git::Worktree> {
+    let project = store::get_project(&state.db.0.lock(), &project_id)?;
+    let r = tauri::async_runtime::spawn_blocking(move || git::fork_worktree(Path::new(&project.path), &name, Path::new(&from)))
+        .await
+        .map_err(|e| AppError::other(e.to_string()))??;
+    store::audit(&state.db.0.lock(), "user", "git.worktree.fork", &json!({ "path": r.path, "branch": r.branch }))?;
     Ok(r)
 }
 

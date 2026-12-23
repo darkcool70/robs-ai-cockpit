@@ -75,6 +75,8 @@ export interface SessionOptions {
   deny?: string[];
   /** Claude only: the model of the session's helper (subagent "helper") for small side jobs. */
   helperModel?: string | null;
+  /** Claude only: branches off this conversation (its provider id) at the first start. */
+  forkOf?: string | null;
 }
 
 export interface ProjectDefaults {
@@ -980,6 +982,8 @@ export const api = {
 
   gitStatus: (path: string) => invoke<GitStatus>("git_status", { path }),
   gitWorktrees: (path: string) => invoke<Worktree[]>("git_worktrees", { path }),
+  /** a worktree with the files as they are in `from` now (its commit, open changes, new files) */
+  gitWorktreeFork: (projectId: string, name: string, from: string) => invoke<Worktree>("git_worktree_fork", { projectId, name, from }),
   gitWorktreeAdd: (projectId: string, name: string, base?: string) => invoke<Worktree>("git_worktree_add", { projectId, name, base }),
   /** would two task branches conflict when both are merged: the conflicting files (empty: clean) */
   gitMergeCheck: (projectId: string, a: string, b: string) => invoke<string[]>("git_merge_check", { projectId, a, b }),

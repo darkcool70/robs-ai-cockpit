@@ -254,6 +254,8 @@ pub enum SessionMode {
     New { session_id: Option<String> },
     /// Resume a provider conversation by id.
     Resume { session_id: String },
+    /// Claude: a new conversation (`session_id`) that starts with everything said in `from`.
+    Fork { from: String, session_id: String },
 }
 
 /// Structured per-session launch options, mapped to the official flags of each CLI.
@@ -290,6 +292,9 @@ pub struct SessionOptions {
     pub deny: Vec<String>,
     /// Claude only: a cheaper helper (subagent "helper") with this model for small side jobs.
     pub helper_model: Option<String>,
+    /// Claude only: this session branches off that conversation (`--resume <id> --fork-session`) at
+    /// its first start; later starts resume its own conversation.
+    pub fork_of: Option<String>,
 }
 
 /// The most steps a helper takes for one side job (its budget).
@@ -315,6 +320,14 @@ pub const CLAUDE_EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 impl SessionOptions {
     /// Reject values that would produce an invalid command line.
     pub fn validate(&self, provider: Provider) -> Result<(), String> {
+        if let Some(f) = &self.fork_of {
+            if provider != Provider::Claude {
+                return Err("Only Claude Code can branch off a conversation".into());
+            }
+            if uuid::Uuid::parse_str(f).is_err() {
+                return Err("Invalid conversation id".into());
+            }
+        }
         let nonempty = |o: &Option<String>| o.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
         if let Some(a) = nonempty(&self.autonomy) {
             if !AUTONOMY_LEVELS.contains(&a.as_str()) {
@@ -441,6 +454,9 @@ pub fn build_agent_command(l: &AgentLaunch) -> LaunchSpec {
                 SessionMode::Resume { session_id } => {
                     args.push("--resume".into());
                     args.push(session_id.clone());
+                }
+                SessionMode::Fork { from, session_id } => {
+                    args.extend(["--resume".into(), from.clone(), "--fork-session".into(), "--session-id".into(), session_id.clone()]);
                 }
             }
             if let Some(s) = l.settings_file {
@@ -866,6 +882,21 @@ mod tests {
         // ...but an inherited value is still removed so the default really applies.
         assert!(spec.env_remove.iter().any(|k| k == "CLAUDE_CONFIG_DIR"));
         assert_eq!(spec.args, vec!["auth", "status", "--json"]);
+    }
+
+    #[test]
+    fn a_fork_resumes_the_origin_under_its_own_id() {
+        let (from, own) = ("11111111-2222-4333-8444-555555555555", "66666666-7777-4888-9999-aaaaaaaaaaaa");
+        let spec = build_agent_command(&AgentLaunch {
+            binary: "claude", account: claude_acc("/p/a"), cwd: "/w",
+            mode: SessionMode::Fork { from: from.into(), session_id: own.into() },
+            model: None, display_name: None, settings_file: None, options: &SessionOptions::default(), extra_args: &[],
+        });
+        assert_eq!(spec.args, vec!["--resume", from, "--fork-session", "--session-id", own]);
+        let o = |f: &str| SessionOptions { fork_of: Some(f.into()), ..Default::default() };
+        assert!(o(from).validate(Provider::Claude).is_ok());
+        assert!(o("--evil").validate(Provider::Claude).is_err());
+        assert!(o(from).validate(Provider::Codex).is_err());
     }
 
     #[test]

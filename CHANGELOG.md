@@ -10,6 +10,12 @@ All notable changes to this project are documented here. The format follows
 - **Dive in (Pro):** double-click an agent's card and you are where it works: its real terminal, its tasks and
   the file it is changing, and a field to talk along with ✓/✓✓. Quick words: shorter, show the source, explain
   it, stop after this step. ← / → goes to the next agent, Esc back to the board.
+  Zooming further in over a card leads in as well, zooming out leads back.
+- **Steer an agent (Pro):** pause and go on; **branch off** a second agent that knows the whole conversation and
+  works in its own copy of the files (open changes included) to try a variant; **hand over** task, result and
+  files to a running agent or a new one.
+- Sessions can branch off a Claude Code conversation (`--fork-session`), and a worktree can start with the files of
+  another checkout as they are now.
 
 ### Fixed
 - Frame titles no longer overlap when the board is zoomed far out (Pro).

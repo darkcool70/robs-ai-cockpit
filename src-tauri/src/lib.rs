@@ -541,6 +541,7 @@ pub fn run() {
             commands::git_status,
             commands::git_worktrees,
             commands::git_worktree_add,
+            commands::git_worktree_fork,
             commands::git_merge_check,
             commands::git_worktree_remove,
         ])
