@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Dive in (Pro):** double-click an agent's card and you are where it works: its real terminal, its tasks and
+  the file it is changing, and a field to talk along with ✓/✓✓. Quick words: shorter, show the source, explain
+  it, stop after this step. ← / → goes to the next agent, Esc back to the board.
+
+### Fixed
+- Frame titles no longer overlap when the board is zoomed far out (Pro).
+- On the dashboard the key 0 fits the whole board again instead of opening „Results“ (Pro).
+
 ## [0.12.0] - 2026-12-22
 
 ### Added
