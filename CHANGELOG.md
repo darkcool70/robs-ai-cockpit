@@ -14,6 +14,9 @@ All notable changes to this project are documented here. The format follows
 - **Steer an agent (Pro):** pause and go on; **branch off** a second agent that knows the whole conversation and
   works in its own copy of the files (open changes included) to try a variant; **hand over** task, result and
   files to a running agent or a new one.
+- **Duel (Pro):** two agents get the same task, each in its own copy from the same commit. A card compares result,
+  time, cost, changes and tests; one click takes one into the project, the other stays as an alternative or is dropped.
+- The project's tests can run in an agent's worktree.
 - Sessions can branch off a Claude Code conversation (`--fork-session`), and a worktree can start with the files of
   another checkout as they are now.
 

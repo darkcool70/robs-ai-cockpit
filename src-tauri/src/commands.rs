@@ -2615,10 +2615,14 @@ pub async fn web_search(query: String) -> AppResult<Vec<crate::web::SearchHit>> 
 
 /// Run the project's tests (all the ways it tests itself), at most 10 minutes each.
 #[tauri::command]
-pub async fn project_tests(state: State<'_, AppState>, project_id: String) -> AppResult<Vec<crate::testrun::TestRun>> {
+pub async fn project_tests(state: State<'_, AppState>, project_id: String, dir: Option<String>) -> AppResult<Vec<crate::testrun::TestRun>> {
     let project = store::get_project(&state.db.0.lock(), &project_id)?;
+    // another checkout of it: only a session's own folder (an agent's worktree)
+    let root = match dir {
+        Some(d) => review_dir(&state, &d)?,
+        None => std::path::PathBuf::from(&project.path),
+    };
     tauri::async_runtime::spawn_blocking(move || {
-        let root = std::path::PathBuf::from(&project.path);
         let found = crate::testrun::detect(&root);
         if found.is_empty() {
             return Err(AppError::invalid("No tests found in this project (package.json \"test\", Cargo.toml, pytest or go.mod)"));

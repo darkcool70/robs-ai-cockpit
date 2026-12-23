@@ -954,7 +954,8 @@ export const api = {
   boardImage: (projectId: string, png: string) => invoke<string>("board_image", { projectId, png }),
   boardPdf: (projectId: string, title: string, pdf: string, open = true) => invoke<string>("board_pdf", { projectId, title, pdf, open }),
   projectBuild: (projectId: string) => invoke<{ command: string; dir: string; ok: boolean; passed: number; failed: number; ms: number; tail: string; timedOut: boolean }[]>("project_build", { projectId }),
-  projectTests: (projectId: string) => invoke<{ command: string; dir: string; ok: boolean; passed: number; failed: number; ms: number; tail: string; timedOut: boolean }[]>("project_tests", { projectId }),
+  /** `dir`: in an agent's worktree instead of the project folder */
+  projectTests: (projectId: string, dir?: string) => invoke<{ command: string; dir: string; ok: boolean; passed: number; failed: number; ms: number; tail: string; timedOut: boolean }[]>("project_tests", { projectId, dir }),
   pdfBytes: (path: string) => invoke<ArrayBuffer>("pdf_bytes", { path }),
   pptxSlides: (path: string) => invoke<string[]>("pptx_slides", { path }),
   webSearch: (query: string) => invoke<{ title: string; url: string; snippet: string }[]>("web_search", { query }),
