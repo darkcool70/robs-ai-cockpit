@@ -19,6 +19,8 @@ All notable changes to this project are documented here. The format follows
 - **Back with attention (Pro):** coming out of an agent's workplace, the cards that changed meanwhile glow (at most nine).
   After a longer stay up to six lines name every finished job and what waits for you, taken from the message journal.
   Ask any time with "What did I miss?".
+- **Context packs (Pro):** tie cards, files, marked text and notes into one card that knows its size, age and sources.
+  Keys and passwords it recognises are flagged and blacked out before anything leaves the pack.
 - The project's tests can run in an agent's worktree.
 - Sessions can branch off a Claude Code conversation (`--fork-session`), and a worktree can start with the files of
   another checkout as they are now.
