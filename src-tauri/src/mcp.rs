@@ -211,13 +211,23 @@ impl Mcp {
         true
     }
 
-    /// A note for this session's next hook (replaces one not yet delivered). false: the session has no
+    /// A note for this session's next hook; one that still waits goes along with it. false: the session has no
     /// hook route (another CLI) – the caller then delivers otherwise.
     pub fn hook_note(&self, caller: &str, note: HookNote) -> bool {
         if !self.hooks.lock().contains_key(caller) {
             return false;
         }
-        self.notes.lock().insert(caller.to_string(), note);
+        let mut notes = self.notes.lock();
+        match notes.get_mut(caller) {
+            Some(n) => {
+                n.ids.extend(note.ids);
+                n.text = format!("{}\n\n{}", n.text, note.text);
+                n.at_stop |= note.at_stop;
+            }
+            None => {
+                notes.insert(caller.to_string(), note);
+            }
+        }
         true
     }
 
@@ -466,6 +476,10 @@ mod tests {
         assert!(!m.hook_note("s1", urgent.clone()), "no hook route: not taken");
         m.hooks.lock().insert("s1".into(), HookRoute { run_dir: std::env::temp_dir(), details: false, approvals: None });
         assert!(m.hook_note("s1", urgent));
+        // a second one before the first was taken: both go, neither is lost
+        assert!(m.hook_note("s1", HookNote { ids: vec!["b".into()], text: "📬 Mira: nein".into(), at_stop: false }));
+        let both = m.notes.lock().get("s1").cloned().unwrap();
+        assert_eq!((both.ids, both.text.as_str(), both.at_stop), (vec!["a".to_string(), "b".to_string()], "📬 Kai: ja\n\n📬 Mira: nein", true));
         assert!(m.note_for("s1", br#"{"hook_event_name":"PreToolUse"}"#).is_none());
         assert!(m.note_for("s1", br#"{"hook_event_name":"PostToolUse","agent_id":"h1","agent_type":"helper"}"#).is_none(), "not to a helper");
         assert!(m.note_for("s1", br#"{"hook_event_name":"PostToolUse"}"#).is_some());

@@ -28,6 +28,8 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 - Frame titles no longer overlap when the board is zoomed far out (Pro).
 - On the dashboard the key 0 fits the whole board again instead of opening „Results“ (Pro).
+- A colleague's message sent while a shift is just starting now arrives during its first task instead of after it (Pro).
+- Two messages waiting for the same agent both arrive; the second no longer replaces the first.
 
 ## [0.12.0] - 2026-12-22
 
