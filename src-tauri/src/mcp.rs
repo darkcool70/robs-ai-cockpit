@@ -89,6 +89,18 @@ pub struct Approvals {
     pub wait: std::time::Duration,
 }
 
+/// Someone who may answer a session's hooks before the cockpit does (rules for its tools): the answer's
+/// JSON, or None; and the name under which „always in this room“ is kept instead of the folder.
+#[derive(Clone, Copy)]
+pub struct Gate {
+    pub answer: fn(&str, &Value) -> Option<Value>,
+    pub room: fn(&str) -> Option<String>,
+}
+static GATE: OnceCell<Gate> = OnceCell::new();
+pub fn set_gate(g: Gate) {
+    let _ = GATE.set(g);
+}
+
 /// What a session needs for HTTP hooks: the address and its token (given to the CLI in its
 /// environment, `sink::HOOK_TOKEN_ENV`, never written into a file).
 #[derive(Debug, Clone)]
@@ -197,6 +209,11 @@ impl Mcp {
         Ok(HookAccess { url: access.url.trim_end_matches("/mcp").to_string() + "/hook", token: access.token })
     }
 
+    /// Do this session's hooks come here (and wait for an answer)?
+    pub fn has_hooks(&self, caller: &str) -> bool {
+        self.hooks.lock().contains_key(caller)
+    }
+
     /// One hook event of a session: cleaned, appended to its event log, the monitor woken.
     fn take_hook(&self, caller: &str, body: &[u8]) -> bool {
         let Some(route) = self.hooks.lock().get(caller).cloned() else { return false };
@@ -293,11 +310,15 @@ impl Mcp {
         if req.path == "/hook" && req.method == "POST" {
             // an empty 2xx answer: the CLI goes on as without the hook (observe only)
             return if self.take_hook(&caller, &req.body) {
+                let gate = GATE.get();
+                if let Some(answer) = gate.and_then(|g| (g.answer)(&caller, &serde_json::from_slice(&req.body).ok()?)) {
+                    return respond(&mut stream, "200 OK", "application/json", answer.to_string().as_bytes());
+                }
                 // a permission request: held until the user decides (or a rule does); else empty – the CLI asks itself
                 let route = self.hooks.lock().get(&caller).cloned();
                 if let (Some(a), Ok(v)) = (route.and_then(|r| r.approvals), serde_json::from_slice::<Value>(&req.body)) {
                     if v.get("hook_event_name").and_then(|e| e.as_str()) == Some(crate::sink::PERMISSION_EVENT) {
-                        if let Some(d) = crate::approvals::ask(&caller, &a.name, &a.room, &v, a.wait) {
+                        if let Some(d) = crate::approvals::ask(&caller, &a.name, &gate.and_then(|g| (g.room)(&caller)).unwrap_or(a.room), &v, a.wait) {
                             return respond(&mut stream, "200 OK", "application/json", crate::approvals::hook_answer(&d).to_string().as_bytes());
                         }
                     }

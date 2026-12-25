@@ -23,6 +23,8 @@ All notable changes to this project are documented here. The format follows
   Keys and passwords it recognises are flagged and blacked out before anything leaves the pack.
 - **Hand context over (Pro):** drop a pack on an agent and it lies as a file in its working folder; drop one agent on another
   to pass its result on. A small parcel shows what went where, and the journal keeps who gave whom what.
+- **Rooms (Pro):** turn a frame (or the whole board) into a room with rules – web, writing, commands, other tools, budget –
+  and a memory only its members see. Drag an agent in and the rules hold from its next tool on (Claude Code only).
 - The project's tests can run in an agent's worktree.
 - Sessions can branch off a Claude Code conversation (`--fork-session`), and a worktree can start with the files of
   another checkout as they are now.

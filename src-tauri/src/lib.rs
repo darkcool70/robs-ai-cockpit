@@ -270,6 +270,8 @@ pub fn run() {
                     let _ = h.emit("hq-phone-answer", serde_json::json!({ "id": id, "answer": answer }));
                 }));
             }
+            #[cfg(feature = "pro")]
+            pro::rooms::init(app.handle().clone(), db.clone());
             monitor::spawn_git_watch(app.handle().clone(), db.clone(), runtimes.clone());
             if let Err(e) = hud::create(app.handle()) {
                 eprintln!("{e}");
@@ -494,6 +496,18 @@ pub fn run() {
             pro::packs::gift_log,
             #[cfg(feature = "pro")]
             pro::packs::gift_list,
+            #[cfg(feature = "pro")]
+            pro::rooms::rooms_sync,
+            #[cfg(feature = "pro")]
+            pro::rooms::rooms_state,
+            #[cfg(feature = "pro")]
+            pro::rooms::room_over,
+            #[cfg(feature = "pro")]
+            pro::rooms::room_memory,
+            #[cfg(feature = "pro")]
+            pro::rooms::room_remember,
+            #[cfg(feature = "pro")]
+            pro::rooms::room_refusals,
             commands::stt_status,
             commands::stt_install,
             commands::stt_warmup,
