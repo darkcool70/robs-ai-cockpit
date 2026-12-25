@@ -508,6 +508,14 @@ pub fn run() {
             pro::rooms::room_remember,
             #[cfg(feature = "pro")]
             pro::rooms::room_refusals,
+            #[cfg(feature = "pro")]
+            pro::doors::door_look,
+            #[cfg(feature = "pro")]
+            pro::doors::door_note,
+            #[cfg(feature = "pro")]
+            pro::doors::door_settle,
+            #[cfg(feature = "pro")]
+            pro::doors::door_list,
             commands::stt_status,
             commands::stt_install,
             commands::stt_warmup,
