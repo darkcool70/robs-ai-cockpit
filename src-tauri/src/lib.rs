@@ -488,6 +488,12 @@ pub fn run() {
             pro::knowledge::knowledge_import,
             #[cfg(feature = "pro")]
             pro::knowledge::knowledge_stamp,
+            #[cfg(feature = "pro")]
+            pro::packs::pack_write,
+            #[cfg(feature = "pro")]
+            pro::packs::gift_log,
+            #[cfg(feature = "pro")]
+            pro::packs::gift_list,
             commands::stt_status,
             commands::stt_install,
             commands::stt_warmup,
