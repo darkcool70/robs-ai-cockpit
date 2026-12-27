@@ -38,6 +38,9 @@ All notable changes to this project are documented here. The format follows
 - **Agents' messages, complete and with times (Pro):** a long question or answer arrives with its line breaks and a pointer to
   the rest, which the agent reads in full. A person's conversations show sent ✓, delivered ✓✓ and read. When an agent starts
   fresh, open messages and answers go to the new session, and a sender learns when the colleague is not at work.
+- **Conversations on the board (Pro):** when two agents talk, a curve between their cards points to who gets the message, with
+  at most two bubbles of two lines. After 8 seconds they fold into a chip „Conversation (n)“. A click opens the whole
+  conversation with times, ticks and the door between them, and plays it again on the board from the start.
 
 ### Fixed
 - Frame titles no longer overlap when the board is zoomed far out (Pro).
