@@ -355,6 +355,9 @@ pub struct Runtime {
     pub turn_error: Option<crate::failure::TurnError>,
     /// The last thing the CLI reported (a Claude hook, else the activity it stood for) and when.
     last_signal: Option<(String, i64)>,
+    /// Entered, but its process is not up yet: the tick leaves it alone. Else it could write „not running“ in
+    /// that moment, and the first message right after a start was refused.
+    pub spawning: bool,
 }
 
 /// The facts behind „Warum wartet das?“ (plan step 0.12): what the cockpit knows about one
@@ -440,6 +443,7 @@ impl Runtime {
             cwd: cwd.into(),
             run_dir,
             started_ms: now_ms(),
+            spawning: true,
             hooks,
             stopped_by_user: false,
             known_psid: known_psid.clone(),
@@ -1428,6 +1432,9 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
     let mut order: Vec<&mut Runtime> = rts.values_mut().collect();
     order.sort_by_key(|r| r.started_ms);
     for rt in order {
+        if rt.spawning {
+            continue;
+        }
         let handle = pty.get(&rt.id);
         let (running, exited, code, out_ms, in_ms, detection, pid) = match &handle {
             Some(h) => (

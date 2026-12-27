@@ -904,6 +904,7 @@ fn start_inner(app: &AppHandle, state: &AppState, id: &str, cols: u16, rows: u16
         Ok(h) => {
             if let Some(rt) = state.runtimes.lock().get_mut(id) {
                 rt.view.pid = h.pid;
+                rt.spawning = false;
             }
             let conn = state.db.0.lock();
             store::mark_started(&conn, id)?;
@@ -1472,6 +1473,9 @@ fn utility_session(app: &AppHandle, state: &AppState, acc: &Account, kind: &str,
         state.runtimes.lock().remove(&s.id);
         state.db.0.lock().execute("DELETE FROM sessions WHERE id=?1", [&s.id])?;
         return Err(e);
+    }
+    if let Some(rt) = state.runtimes.lock().get_mut(&s.id) {
+        rt.spawning = false;
     }
     Ok(view(state, s))
 }

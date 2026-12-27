@@ -39,6 +39,16 @@ pub struct Ask {
     pub rule: String,
     pub at: i64,
     pub deadline: i64,
+    /// asked although a standing yes would cover it, and why (plan 5.7): this one has to be a yes of its own
+    pub guard: Option<Guard>,
+}
+
+/// Why the user has to say yes themself: what it does, and what the agent read before.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Guard {
+    pub effect: String,
+    pub after: String,
+    pub private: String,
 }
 
 /// One question of an agent; the answer goes back under the question's own text.
@@ -113,6 +123,8 @@ struct Broker {
     /// session → the question it just asked and how it was settled: should the CLI ask for permission
     /// for the same call again, it hears the same (None: „in the terminal“)
     settled: HashMap<String, (String, i64, Option<Decision>)>,
+    /// session → calls the user has to say yes to themself (`insist`): when, tool, input, rule, why
+    insisted: HashMap<String, Vec<(i64, String, Value, String, Guard)>>,
 }
 
 static BROKER: Lazy<Mutex<Broker>> = Lazy::new(|| Mutex::new(Broker::default()));
@@ -231,6 +243,28 @@ pub fn tool_answer(d: &Decision) -> Value {
     json!({ "hookSpecificOutput": o })
 }
 
+/// The CLI will ask for this call in a moment: then the user decides, whatever they allowed for good (plan 5.7).
+pub fn insist(session: &str, tool: &str, input: &Value, why: Guard) {
+    let mut b = BROKER.lock();
+    let list = b.insisted.entry(session.to_string()).or_default();
+    let now = now_ms();
+    list.retain(|x| now - x.0 < INSIST_MS);
+    list.push((now, tool.to_string(), input.clone(), rule_key(tool, input), why));
+}
+const INSIST_MS: i64 = 120_000;
+
+/// Was this very call held back? Written differently, but of the same rule a moment ago, counts too.
+fn insisted(session: &str, tool: &str, input: &Value, rule: &str) -> Option<Guard> {
+    let mut b = BROKER.lock();
+    let list = b.insisted.get_mut(session)?;
+    let now = now_ms();
+    list.retain(|x| now - x.0 < INSIST_MS);
+    if let Some(i) = list.iter().position(|x| x.1 == tool && &x.2 == input) {
+        return Some(list.remove(i).4);
+    }
+    list.iter().find(|x| x.3 == rule).map(|x| x.4.clone())
+}
+
 fn room_rules() -> HashMap<String, Vec<String>> {
     let Some(f) = RULES_FILE.lock().clone() else { return HashMap::new() };
     std::fs::read(f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
@@ -307,7 +341,8 @@ pub fn ask(session: &str, name: &str, room: &str, request: &Value, wait: Duratio
             }
         }
     }
-    if !asking && (BROKER.lock().session_rules.get(session).is_some_and(|r| r.contains(&rule)) || room_rules().get(room).is_some_and(|r| r.contains(&rule))) {
+    let guard = insisted(session, &tool, &input, &rule);
+    if !asking && guard.is_none() && (BROKER.lock().session_rules.get(session).is_some_and(|r| r.contains(&rule)) || room_rules().get(room).is_some_and(|r| r.contains(&rule))) {
         return Some(Decision::yes());
     }
     if EMIT.lock().is_none() {
@@ -315,7 +350,7 @@ pub fn ask(session: &str, name: &str, room: &str, request: &Value, wait: Duratio
     }
     let (what, detail) = describe(&tool, &input);
     let at = now_ms();
-    let a = Ask { id: NEXT.fetch_add(1, Ordering::SeqCst) + 1, session: session.into(), name: name.into(), room: room.into(), tool: tool.clone(), what, detail, kind, questions, plan: if kind == "plan" { str_of(&input, "plan").to_string() } else { String::new() }, risk: risk_of(str_of(request, "tool_name"), &input), rule, at, deadline: at + wait.as_millis() as i64 };
+    let a = Ask { id: NEXT.fetch_add(1, Ordering::SeqCst) + 1, session: session.into(), name: name.into(), room: room.into(), tool: tool.clone(), what, detail, kind, questions, plan: if kind == "plan" { str_of(&input, "plan").to_string() } else { String::new() }, risk: if guard.is_some() { "high" } else { risk_of(str_of(request, "tool_name"), &input) }, rule, at, deadline: at + wait.as_millis() as i64, guard };
     let (tx, rx) = mpsc::channel();
     BROKER.lock().pending.insert(a.id, (a.clone(), tx));
     emit("approval-asked", json!(a));
@@ -365,6 +400,8 @@ pub fn decide(id: u64, choice: Choice, by: &str) -> bool {
         let Some(t) = taken else { return false };
         t
     };
+    // asked every time: no standing yes comes of it
+    let choice = if a.guard.is_some() && matches!(choice, Choice::Session | Choice::Room) { Choice::Once } else { choice };
     match choice {
         Choice::Session => {
             BROKER.lock().session_rules.entry(a.session.clone()).or_default().insert(a.rule.clone());
@@ -386,7 +423,7 @@ pub fn decide(id: u64, choice: Choice, by: &str) -> bool {
     gone(&a, c, by);
     // the same question waiting in another place of this session or room: the new rule answers it too
     if matches!(choice, Choice::Session | Choice::Room) {
-        let same: Vec<u64> = BROKER.lock().pending.values().filter(|(p, _)| p.rule == a.rule && (p.session == a.session || (choice == Choice::Room && p.room == a.room))).map(|(p, _)| p.id).collect();
+        let same: Vec<u64> = BROKER.lock().pending.values().filter(|(p, _)| p.guard.is_none() && p.rule == a.rule && (p.session == a.session || (choice == Choice::Room && p.room == a.room))).map(|(p, _)| p.id).collect();
         for other in same {
             decide(other, Choice::Once, by);
         }
@@ -439,6 +476,7 @@ pub fn session_ended(session: &str) {
     let mut b = BROKER.lock();
     b.session_rules.remove(session);
     b.settled.remove(session);
+    b.insisted.remove(session);
 }
 
 #[cfg(test)]
@@ -562,6 +600,25 @@ mod tests {
         assert!(asked.lock().iter().any(|x| x["e"] == "approval-gone" && x["v"]["choice"] == "timeout"));
         // what the audit log keeps of a decision: who, what, which rule
         assert!(asked.lock().iter().any(|x| x["e"] == "approval-gone" && x["v"]["choice"] == "room" && x["v"]["by"] == "card" && x["v"]["what"] == "Bash: git push" && x["v"]["name"] == "Jana"));
+        // held back by the cockpit: asked in spite of the rule, and „always“ is a yes for once
+        let g = Guard { effect: "push".into(), after: "message:Kai".into(), private: String::new() };
+        for _ in 0..2 {
+            insist("s4", "Bash", &req["tool_input"], g.clone());
+            let t = std::thread::spawn(|| {
+                for _ in 0..200 {
+                    if let Some(a) = pending().into_iter().find(|a| a.session == "s4") {
+                        assert_eq!(a.guard.as_ref().unwrap().after, "message:Kai");
+                        assert!(decide(a.id, Choice::Session, "phone"));
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                panic!("never asked");
+            });
+            assert_eq!(ask("s4", "Jana", "C:/proj", &req, Duration::from_secs(5)), Some(Decision::yes()));
+            t.join().unwrap();
+        }
+        assert_eq!(ask("s4", "Jana", "C:/proj", &req, Duration::from_millis(50)), Some(Decision::yes()), "not held back: the rule answers");
         forget_rule("C:/proj", "Bash:git");
         assert!(rules_of("C:/proj").is_empty());
         *EMIT.lock() = None;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ListChecks, MessageCircleQuestion, ShieldAlert, ShieldCheck, ShieldQuestion, SquareTerminal } from "lucide-react";
 import { AskForm } from "./AskForm";
-import { decideApproval, isPermit, useApprovals, type ApprovalAsk } from "../lib/approvals";
+import { decideApproval, guardLine, isPermit, useApprovals, type ApprovalAsk } from "../lib/approvals";
 import { useApp } from "../store";
 import { useT } from "../lib/lang";
 import { Button } from "./ui";
@@ -73,10 +73,11 @@ export function ApprovalCards() {
           </div>
           <div className="break-words font-mono text-[12px] text-fg">{a.what}</div>
           {a.detail && <div className="mt-0.5 text-muted">{a.detail}</div>}
+          {a.guard && <div data-approval-guard="" className="mt-1 text-warn">{guardLine(a, t("de", "en") === "de")}</div>}
           <div className="mt-2 flex flex-wrap gap-1.5">
             <Button size="sm" variant="primary" onClick={() => void decideApproval(a.id, "once")}>{t("Einmal", "Once")}{a.id === jn && <kbd className="ml-1 opacity-60">J</kbd>}</Button>
-            <Button size="sm" onClick={() => void decideApproval(a.id, "session")} title={t(`„${ruleWord(a)}“ für diese Sitzung erlauben`, `Allow „${ruleWord(a)}“ for this session`)}>{t("Diese Sitzung", "This session")}</Button>
-            <Button size="sm" onClick={() => void decideApproval(a.id, "room")} title={t(`„${ruleWord(a)}“ in ${a.room} immer erlauben`, `Always allow „${ruleWord(a)}“ in ${a.room}`)}>{t("Immer in diesem Raum", "Always in this room")}</Button>
+            {!a.guard && <Button size="sm" onClick={() => void decideApproval(a.id, "session")} title={t(`„${ruleWord(a)}“ für diese Sitzung erlauben`, `Allow „${ruleWord(a)}“ for this session`)}>{t("Diese Sitzung", "This session")}</Button>}
+            {!a.guard && <Button size="sm" onClick={() => void decideApproval(a.id, "room")} title={t(`„${ruleWord(a)}“ in ${a.room} immer erlauben`, `Always allow „${ruleWord(a)}“ in ${a.room}`)}>{t("Immer in diesem Raum", "Always in this room")}</Button>}
             <Button size="sm" variant="danger" onClick={() => void decideApproval(a.id, "no")}>{t("Nein", "No")}{a.id === jn && <kbd className="ml-1 opacity-60">N</kbd>}</Button>
             <Button
               size="sm"

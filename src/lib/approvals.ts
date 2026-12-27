@@ -20,6 +20,8 @@ export interface ApprovalAsk {
   kind?: "permit" | "question" | "plan";
   questions?: AskQuestion[];
   plan?: string;
+  /** asked although a standing yes would cover it (plan 5.7): what it does, what the agent read before, and what private things it can see */
+  guard?: { effect: string; after: string; private: string } | null;
 }
 export interface AskQuestion {
   question: string;
@@ -103,11 +105,39 @@ export const APPROVAL_OPTIONS: { n: string; choice: ApprovalChoice; label: strin
   { n: "4", choice: "no", label: "No", de: "Nein" },
 ];
 
+/** Why the user has to say yes themself, in one sentence; null: an ordinary request. Pure. */
+export function guardLine(a: Pick<ApprovalAsk, "guard">, de: boolean): string | null {
+  const g = a.guard;
+  if (!g) return null;
+  const [what, ...rest] = g.after.split(":");
+  const who = rest.join(":");
+  const after = ({
+    message: de ? `eine Nachricht${who ? ` von ${who}` : ""}` : `a message${who ? ` from ${who}` : ""}`,
+    pack: de ? "ein mitgegebenes Paket" : "a pack handed over",
+    web: de ? `eine Webseite${who ? ` (${who})` : ""}` : `a web page${who ? ` (${who})` : ""}`,
+    tool: de ? `Inhalte aus „${who}“` : `content from “${who}”`,
+  } as Record<string, string>)[what];
+  const does = ({
+    delete: de ? "Das löscht etwas." : "This deletes something.",
+    push: de ? "Das verändert etwas auf dem Server." : "This changes something on the server.",
+    publish: de ? "Das veröffentlicht etwas." : "This publishes something.",
+    send: de ? "Das schickt etwas nach draußen." : "This sends something outside.",
+    setup: de ? "Das ändert etwas, das später von selbst läuft." : "This changes something that runs by itself later.",
+    hidden: de ? "Der Befehl zeigt nicht offen, was er tut." : "The command does not show what it does.",
+    tool: de ? "Das nutzt ein fremdes Werkzeug." : "This uses another server's tool.",
+    web: de ? "Das ruft eine Adresse im Netz auf." : "This opens an address on the web.",
+  } as Record<string, string>)[g.effect] ?? "";
+  const read = after ? (de ? `Vorher gelesen: ${after}.` : `Read before: ${after}.`) : de ? "In diesem Raum kommen fremde Inhalte herein." : "Foreign content can come into this room.";
+  const secret = !g.private ? "" : g.private === "room" ? (de ? " Der Raum ist vertraulich." : " The room is confidential.") : de ? ` Vertrauliches ist im Spiel (${g.private}).` : ` Something private is involved (${g.private}).`;
+  return `${does} ${read}${secret}`.trim();
+}
+
 /** The numbered answers to this request: a permission's four, a plan's two, a (single) question's options. */
 export function optionsOf(a: ApprovalAsk): { n: string; label: string; de: string }[] {
   if (a.kind === "plan") return [{ n: "1", label: "Go", de: "Los" }, { n: "2", label: "No", de: "Nein" }];
   if (a.kind === "question") return a.questions?.length === 1 ? a.questions[0].options.map((o, i) => ({ n: String(i + 1), label: o.label, de: o.label })) : [];
-  return APPROVAL_OPTIONS;
+  // asked every time: no standing yes
+  return a.guard ? APPROVAL_OPTIONS.filter((o) => o.choice === "once" || o.choice === "no") : APPROVAL_OPTIONS;
 }
 
 /** Answer a session's waiting request – by number (1–4) or yes / no, a question also in words; false when none waits. */

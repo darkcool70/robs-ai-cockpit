@@ -51,8 +51,14 @@ All notable changes to this project are documented here. The format follows
   reasons, which one click sends back. *Split* – the assistant splits a task, up to three agents work side by side, it brings the
   results together. *Debate* – for and against, at most three rounds, summed up. *Relay* – one after the other, each hands on a pack;
   several cards are the stages. Changes wait in the agents' own copies until you take them.
+- **Protection against smuggled-in instructions (Pro):** once an agent has read something that is not from you – a colleague's
+  message, a pack, a web page, another server's tool – deleting, pushing, publishing and sending ask you each time, whatever you
+  allowed for good; the card says why. A room can be *confidential*: together with foreign content, everything that goes outside
+  asks first. Keys and passwords do not leave a room, not even onto the board.
 
 ### Fixed
+- The panels of rooms, doors and conversations close with Esc wherever the focus is (Pro).
+- Now and then the first message right after a session had started was refused („Session is not running“).
 - An agent that finished just while the window was reloading stayed „working“ for good.
 - Frame titles no longer overlap when the board is zoomed far out (Pro).
 - On the dashboard the key 0 fits the whole board again instead of opening „Results“ (Pro).

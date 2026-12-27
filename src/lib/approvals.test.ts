@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 vi.mock("./api", () => ({ api: { approvalDecide: vi.fn(async () => true), approvalReply: vi.fn(async () => true), approvalsPending: vi.fn(async () => []) } }));
-import { answerApprovalBySpeech, answerApprovalOf, answersOf, askSentence, optionsOf, spokenApproval, spokenAsk, useApprovals, writtenAnswers, type ApprovalAsk } from "./approvals";
+import { guardLine, answerApprovalBySpeech, answerApprovalOf, answersOf, askSentence, optionsOf, spokenApproval, spokenAsk, useApprovals, writtenAnswers, type ApprovalAsk } from "./approvals";
 import { api } from "./api";
 
 describe("approvals by voice", () => {
@@ -73,5 +73,16 @@ describe("questions and plans (plan 5.5)", () => {
     expect(answerApprovalOf("s", "2", "operator")).toBe(true);
     expect(api.approvalReply).toHaveBeenLastCalledWith(1, { answers: { "Welche Farbe?": "Das Blau" } }, "operator");
     expect(useApprovals.getState().asks).toEqual([]);
+  });
+});
+
+describe("asked every time (plan 5.7)", () => {
+  const guard = { effect: "push", after: "message:Anna", private: "" };
+  it("says why, and offers no standing yes", () => {
+    expect(guardLine({ guard }, true)).toBe("Das verändert etwas auf dem Server. Vorher gelesen: eine Nachricht von Anna.");
+    expect(guardLine({ guard: { effect: "web", after: "room", private: ".env" } }, true)).toBe("Das ruft eine Adresse im Netz auf. In diesem Raum kommen fremde Inhalte herein. Vertrauliches ist im Spiel (.env).");
+    expect(guardLine({}, true)).toBeNull();
+    expect(optionsOf({ kind: "permit", guard } as never).map((o) => o.n)).toEqual(["1", "4"]);
+    expect(optionsOf({ kind: "permit" } as never)).toHaveLength(4);
   });
 });
