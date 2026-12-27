@@ -32,6 +32,9 @@ All notable changes to this project are documented here. The format follows
 - The project's tests can run in an agent's worktree.
 - Sessions can branch off a Claude Code conversation (`--fork-session`), and a worktree can start with the files of
   another checkout as they are now.
+- **What an agent knows, and a fresh start (Pro):** its card shows how full its context is and warns before the CLI sums the
+  conversation up. Its workplace lists the packs, files and room memory it knows. "Start fresh" carries on in a new session
+  with a summary you can read and change first; card, room and task stay (fill level: Claude Code only).
 
 ### Fixed
 - Frame titles no longer overlap when the board is zoomed far out (Pro).

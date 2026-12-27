@@ -156,6 +156,8 @@ export interface RuntimeView {
   helpers?: { id: string; kind: string; model?: string | null; since: number; now?: string | null }[];
   /** How many helpers finished since the session started. */
   helpersDone?: number;
+  /** The last time the CLI summed the conversation up to make room; `done` null: right now. */
+  compact?: { at: number; trigger: string; done: number | null; times: number; summary?: string | null } | null;
 }
 
 /** A message on its way to a session (the journal follows it until it was answered). */
@@ -346,7 +348,7 @@ export interface Template {
   sort: number;
 }
 
-export type ActivityKind = "prompt" | "tool" | "file" | "done" | "limit" | "continue" | "loop" | "input" | "start" | "exit" | "error" | "look";
+export type ActivityKind = "prompt" | "tool" | "file" | "done" | "limit" | "continue" | "loop" | "input" | "start" | "exit" | "error" | "look" | "compact";
 
 export interface Activity {
   ts: number;

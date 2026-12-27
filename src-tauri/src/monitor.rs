@@ -163,6 +163,22 @@ pub struct RuntimeView {
     pub helpers: Vec<HelperView>,
     /// How many helpers finished since the session started.
     pub helpers_done: u32,
+    /// The last time the CLI summed the conversation up to make room (plan 4.6).
+    pub compact: Option<CompactView>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CompactView {
+    pub at: i64,
+    /// "auto": the conversation was full; "manual": /compact
+    pub trigger: String,
+    /// when it was over; None: right now
+    pub done: Option<i64>,
+    /// how often since the session was started here
+    pub times: u32,
+    /// what is left of the conversation, in the CLI's words (only with details)
+    pub summary: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -479,6 +495,7 @@ impl Runtime {
                 todos: None,
                 helpers: Vec::new(),
                 helpers_done: 0,
+                compact: None,
             },
             last_db_touch: 0,
             limit_recorded: None,
@@ -765,7 +782,9 @@ fn claude_activity(rt: &mut Runtime, v: &Value, event: &str, ts: i64) {
             if is_edit {
                 rt.view.current_activity = Some(label);
             } else {
-                apply_activity(rt, Activity::new(ts, "tool", label, None));
+                // what it read is part of what it knows (plan 4.6)
+                let read = (tool == "Read").then(|| v.pointer("/tool_input/file_path").and_then(|x| x.as_str()).map(str::to_string)).flatten();
+                apply_activity(rt, Activity::new(ts, "tool", label, read));
             }
         }
         "PostToolUse" => {
@@ -776,6 +795,19 @@ fn claude_activity(rt: &mut Runtime, v: &Value, event: &str, ts: i64) {
             if let Some(f) = file {
                 apply_activity(rt, Activity::new(ts, "file", label, Some(f)));
             }
+        }
+        "PreCompact" => {
+            let times = rt.view.compact.as_ref().map_or(0, |c| c.times) + 1;
+            let trigger = v.get("trigger").and_then(|x| x.as_str()).unwrap_or("auto").to_string();
+            rt.view.compact = Some(CompactView { at: ts, trigger, done: None, times, summary: None });
+        }
+        "PostCompact" => {
+            let c = rt.view.compact.get_or_insert_with(|| CompactView { at: ts, trigger: "auto".into(), done: None, times: 1, summary: None });
+            c.done = Some(ts);
+            c.summary = v.get("compact_summary").and_then(|x| x.as_str()).filter(|s| !s.trim().is_empty()).map(str::to_string);
+            // the old number no longer holds; the status line brings the new one
+            rt.view.context_percent = None;
+            rt.new_activity.push(Activity::new(ts, "compact", "Conversation summed up", None));
         }
         "PermissionRequest" => {
             // the hook bus: the approval is asked before its dialog shows – in the words of the
@@ -1690,6 +1722,8 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
             || prev.cost_usd != rt.view.cost_usd
             || prev.helpers != rt.view.helpers
             || prev.helpers_done != rt.view.helpers_done
+            || prev.compact != rt.view.compact
+            || prev.context_percent.map(f64::round) != rt.view.context_percent.map(f64::round)
             || prev.todos != rt.view.todos;
         let active = out_ms > rt.last_db_touch;
         if changed || (active && now - rt.last_db_touch > 30_000) {
@@ -1867,6 +1901,16 @@ mod tests {
         ]);
         assert_eq!((rt.view.helpers.len(), rt.view.helpers_done), (1, 1));
         assert_eq!(rt.last_hook, Some((false, 9)));
+        // the CLI sums up: known before it is done; the turn's state is untouched, the old fill is gone
+        rt.view.context_percent = Some(92.0);
+        feed(&mut rt, &[r#"{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"C:/w/plan.md"},"ts":11}"#, r#"{"hook_event_name":"PreCompact","trigger":"auto","ts":12}"#]);
+        assert_eq!(rt.new_activity.iter().rev().find(|a| a.kind == "look").and_then(|a| a.file.as_deref()), Some("C:/w/plan.md"));
+        let c = rt.view.compact.clone().unwrap();
+        assert_eq!((c.at, c.trigger.as_str(), c.done, c.times, rt.view.context_percent), (12, "auto", None, 1, Some(92.0)));
+        feed(&mut rt, &[r#"{"hook_event_name":"PostCompact","trigger":"auto","compact_summary":"What is left","ts":13}"#, r#"{"hook_event_name":"Stop","last_assistant_message":"Done","ts":14}"#]);
+        let c = rt.view.compact.clone().unwrap();
+        assert_eq!((c.done, c.summary.as_deref(), rt.view.context_percent), (Some(13), Some("What is left"), None));
+        assert!(rt.new_activity.iter().any(|a| a.kind == "compact"));
         assert_eq!(rt.view.current_activity, None);
         feed(&mut rt, &[r#"{"hook_event_name":"SessionStart","ts":11}"#]);
         assert!(rt.view.helpers.is_empty());

@@ -29,10 +29,13 @@ pub const HOOK_EVENTS: &[&str] = &[
     // helpers (subagents) at work for the session: who, since when (plan AB.5)
     "SubagentStart",
     "SubagentStop",
+    // the CLI is about to sum the conversation up, and has done so (plan 4.6)
+    "PreCompact",
+    "PostCompact",
 ];
 
 /// Events only registered for CLIs known to be new enough (`supports_stop_failure`).
-const NEWER_EVENTS: &[&str] = &["StopFailure", "SubagentStart", "SubagentStop"];
+const NEWER_EVENTS: &[&str] = &["StopFailure", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact"];
 
 /// The environment variable that carries a session's hook token (HTTP hooks, `mcp.rs` `/hook`):
 /// Claude Code puts it into the header itself (`allowedEnvVars`), so it is in no file.
@@ -146,7 +149,7 @@ fn cut(s: &str, n: usize) -> Value {
 /// and ids are kept; with it also file paths, short command/prompt excerpts and the last
 /// answer (still local only — used for the activity view and notifications).
 pub fn sanitize_hook(v: &Value, details: bool) -> Value {
-    let mut m = pick(v, &["hook_event_name", "session_id", "transcript_path", "tool_name", "notification_type", "source", "reason", "agent_id", "agent_type"]);
+    let mut m = pick(v, &["hook_event_name", "session_id", "transcript_path", "tool_name", "notification_type", "source", "reason", "agent_id", "agent_type", "trigger"]);
     // the model at work – inside a helper: the helper's own (a string there; other events carry none)
     if let Some(s) = v.get("model").and_then(|x| x.as_str()) {
         m.insert("model".into(), cut(s, 80));
@@ -197,6 +200,10 @@ pub fn sanitize_hook(v: &Value, details: bool) -> Value {
         }
         if let Some(p) = v.get("prompt").and_then(|x| x.as_str()) {
             m.insert("prompt".into(), cut(p, 300));
+        }
+        // PostCompact: what is left of the conversation, in the CLI's own words
+        if let Some(p) = v.get("compact_summary").and_then(|x| x.as_str()) {
+            m.insert("compact_summary".into(), cut(p, 8000));
         }
         if let Some(p) = v.get("last_assistant_message").and_then(|x| x.as_str()) {
             // Long enough for an operator's action block (a whole plan for the board).
