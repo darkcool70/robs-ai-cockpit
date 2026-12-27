@@ -45,6 +45,9 @@ All notable changes to this project are documented here. The format follows
 - A colleague's message sent while a shift is just starting now arrives during its first task instead of after it (Pro).
 - Two messages waiting for the same agent both arrive; the second no longer replaces the first.
 - Long messages between agents lost their end without a word: hand-overs over 4000 characters, and anything over 1500 on delivery (Pro).
+- A message between agents counted as delivered as soon as it was queued; if the session or the app ended first, it was lost.
+  Now it waits until it has really arrived, and none comes twice, also when the window reloads or the agent reads its inbox itself (Pro).
+- A message typed into a session that was stopped and started again at once stayed "typed" for ever; the chat now says it was lost.
 
 ## [0.12.0] - 2026-12-22
 

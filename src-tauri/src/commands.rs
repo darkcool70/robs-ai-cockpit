@@ -890,6 +890,7 @@ fn start_inner(app: &AppHandle, state: &AppState, id: &str, cols: u16, rows: u16
             rt.queue(p);
         }
     }
+    close_old_ways(state, id);
     state.runtimes.lock().insert(id.to_string(), rt);
 
     let sink = TauriSink::new(app, state);
@@ -1059,6 +1060,19 @@ fn retire_runtime(state: &AppState, id: &str, why: &str) {
     }
 }
 
+/// A session is started again right after its end, before the monitor saw that end: its last hooks are
+/// read (what arrived?), what did not is said to be dropped – it must not stay „typed“ for ever.
+fn close_old_ways(state: &AppState, id: &str) {
+    let Some(mut rt) = state.runtimes.lock().remove(id) else { return };
+    let (_, mut ways) = crate::monitor::take_queue(&mut rt, &state.db);
+    ways.dropped(id, crate::db::now_ms(), "exit");
+    crate::monitor::store_journal(&state.db, &mut ways.out);
+    let conn = state.db.0.lock();
+    for a in &rt.new_activity {
+        let _ = crate::activity::insert(&conn, id, a);
+    }
+}
+
 /// The way of the last messages sent to a session (journal.rs): queued, typed, arrived,
 /// answered — or failed or dropped, and why. Oldest first.
 #[tauri::command(async)]
@@ -1112,7 +1126,7 @@ pub fn session_diagnose(state: State<AppState>, id: String, screen: Option<bool>
 /// Queue text for a running session. It is typed (as a paste + Enter) as soon as the CLI is
 /// ready for input, so it never lands in a trust/login dialog or in the middle of output.
 #[tauri::command(async)]
-pub fn session_queue_input(app: AppHandle, state: State<AppState>, id: String, text: String) -> AppResult<()> {
+pub fn session_queue_input(app: AppHandle, state: State<AppState>, id: String, text: String) -> AppResult<String> {
     let text = text.trim_end().to_string();
     if text.trim().is_empty() {
         return Err(AppError::invalid("Nothing to send"));
@@ -1120,13 +1134,13 @@ pub fn session_queue_input(app: AppHandle, state: State<AppState>, id: String, t
     if text.len() > 100_000 {
         return Err(AppError::invalid("Text is too long"));
     }
-    let try_queue = |text: &str| -> Option<crate::monitor::RuntimeView> {
+    let try_queue = |text: &str| -> Option<(crate::monitor::RuntimeView, String)> {
         let mut rts = state.runtimes.lock();
         let rt = rts.get_mut(&id).filter(|r| r.view.running && r.kind == "agent")?;
-        rt.queue(text.to_string());
-        Some(rt.view.clone())
+        let message = rt.queue(text.to_string());
+        Some((rt.view.clone(), message))
     };
-    let view = match try_queue(&text) {
+    let (view, message) = match try_queue(&text) {
         Some(v) => v,
         None => {
             // a restart (model switch) or start may be under way: it holds the lifecycle lock until
@@ -1137,7 +1151,8 @@ pub fn session_queue_input(app: AppHandle, state: State<AppState>, id: String, t
     };
     // shown as on its way at once (the tick only reports what it changed itself)
     let _ = app.emit("session-runtime", &view);
-    Ok(())
+    // its id in the journal: there one can see what became of it
+    Ok(message)
 }
 
 /// Locate a conversation transcript in one profile and copy it into another, so the other

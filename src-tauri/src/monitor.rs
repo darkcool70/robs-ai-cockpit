@@ -506,15 +506,16 @@ impl Runtime {
         }
     }
 
-    /// Queue text for delivery (after what is queued already); its way goes into the journal.
-    pub fn queue(&mut self, text: String) {
-        self.ways.queued(&self.id, &text, now_ms());
+    /// Queue text for delivery (after what is queued already); its way goes into the journal, under the id returned.
+    pub fn queue(&mut self, text: String) -> String {
+        let id = self.ways.queued(&self.id, &text, now_ms());
         self.pending_input = Some(match self.pending_input.take() {
             Some(prev) => format!("{prev}\n\n{text}"),
             None => text,
         });
         self.show_pending();
         self.view_changed = true;
+        id
     }
 
     /// After a restart: what the old process had on its way (`take_queue`) waits for this one, in front.

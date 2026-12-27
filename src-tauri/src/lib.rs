@@ -285,6 +285,7 @@ pub fn run() {
             {
                 pro::rooms::init(app.handle().clone(), db.clone());
                 pro::find::init();
+                pro::company::init(app.handle().clone(), db.clone());
             }
             monitor::spawn_git_watch(app.handle().clone(), db.clone(), runtimes.clone());
             if let Err(e) = hud::create(app.handle()) {
@@ -460,6 +461,10 @@ pub fn run() {
             pro::company::hq_inbox_read,
             #[cfg(feature = "pro")]
             pro::company::hq_inbox_move,
+            #[cfg(feature = "pro")]
+            pro::company::hq_inbox_hand,
+            #[cfg(feature = "pro")]
+            pro::company::hq_inbox_settle,
             #[cfg(feature = "pro")]
             pro::company::hq_stats,
             #[cfg(feature = "pro")]

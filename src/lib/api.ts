@@ -795,7 +795,8 @@ export const api = {
   sessionReopen: (id: string) => invoke<Session>("session_reopen", { id }),
   sessionsOpen: () => invoke<Session[]>("sessions_open"),
   sessionSetAutoContinue: (id: string, on: boolean) => invoke<void>("session_set_auto_continue", { id, on }),
-  sessionQueueInput: (id: string, text: string) => invoke<void>("session_queue_input", { id, text }),
+  /** returns the message's id in the journal */
+  sessionQueueInput: (id: string, text: string) => invoke<string>("session_queue_input", { id, text }),
   /** The way of the last messages sent to a session (journal), oldest first. */
   journalMessages: (id: string, limit = 60) => invoke<JournalWay[]>("journal_messages", { id, limit }),
   /** Everyone who works here, with name and colour; `actorSet` changes one (an empty name gives the own one back). */

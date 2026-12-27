@@ -101,6 +101,13 @@ pub fn set_gate(g: Gate) {
     let _ = GATE.set(g);
 }
 
+/// Told which notes a hook just took, before anybody else (kept in the database, so that a page
+/// loading again at that moment does not deliver them twice).
+static NOTED: OnceCell<Box<dyn Fn(&[String]) + Send + Sync>> = OnceCell::new();
+pub fn on_noted(f: impl Fn(&[String]) + Send + Sync + 'static) {
+    let _ = NOTED.set(Box::new(f));
+}
+
 /// What a session needs for HTTP hooks: the address and its token (given to the CLI in its
 /// environment, `sink::HOOK_TOKEN_ENV`, never written into a file).
 #[derive(Debug, Clone)]
@@ -236,6 +243,8 @@ impl Mcp {
         }
         let mut notes = self.notes.lock();
         match notes.get_mut(caller) {
+            // everything that waits is in the new one again (the page was loaded anew): it takes its place
+            Some(n) if n.ids.iter().all(|id| note.ids.contains(id)) => *n = note,
             Some(n) => {
                 n.ids.extend(note.ids);
                 n.text = format!("{}\n\n{}", n.text, note.text);
@@ -265,6 +274,9 @@ impl Mcp {
         let answer = note_answer(&event, notes.get(caller)?)?;
         let note = notes.remove(caller)?;
         drop(notes);
+        if let Some(f) = NOTED.get() {
+            f(&note.ids);
+        }
         if let Some(f) = self.delivered.lock().clone() {
             f(caller, &note.ids);
         }
@@ -506,6 +518,12 @@ mod tests {
         assert!(m.note_for("s1", br#"{"hook_event_name":"PostToolUse"}"#).is_some());
         assert!(m.note_for("s1", br#"{"hook_event_name":"PostToolUse"}"#).is_none(), "delivered once");
         assert!(m.hook_note_clear("s1").is_empty());
+        // the page loaded anew hands over what waits once more: it is there once
+        let note = |ids: &[&str], text: &str| HookNote { ids: ids.iter().map(|s| s.to_string()).collect(), text: text.into(), at_stop: false };
+        m.hook_note("s1", note(&["a"], "eins"));
+        m.hook_note("s1", note(&["a", "b"], "eins zwei"));
+        assert_eq!(m.notes.lock()["s1"], note(&["a", "b"], "eins zwei"));
+        assert_eq!(m.hook_note_clear("s1"), ["a", "b"]);
     }
 
     use super::*;

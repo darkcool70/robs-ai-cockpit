@@ -85,8 +85,8 @@ fn new_id(now: i64) -> String {
 }
 
 impl Ways {
-    /// A message joined the queue.
-    pub fn queued(&mut self, session: &str, text: &str, now: i64) {
+    /// A message joined the queue; its id.
+    pub fn queued(&mut self, session: &str, text: &str, now: i64) -> String {
         let id = new_id(now);
         let actor = actor_of(text);
         let mut body = json!({ "text": words(text, TEXT_KEEP) });
@@ -94,7 +94,8 @@ impl Ways {
             body["via"] = via.into();
         }
         self.out.push(Row { ts: now, kind: MESSAGE, actor: Some(actor.into()), target: session.into(), reference: id.clone(), state: QUEUED, body });
-        self.inflight.push(Inflight { id, actor: actor.into(), text: words(text, TEXT_SHOWN), state: QUEUED, since: now, queued_at: now, delivery: None });
+        self.inflight.push(Inflight { id: id.clone(), actor: actor.into(), text: words(text, TEXT_SHOWN), state: QUEUED, since: now, queued_at: now, delivery: None });
+        id
     }
 
     /// Every message in state `from` goes on to `to`; returns how many did.
