@@ -35,12 +35,16 @@ All notable changes to this project are documented here. The format follows
 - **What an agent knows, and a fresh start (Pro):** its card shows how full its context is and warns before the CLI sums the
   conversation up. Its workplace lists the packs, files and room memory it knows. "Start fresh" carries on in a new session
   with a summary you can read and change first; card, room and task stay (fill level: Claude Code only).
+- **Agents' messages, complete and with times (Pro):** a long question or answer arrives with its line breaks and a pointer to
+  the rest, which the agent reads in full. A person's conversations show sent ✓, delivered ✓✓ and read. When an agent starts
+  fresh, open messages and answers go to the new session, and a sender learns when the colleague is not at work.
 
 ### Fixed
 - Frame titles no longer overlap when the board is zoomed far out (Pro).
 - On the dashboard the key 0 fits the whole board again instead of opening „Results“ (Pro).
 - A colleague's message sent while a shift is just starting now arrives during its first task instead of after it (Pro).
 - Two messages waiting for the same agent both arrive; the second no longer replaces the first.
+- Long messages between agents lost their end without a word: hand-overs over 4000 characters, and anything over 1500 on delivery (Pro).
 
 ## [0.12.0] - 2026-12-22
 

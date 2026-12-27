@@ -457,6 +457,10 @@ pub fn run() {
             #[cfg(feature = "pro")]
             pro::company::hq_inbox_forward,
             #[cfg(feature = "pro")]
+            pro::company::hq_inbox_read,
+            #[cfg(feature = "pro")]
+            pro::company::hq_inbox_move,
+            #[cfg(feature = "pro")]
             pro::company::hq_stats,
             #[cfg(feature = "pro")]
             pro::company::hq_day_add,
