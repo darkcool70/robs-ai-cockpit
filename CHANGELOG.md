@@ -41,6 +41,9 @@ All notable changes to this project are documented here. The format follows
 - **Conversations on the board (Pro):** when two agents talk, a curve between their cards points to who gets the message, with
   at most two bubbles of two lines. After 8 seconds they fold into a chip „Conversation (n)“. A click opens the whole
   conversation with times, ticks and the door between them, and plays it again on the board from the start.
+- **You decide at the door, and loops stop (Pro):** a held message shows its full text at the door, in the inbox and in the
+  conversation: change it before it goes out, or refuse it with a reason the sender gets. Agents who go round in circles are
+  paused and you are asked once. Each door has its own limit per hour (20 unless you change it), counted for all who pass it.
 
 ### Fixed
 - Frame titles no longer overlap when the board is zoomed far out (Pro).
@@ -50,6 +53,8 @@ All notable changes to this project are documented here. The format follows
 - Long messages between agents lost their end without a word: hand-overs over 4000 characters, and anything over 1500 on delivery (Pro).
 - A message between agents counted as delivered as soon as it was queued; if the session or the app ended first, it was lost.
   Now it waits until it has really arrived, and none comes twice, also when the window reloads or the agent reads its inbox itself (Pro).
+- An answer like "Yes, but …" to a held message counted as a plain yes; now only a plain yes lets it out (Pro).
+- A held message can no longer be passed on to an agent, who would then have decided about it (Pro).
 - A message typed into a session that was stopped and started again at once stayed "typed" for ever; the chat now says it was lost.
 
 ## [0.12.0] - 2026-12-22

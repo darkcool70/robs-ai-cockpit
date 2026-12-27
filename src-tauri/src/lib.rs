@@ -540,6 +540,8 @@ pub fn run() {
             #[cfg(feature = "pro")]
             pro::doors::door_look,
             #[cfg(feature = "pro")]
+            pro::doors::door_hour,
+            #[cfg(feature = "pro")]
             pro::doors::door_note,
             #[cfg(feature = "pro")]
             pro::doors::door_settle,
