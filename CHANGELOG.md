@@ -47,8 +47,13 @@ All notable changes to this project are documented here. The format follows
 - **You decide at the door, and loops stop (Pro):** a held message shows its full text at the door, in the inbox and in the
   conversation: change it before it goes out, or refuse it with a reason the sender gets. Agents who go round in circles are
   paused and you are asked once. Each door has its own limit per hour (20 unless you change it), counted for all who pass it.
+- **Patterns, one click each (Pro):** *Second opinion* – another model checks an agent's result and the card turns green or red with
+  reasons, which one click sends back. *Split* – the assistant splits a task, up to three agents work side by side, it brings the
+  results together. *Debate* – for and against, at most three rounds, summed up. *Relay* – one after the other, each hands on a pack;
+  several cards are the stages. Changes wait in the agents' own copies until you take them.
 
 ### Fixed
+- An agent that finished just while the window was reloading stayed „working“ for good.
 - Frame titles no longer overlap when the board is zoomed far out (Pro).
 - On the dashboard the key 0 fits the whole board again instead of opening „Results“ (Pro).
 - A colleague's message sent while a shift is just starting now arrives during its first task instead of after it (Pro).

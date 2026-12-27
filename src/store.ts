@@ -481,30 +481,30 @@ export const useApp = create<State>((set, get) => ({
     // sessions already stuck on a model / login error when the app starts count for account health too
     for (const s of Object.values(sessions)) if (s.runtime) onAccountHealth(s, s.runtime);
 
-    unlisten.push(await listen<RuntimeView>("session-runtime", (ev) => {
-      const s = get().sessions[ev.payload.id];
+    const onRuntime = (now: RuntimeView) => {
+      const s = get().sessions[now.id];
       if (!s) return;
       const prev = s.runtime?.status;
       get().upsertSession({
         ...s,
-        runtime: ev.payload,
-        status: ev.payload.status,
-        model: ev.payload.model ?? s.model,
-        providerSessionId: ev.payload.providerSessionId ?? s.providerSessionId,
+        runtime: now,
+        status: now.status,
+        model: now.model ?? s.model,
+        providerSessionId: now.providerSessionId ?? s.providerSessionId,
       });
       const st = get();
-      if (ev.payload.status === "rate-limited" && prev !== "rate-limited" && s.kind === "agent" && shouldNotify(limitNotes, s.id, ev.payload.attention ?? "limit", null)) {
+      if (now.status === "rate-limited" && prev !== "rate-limited" && s.kind === "agent" && shouldNotify(limitNotes, s.id, now.attention ?? "limit", null)) {
         const acc = st.accounts.find((a) => a.id === s.accountId);
         const alt = pickFailoverAccount(s, st.accounts, st.quota, Object.values(st.sessions), Date.now(), troubledAccounts(readIssues(st.settings)));
-        const canMove = !!alt && !!(ev.payload.providerSessionId ?? s.providerSessionId);
+        const canMove = !!alt && !!(now.providerSessionId ?? s.providerSessionId);
         const recent = Date.now() - (failoverAt[s.id] ?? 0) < 10 * 60_000;
-        if (canMove && ev.payload.autoContinue && st.settings.autoFailover === true && !recent) {
+        if (canMove && now.autoContinue && st.settings.autoFailover === true && !recent) {
           failoverAt[s.id] = Date.now();
           const msg = typeof st.settings.autoContinueMessage === "string" && st.settings.autoContinueMessage.trim() ? st.settings.autoContinueMessage : "continue";
           st.toast(`${acc?.name ?? "Account"} hit its limit — continuing "${s.name}" on ${alt!.name}.`, "warn");
           void st.handoffSession(s.id, alt!.id, msg);
         } else {
-          const when = ev.payload.autoContinue ? " It will continue automatically after the reset." : "";
+          const when = now.autoContinue ? " It will continue automatically after the reset." : "";
           st.toast(
             `${acc?.name ?? "Account"} has reached its current limit.${when}${canMove ? ` Or continue this conversation on ${alt!.name}.` : ""}`,
             "warn",
@@ -515,14 +515,21 @@ export const useApp = create<State>((set, get) => ({
         }
         if (!appHasFocus()) void requestAttention();
       }
-      onTaskProgress(s.id, prev, ev.payload);
-      onContext(s, ev.payload);
-      onAccountHealth(s, ev.payload);
+      onTaskProgress(s.id, prev, now);
+      onContext(s, now);
+      onAccountHealth(s, now);
       // "Ready / needs input" notifications: see lib/notify.ts (heads-up window).
-      if (ev.payload.status !== prev && ["stopped", "failed"].includes(ev.payload.status)) {
+      if (now.status !== prev && ["stopped", "failed"].includes(now.status)) {
         void get().refreshQuota();
       }
-    }));
+    };
+    unlisten.push(await listen<RuntimeView>("session-runtime", (ev) => onRuntime(ev.payload)));
+    // What ended between the first look and this listener (a reload while an agent finishes) would stay
+    // „working“ for good: look once more, unless an event told us meanwhile.
+    const seen = get().sessions;
+    for (const s of await api.sessionsOpen().catch(() => [] as Session[])) {
+      if (s.runtime && get().sessions[s.id] === seen[s.id] && JSON.stringify(s.runtime) !== JSON.stringify(seen[s.id]?.runtime)) onRuntime(s.runtime);
+    }
     unlisten.push(await listen<{ id: string; code: number | null; status: string }>("pty-exit", (ev) => {
       const s = get().sessions[ev.payload.id];
       if (!s) return;
