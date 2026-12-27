@@ -789,6 +789,12 @@ fn start_inner(app: &AppHandle, state: &AppState, id: &str, cols: u16, rows: u16
         if hook_bus.is_some() && setting_bool(&state.db, "approvalCards", true) {
             if let Some(h) = settings.pointer_mut(&format!("/hooks/{}/0/hooks/0", sink::PERMISSION_EVENT)) {
                 h["timeout"] = json!(approval_wait_secs(&state.db) + 30);
+                // its questions and plans are held the same way, before the tool runs (plan 5.5)
+                let mut ask = h.clone();
+                ask["url"] = json!(format!("{}/ask", ask["url"].as_str().unwrap_or_default()));
+                if let Some(list) = settings["hooks"]["PreToolUse"].as_array_mut() {
+                    list.push(json!({ "matcher": crate::approvals::ASKING, "hooks": [ask] }));
+                }
             }
         }
         if let Some(allow) = sink::session_permissions(cockpit_tools, s.options.web_free || s.options.web_search_free, s.options.web_free) {
@@ -2207,6 +2213,13 @@ pub fn approvals_pending() -> Vec<crate::approvals::Ask> {
 pub fn approval_decide(id: u64, choice: String, by: Option<String>) -> AppResult<bool> {
     let c = crate::approvals::Choice::parse(&choice).ok_or_else(|| AppError::invalid(format!("unknown choice {choice}")))?;
     Ok(crate::approvals::decide(id, c, by.as_deref().unwrap_or("card")))
+}
+
+/// The user's own words: answers to a question (question → answer) or what a plan should do differently.
+/// False: already answered elsewhere, or an answer is missing.
+#[tauri::command]
+pub fn approval_reply(id: u64, answers: Option<std::collections::HashMap<String, String>>, change: Option<String>, by: Option<String>) -> bool {
+    crate::approvals::reply(id, &answers.unwrap_or_default(), change.as_deref().unwrap_or(""), by.as_deref().unwrap_or("card"))
 }
 
 #[tauri::command]

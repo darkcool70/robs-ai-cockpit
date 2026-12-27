@@ -871,6 +871,7 @@ export const api = {
   barPaste: (text: string) => invoke<boolean>("bar_paste", { text }),
   approvalsPending: () => invoke<import("./approvals").ApprovalAsk[]>("approvals_pending"),
   approvalDecide: (id: number, choice: string, by: string) => invoke<boolean>("approval_decide", { id, choice, by }),
+  approvalReply: (id: number, words: { answers?: Record<string, string>; change?: string }, by: string) => invoke<boolean>("approval_reply", { id, answers: words.answers ?? null, change: words.change ?? null, by }),
   approvalRules: (room: string) => invoke<string[]>("approval_rules", { room }),
   approvalForget: (room: string, rule: string) => invoke<void>("approval_forget", { room, rule }),
   approvalRulesAll: () => invoke<Record<string, string[]>>("approval_rules_all"),

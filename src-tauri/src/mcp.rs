@@ -319,6 +319,18 @@ impl Mcp {
         let Some(caller) = self.caller_of(req.auth.as_deref()) else {
             return respond(&mut stream, "401 Unauthorized", "text/plain", b"unauthorized");
         };
+        // a question or a plan of the agent, before the tool runs (plan 5.5): held until the user answers.
+        // Its event is logged by the hook every tool has; empty – the CLI shows its own dialog.
+        if req.path == "/hook/ask" && req.method == "POST" {
+            let approvals = self.hooks.lock().get(&caller).cloned().and_then(|r| r.approvals);
+            let v = serde_json::from_slice::<Value>(&req.body).unwrap_or(Value::Null);
+            let d = approvals.filter(|_| crate::approvals::asks_user(v["tool_name"].as_str().unwrap_or(""))).and_then(|a| {
+                let room = GATE.get().and_then(|g| (g.room)(&caller)).unwrap_or(a.room);
+                crate::approvals::ask(&caller, &a.name, &room, &v, a.wait)
+            });
+            let body = d.map(|d| crate::approvals::tool_answer(&d).to_string()).unwrap_or_default();
+            return respond(&mut stream, "200 OK", "application/json", body.as_bytes());
+        }
         if req.path == "/hook" && req.method == "POST" {
             // an empty 2xx answer: the CLI goes on as without the hook (observe only)
             return if self.take_hook(&caller, &req.body) {

@@ -29,6 +29,9 @@ All notable changes to this project are documented here. The format follows
   and what may pass (messages, packs, results). It holds at once, and the door lists everything that came to it.
 - **A room remembers, and you find it again (Pro):** after each job the assistant notes its decisions, facts and open questions in
   the room's memory. Type “what do we know about …” on the board (`/`): cards, packs, room memories and earlier answers, searched locally.
+- **An agent's questions and plans as cards:** when Claude Code asks with options or presents a plan, a card shows it: click an
+  option, write your own answer, or let the agent decide; for a plan "Go", "Change" or "No". Also on the phone and by voice
+  ("the second one", "answer: dark green"), and in Pro on the agent's own card on the board. The agent gets exactly your words.
 - The project's tests can run in an agent's worktree.
 - Sessions can branch off a Claude Code conversation (`--fork-session`), and a worktree can start with the files of
   another checkout as they are now.

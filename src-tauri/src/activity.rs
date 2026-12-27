@@ -119,6 +119,8 @@ pub fn describe_claude_tool(tool: &str, input: &Value) -> (String, Option<String
         "WebSearch" => (format!("Web search: {}", excerpt(s("query"), 55)), None),
         "Task" | "Agent" => (format!("Subagent: {}", excerpt(s("description"), 55)), None),
         "TodoWrite" => ("Updating the todo list".into(), None),
+        "AskUserQuestion" => ("Asking you a question".into(), None),
+        "ExitPlanMode" => ("Showing you its plan".into(), None),
         t if t.starts_with("mcp__") => (format!("Tool {}", t.trim_start_matches("mcp__")), None),
         t => (t.to_string(), None),
     }

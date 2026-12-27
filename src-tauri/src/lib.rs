@@ -387,6 +387,7 @@ pub fn run() {
             commands::bar_paste,
             commands::approvals_pending,
             commands::approval_decide,
+            commands::approval_reply,
             commands::approval_rules,
             commands::approval_forget,
             commands::approval_rules_all,

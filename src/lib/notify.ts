@@ -6,7 +6,9 @@ import { useApp } from "../store";
 import { toggleDictation, voiceChoices } from "./voice";
 import { duration } from "./format";
 import { assistantOf } from "./assistants";
+import { askSentence } from "./approvals";
 import { isChatSession } from "./chatModel";
+import { uiEn } from "./uiLang";
 import { shouldNotify, type SentLog } from "./notifyDedup";
 
 /** Face animation in the pop-up for each kind of notice. */
@@ -189,7 +191,7 @@ function onSessions() {
     if (before === "working" && cur === "waiting-for-input") {
       // A running loop or goal goes on by itself: only its end (or a question) is worth a pop-up.
       // A chat answer is right there in the chat (and the bar): only its questions pop up.
-      if (!(isChatSession(s) && !rt?.notice) && (rt?.notice || rt?.automation?.state !== "running")) void send(s, rt?.notice ? "input" : "done", rt?.notice ?? rt?.lastMessage ?? "");
+      if (!(isChatSession(s) && !rt?.notice) && (rt?.notice || rt?.automation?.state !== "running")) void send(s, rt?.notice ? "input" : "done", (rt?.notice && askSentence(s.id, s.name, !uiEn(useApp.getState().settings))) ?? rt?.notice ?? rt?.lastMessage ?? "");
     } else if (cur === "rate-limited" && before !== "rate-limited") {
       const when = rt?.autoContinueAt ? ` Continues automatically.` : "";
       void send(s, "limit", `${rt?.attention ?? "Usage limit reached."}${when}`);
@@ -200,7 +202,7 @@ function onSessions() {
       void send(s, "failed", rt?.error?.message ?? rt?.attention ?? "");
     }
     if (rt?.notice && rt.notice !== lastNotice[s.id] && cur !== "working") {
-      void send(s, "input", rt.notice);
+      void send(s, "input", askSentence(s.id, s.name, !uiEn(useApp.getState().settings)) ?? rt.notice);
     }
     lastNotice[s.id] = rt?.notice;
     const loopState = rt?.automation?.state;

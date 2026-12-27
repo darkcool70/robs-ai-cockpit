@@ -4,6 +4,8 @@
 //! session · always in this room (the session's folder, kept on disk) · no. Without an answer by
 //! the deadline the request is refused and the agent is told why. Without a window to ask (tests,
 //! the UI not up) nothing is decided here: the CLI shows its own dialog as before.
+//! Its questions with options (`AskUserQuestion`) and its plans (`ExitPlanMode`) wait here too (plan
+//! 5.5): held before the tool runs, answered with the user's very words, or handed to the dialog.
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -26,12 +28,33 @@ pub struct Ask {
     /// in a few words: „Bash: git push origin main“
     pub what: String,
     pub detail: String,
+    /// „permit“ (may it?), „question“ (which one?) or „plan“ (go ahead like this?)
+    pub kind: &'static str,
+    pub questions: Vec<Question>,
+    /// the plan in full (Markdown)
+    pub plan: String,
     /// low (reads), mid (writes in the project, runs commands), high (deletes, installs, pushes, sends)
     pub risk: &'static str,
     /// what a „session“ / „room“ decision allows from now on: „Bash:git“, „WebFetch:example.com“
     pub rule: String,
     pub at: i64,
     pub deadline: i64,
+}
+
+/// One question of an agent; the answer goes back under the question's own text.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Question {
+    pub question: String,
+    pub header: String,
+    pub options: Vec<QuestionOption>,
+    pub multi: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct QuestionOption {
+    pub label: String,
+    pub description: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,10 +80,27 @@ impl Choice {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Decision {
     pub allow: bool,
     pub message: Option<String>,
+    /// the tool's input as it runs now (a question: with the answers) – such a tool needs it to skip its dialog
+    pub input: Option<Value>,
+}
+
+impl Decision {
+    fn yes() -> Self {
+        Decision { allow: true, ..Default::default() }
+    }
+    fn no(why: impl Into<String>) -> Self {
+        Decision { allow: false, message: Some(why.into()), input: None }
+    }
+}
+
+/// The tools that ask the user something themselves (held before they run, hook `/hook/ask`).
+pub const ASKING: &str = "AskUserQuestion|ExitPlanMode";
+pub fn asks_user(tool: &str) -> bool {
+    ASKING.split('|').any(|t| t == tool)
 }
 
 type Emit = Arc<dyn Fn(&str, Value) + Send + Sync>;
@@ -70,6 +110,9 @@ struct Broker {
     pending: HashMap<u64, (Ask, mpsc::Sender<Option<Decision>>)>,
     /// session → rules allowed for it
     session_rules: HashMap<String, HashSet<String>>,
+    /// session → the question it just asked and how it was settled: should the CLI ask for permission
+    /// for the same call again, it hears the same (None: „in the terminal“)
+    settled: HashMap<String, (String, i64, Option<Decision>)>,
 }
 
 static BROKER: Lazy<Mutex<Broker>> = Lazy::new(|| Mutex::new(Broker::default()));
@@ -136,8 +179,32 @@ pub fn describe(tool: &str, input: &Value) -> (String, String) {
         "Edit" | "Write" | "MultiEdit" | "NotebookEdit" | "Read" => (format!("{tool}: {}", cut(str_of(input, "file_path"), 140)), String::new()),
         "WebFetch" => (format!("WebFetch: {}", cut(str_of(input, "url"), 140)), cut(str_of(input, "prompt"), 200)),
         "WebSearch" => (format!("WebSearch: {}", cut(str_of(input, "query"), 140)), String::new()),
+        "AskUserQuestion" => {
+            let q = questions_of(input);
+            (cut(q.first().map_or(tool, |q| q.question.as_str()), 200), String::new())
+        }
+        "ExitPlanMode" => (cut(str_of(input, "plan").lines().map(|l| l.trim_start_matches('#').trim()).find(|l| !l.is_empty()).unwrap_or("Plan"), 140), String::new()),
         _ => (tool.to_string(), cut(&input.to_string(), 200)),
     }
+}
+
+/// The questions of an `AskUserQuestion` call (at most four, as the CLI has it).
+pub fn questions_of(input: &Value) -> Vec<Question> {
+    let list = input.get("questions").and_then(|q| q.as_array()).cloned().unwrap_or_default();
+    list.iter()
+        .map(|q| Question {
+            question: str_of(q, "question").to_string(),
+            header: str_of(q, "header").to_string(),
+            multi: q.get("multiSelect").and_then(|m| m.as_bool()).unwrap_or(false),
+            options: q
+                .get("options")
+                .and_then(|o| o.as_array())
+                .map(|o| o.iter().map(|o| QuestionOption { label: o.as_str().unwrap_or(str_of(o, "label")).to_string(), description: str_of(o, "description").to_string() }).filter(|o| !o.label.is_empty()).collect())
+                .unwrap_or_default(),
+        })
+        .filter(|q| !q.question.is_empty())
+        .take(4)
+        .collect()
 }
 
 /// The answer of the HTTP hook: allow, or deny with the reason the agent reads.
@@ -146,7 +213,22 @@ pub fn hook_answer(d: &Decision) -> Value {
     if let Some(m) = &d.message {
         decision["message"] = json!(m);
     }
+    if let (true, Some(i)) = (d.allow, &d.input) {
+        decision["updatedInput"] = i.clone();
+    }
     json!({ "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": decision } })
+}
+
+/// The same as the answer of a `PreToolUse` hook (a question or a plan, held before the tool runs).
+pub fn tool_answer(d: &Decision) -> Value {
+    let mut o = json!({ "hookEventName": "PreToolUse", "permissionDecision": if d.allow { "allow" } else { "deny" } });
+    if let Some(m) = &d.message {
+        o["permissionDecisionReason"] = json!(m);
+    }
+    if let (true, Some(i)) = (d.allow, &d.input) {
+        o["updatedInput"] = i.clone();
+    }
+    json!({ "hookSpecificOutput": o })
 }
 
 fn room_rules() -> HashMap<String, Vec<String>> {
@@ -209,34 +291,80 @@ fn emit(event: &str, v: Value) -> bool {
 pub fn ask(session: &str, name: &str, room: &str, request: &Value, wait: Duration) -> Option<Decision> {
     let tool = str_of(request, "tool_name").to_string();
     let input = request.get("tool_input").cloned().unwrap_or(Value::Null);
+    let asking = asks_user(&tool);
+    let questions = if tool == "AskUserQuestion" { questions_of(&input) } else { Vec::new() };
+    let kind = if !asking { "permit" } else if tool == "ExitPlanMode" { "plan" } else { "question" };
+    // nothing readable to ask: the CLI's own dialog knows better
+    if kind == "question" && questions.is_empty() {
+        return None;
+    }
     let rule = rule_key(&tool, &input);
-    if BROKER.lock().session_rules.get(session).is_some_and(|r| r.contains(&rule)) || room_rules().get(room).is_some_and(|r| r.contains(&rule)) {
-        return Some(Decision { allow: true, message: None });
+    if asking && str_of(request, "hook_event_name") == crate::sink::PERMISSION_EVENT {
+        // the CLI asks for the tool the user has just answered (or left to its dialog): the same again
+        if let Some((t, at, d)) = BROKER.lock().settled.remove(session) {
+            if t == tool && now_ms() - at < 60_000 {
+                return d;
+            }
+        }
+    }
+    if !asking && (BROKER.lock().session_rules.get(session).is_some_and(|r| r.contains(&rule)) || room_rules().get(room).is_some_and(|r| r.contains(&rule))) {
+        return Some(Decision::yes());
     }
     if EMIT.lock().is_none() {
         return None;
     }
     let (what, detail) = describe(&tool, &input);
     let at = now_ms();
-    let a = Ask { id: NEXT.fetch_add(1, Ordering::SeqCst) + 1, session: session.into(), name: name.into(), room: room.into(), tool, what, detail, risk: risk_of(str_of(request, "tool_name"), &input), rule, at, deadline: at + wait.as_millis() as i64 };
+    let a = Ask { id: NEXT.fetch_add(1, Ordering::SeqCst) + 1, session: session.into(), name: name.into(), room: room.into(), tool: tool.clone(), what, detail, kind, questions, plan: if kind == "plan" { str_of(&input, "plan").to_string() } else { String::new() }, risk: risk_of(str_of(request, "tool_name"), &input), rule, at, deadline: at + wait.as_millis() as i64 };
     let (tx, rx) = mpsc::channel();
     BROKER.lock().pending.insert(a.id, (a.clone(), tx));
     emit("approval-asked", json!(a));
-    match rx.recv_timeout(wait) {
+    let d = match rx.recv_timeout(wait) {
         Ok(d) => d,
         Err(_) => {
             BROKER.lock().pending.remove(&a.id);
             gone(&a, "timeout", "deadline");
             let s = wait.as_secs();
             let within = if s >= 60 { format!("{} min", (s + 30) / 60) } else { format!("{s} s") };
-            Some(Decision { allow: false, message: Some(format!("No answer from the user within {within} — they are probably away. Not done. Tell them in your answer what you wanted to do and why, or try another way that needs no approval.")) })
+            Some(Decision::no(match kind {
+                "question" => format!("No answer from the user within {within} — they are probably away. Where a wrong choice is easily undone, go on with the option you recommend and say in your answer which one you took. Otherwise put the question at the end of your answer and stop."),
+                "plan" => format!("No answer from the user within {within} — they are probably away. The plan is not approved: do not carry it out. Put it briefly into your answer and stop."),
+                _ => format!("No answer from the user within {within} — they are probably away. Not done. Tell them in your answer what you wanted to do and why, or try another way that needs no approval."),
+            }))
         }
+    };
+    if !asking {
+        return d;
     }
+    // such a tool skips its own dialog only when it gets its input back – a question with the answers in it
+    let d = d.map(|mut d| {
+        if d.allow {
+            let mut i = input;
+            if let Some(answers) = d.input.take() {
+                i["answers"] = answers;
+            }
+            d.input = Some(i);
+        }
+        d
+    });
+    BROKER.lock().settled.insert(session.to_string(), (tool, now_ms(), d.clone()));
+    d
 }
 
 /// The user's answer (card, keys, voice, phone): the first one counts, later ones find nothing.
 pub fn decide(id: u64, choice: Choice, by: &str) -> bool {
-    let Some((a, tx)) = BROKER.lock().pending.remove(&id) else { return false };
+    let (a, tx) = {
+        let mut b = BROKER.lock();
+        // a question is not answered with a yes, and neither it nor a plan is a rule for later
+        let fits = b.pending.get(&id).is_some_and(|(a, _)| match choice {
+            Choice::No | Choice::Terminal => true,
+            Choice::Once => a.kind != "question",
+            Choice::Session | Choice::Room => a.kind == "permit",
+        });
+        let taken = if fits { b.pending.remove(&id) } else { None };
+        let Some(t) = taken else { return false };
+        t
+    };
     match choice {
         Choice::Session => {
             BROKER.lock().session_rules.entry(a.session.clone()).or_default().insert(a.rule.clone());
@@ -245,9 +373,13 @@ pub fn decide(id: u64, choice: Choice, by: &str) -> bool {
         _ => {}
     }
     let d = match choice {
-        Choice::No => Some(Decision { allow: false, message: Some(format!("The user said no ({by}). Do not try the same again; say what you need it for, or find another way.")) }),
+        Choice::No => Some(Decision::no(match a.kind {
+            "question" => "The user leaves this to you: take the option you recommend, go on, and say in your answer which one you took. Do not ask this again.".to_string(),
+            "plan" => "The user said no to this plan. Do not carry it out and do not present it again. Say in one sentence that you stopped, and ask what they want instead.".to_string(),
+            _ => format!("The user said no ({by}). Do not try the same again; say what you need it for, or find another way."),
+        })),
         Choice::Terminal => None,
-        _ => Some(Decision { allow: true, message: None }),
+        _ => Some(Decision::yes()),
     };
     let _ = tx.send(d);
     let c = match choice { Choice::Once => "once", Choice::Session => "session", Choice::Room => "room", Choice::No => "no", Choice::Terminal => "terminal" };
@@ -259,6 +391,33 @@ pub fn decide(id: u64, choice: Choice, by: &str) -> bool {
             decide(other, Choice::Once, by);
         }
     }
+    true
+}
+
+/// The user's words: the answers to a question (question text → answer, one for each), or what a plan
+/// should do differently (`change`). False: gone, or it does not fit – then it still waits.
+pub fn reply(id: u64, answers: &HashMap<String, String>, change: &str, by: &str) -> bool {
+    let (a, tx, d) = {
+        let mut b = BROKER.lock();
+        let Some((a, _)) = b.pending.get(&id) else { return false };
+        let d = match a.kind {
+            "question" => {
+                let mut given = serde_json::Map::new();
+                for q in &a.questions {
+                    let Some(t) = answers.get(&q.question).map(|t| t.trim()).filter(|t| !t.is_empty()) else { return false };
+                    given.insert(q.question.clone(), json!(t.chars().take(4000).collect::<String>()));
+                }
+                Decision { allow: true, message: None, input: Some(Value::Object(given)) }
+            }
+            "plan" if !change.trim().is_empty() => Decision::no(format!("The user wants this plan changed before you start: “{}”. Work that in and present the new plan the same way.", change.trim().chars().take(4000).collect::<String>())),
+            _ => return false,
+        };
+        let Some((a, tx)) = b.pending.remove(&id) else { return false };
+        (a, tx, d)
+    };
+    let choice = if a.kind == "plan" { "change" } else { "answer" };
+    let _ = tx.send(Some(d));
+    gone(&a, choice, by);
     true
 }
 
@@ -277,7 +436,9 @@ pub fn session_ended(session: &str) {
             gone(&a, "ended", "session");
         }
     }
-    BROKER.lock().session_rules.remove(session);
+    let mut b = BROKER.lock();
+    b.session_rules.remove(session);
+    b.settled.remove(session);
 }
 
 #[cfg(test)]
@@ -296,11 +457,82 @@ mod tests {
         assert_eq!(describe("Bash", &json!({ "command": "ls\nmore", "description": "list" })), ("Bash: ls".to_string(), "list".to_string()));
         assert_eq!(Choice::parse("Ja"), Some(Choice::Once));
         assert_eq!(Choice::parse("immer"), Some(Choice::Room));
-        assert_eq!(hook_answer(&Decision { allow: false, message: Some("nein".into()) })["hookSpecificOutput"]["decision"], json!({ "behavior": "deny", "message": "nein" }));
+        assert_eq!(hook_answer(&Decision::no("nein"))["hookSpecificOutput"]["decision"], json!({ "behavior": "deny", "message": "nein" }));
+    }
+
+    /// the tests below share the one window to ask
+    static ONE: Mutex<()> = Mutex::new(());
+
+    /// Ask on a thread of its own and wait until the card is there.
+    fn asked(session: &'static str, req: &Value, wait_ms: u64) -> (std::thread::JoinHandle<Option<Decision>>, Ask) {
+        let req = req.clone();
+        let t = std::thread::spawn(move || ask(session, "Ada", "C:/proj", &req, Duration::from_millis(wait_ms)));
+        for _ in 0..200 {
+            if let Some(a) = pending().into_iter().find(|a| a.session == session) {
+                return (t, a);
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("never asked");
+    }
+
+    #[test]
+    fn a_question_goes_back_with_the_very_answer_and_a_plan_with_go_change_or_no() {
+        let _one = ONE.lock();
+        set_emitter(Arc::new(|_: &str, _: Value| {}), std::env::temp_dir().join("no-such-rules.json"));
+        let q = json!({ "hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion", "tool_input": { "questions": [
+            { "question": "Which colour?", "header": "Colour", "options": [{ "label": "Red", "description": "warm" }, { "label": "Blue" }] },
+            { "question": "What with?", "multiSelect": true, "options": [{ "label": "A" }, { "label": "B" }] } ] } });
+        let (t, a) = asked("q1", &q, 5000);
+        assert_eq!((a.kind, a.what.as_str(), a.questions.len(), a.questions[1].multi), ("question", "Which colour?", 2, true));
+        assert!(!decide(a.id, Choice::Once, "keys") && !decide(a.id, Choice::Room, "card"), "a yes answers no question");
+        let mut said = HashMap::from([("Which colour?".to_string(), "a dark „green“ ".to_string())]);
+        assert!(!reply(a.id, &said, "", "card"), "one answer is missing: it still waits");
+        said.insert("What with?".into(), "A, B".into());
+        assert!(reply(a.id, &said, "", "card") && !reply(a.id, &said, "", "phone"), "the first answer counts");
+        let d = t.join().unwrap().unwrap();
+        let o = tool_answer(&d)["hookSpecificOutput"].clone();
+        assert_eq!((o["hookEventName"].as_str(), o["permissionDecision"].as_str()), (Some("PreToolUse"), Some("allow")));
+        assert_eq!(o["updatedInput"]["answers"], json!({ "Which colour?": "a dark „green“", "What with?": "A, B" }));
+        assert_eq!(o["updatedInput"]["questions"], q["tool_input"]["questions"], "the questions as they came");
+        // the CLI asks for permission for the same call: the same answer, no second card
+        let mut again = q.clone();
+        again["hook_event_name"] = json!("PermissionRequest");
+        let p = ask("q1", "Ada", "C:/proj", &again, Duration::from_millis(50)).unwrap();
+        assert_eq!(hook_answer(&p)["hookSpecificOutput"]["decision"]["updatedInput"]["answers"]["What with?"], "A, B");
+
+        // left to the terminal: the CLI's dialog, also when it asks for permission next
+        let (t, a) = asked("q2", &q, 5000);
+        assert!(decide(a.id, Choice::Terminal, "card"));
+        assert_eq!(t.join().unwrap(), None);
+        assert_eq!(ask("q2", "Ada", "C:/proj", &again, Duration::from_millis(50)), None);
+        // „decide yourself“, and nobody there
+        let (t, a) = asked("q3", &q, 5000);
+        assert!(decide(a.id, Choice::No, "card"));
+        assert!(t.join().unwrap().unwrap().message.unwrap().contains("leaves this to you"));
+        assert!(ask("q4", "Ada", "C:/proj", &q, Duration::from_millis(50)).unwrap().message.unwrap().contains("option you recommend"));
+        // nothing readable: the CLI's own dialog
+        assert_eq!(ask("q5", "Ada", "C:/proj", &json!({ "tool_name": "AskUserQuestion", "tool_input": {} }), Duration::from_millis(50)), None);
+
+        let plan = json!({ "hook_event_name": "PreToolUse", "tool_name": "ExitPlanMode", "tool_input": { "plan": "# Rebuild\n1. a", "planFilePath": "C:/p.md" } });
+        let (t, a) = asked("p1", &plan, 5000);
+        assert_eq!((a.kind, a.what.as_str(), a.plan.as_str()), ("plan", "Rebuild", "# Rebuild\n1. a"));
+        assert!(!decide(a.id, Choice::Room, "card") && !reply(a.id, &HashMap::new(), " ", "card"));
+        assert!(decide(a.id, Choice::Once, "card"));
+        assert_eq!(tool_answer(&t.join().unwrap().unwrap())["hookSpecificOutput"]["updatedInput"], plan["tool_input"], "a plan needs its input back, or the dialog comes");
+        let (t, a) = asked("p2", &plan, 5000);
+        assert!(reply(a.id, &HashMap::new(), "tests first", "card"));
+        let d = t.join().unwrap().unwrap();
+        assert!(!d.allow && d.message.unwrap().contains("tests first"));
+        for s in ["q1", "q2", "q3", "q4", "p1", "p2"] {
+            session_ended(s);
+        }
+        *EMIT.lock() = None;
     }
 
     #[test]
     fn asked_decided_remembered_and_timed_out() {
+        let _one = ONE.lock();
         let dir = tempfile::tempdir().unwrap();
         let asked: Arc<Mutex<Vec<Value>>> = Arc::default();
         let seen = asked.clone();
@@ -319,10 +551,10 @@ mod tests {
             }
             panic!("never asked");
         });
-        assert_eq!(ask("s1", "Jana", "C:/proj", &req, Duration::from_secs(5)), Some(Decision { allow: true, message: None }));
+        assert_eq!(ask("s1", "Jana", "C:/proj", &req, Duration::from_secs(5)), Some(Decision::yes()));
         t.join().unwrap();
         // the room rule answers the next same question at once, also in another session of the room
-        assert_eq!(ask("s2", "Jana", "C:/proj", &req, Duration::from_millis(50)), Some(Decision { allow: true, message: None }));
+        assert_eq!(ask("s2", "Jana", "C:/proj", &req, Duration::from_millis(50)), Some(Decision::yes()));
         assert_eq!(rules_of("C:/proj"), vec!["Bash:git".to_string()]);
         // another room asks again – and without an answer it is refused, with the reason
         let d = ask("s3", "Jana", "C:/other", &req, Duration::from_millis(80)).unwrap();

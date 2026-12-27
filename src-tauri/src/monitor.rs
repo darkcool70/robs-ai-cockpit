@@ -632,6 +632,8 @@ fn poll_claude(rt: &mut Runtime, db: &Db) {
                 continue;
             }
             match event {
+                // a question or a plan: from here on it waits for the user, like a permission request (plan 5.5)
+                "PreToolUse" if v.get("tool_name").and_then(|x| x.as_str()).is_some_and(crate::approvals::asks_user) => rt.last_hook = Some((false, ts)),
                 "UserPromptSubmit" | "PreToolUse" | "PostToolUse" => rt.last_hook = Some((true, ts)),
                 "Stop" | "StopFailure" | "Notification" | "SessionEnd" | "PermissionRequest" => rt.last_hook = Some((false, ts)),
                 "SessionStart" => rt.session_started = true,
@@ -771,7 +773,12 @@ fn claude_activity(rt: &mut Runtime, v: &Value, event: &str, ts: i64) {
                 rt.view.todos = Some(t);
             }
             let (label, _) = describe_claude_tool(tool, v.get("tool_input").unwrap_or(&Value::Null));
-            rt.view.notice = None;
+            // a question or a plan of its own: it waits for the user from here on (plan 5.5)
+            rt.view.notice = match tool {
+                "AskUserQuestion" => Some("Claude has a question for you".into()),
+                "ExitPlanMode" => Some("Claude has a plan for you to approve".into()),
+                _ => None,
+            };
             // M17: a sentence it wrote before this tool is in the transcript now
             let transcript = v.get("transcript_path").and_then(|x| x.as_str()).map(str::to_string).or_else(|| rt.view.transcript_path.clone());
             if let Some(said) = transcript.and_then(|t| crate::activity::claude_interim(Path::new(&t))) {

@@ -19,6 +19,7 @@ import { listenAfter, speechDecision, spokenText } from "./speakPolicy";
 import { briefSpeech } from "./speechControl";
 import { expectsReply, followUpMs } from "./talkFlow";
 import { saidOnce, speakMode, turnKind } from "./speakTurn";
+import { askSentence } from "./approvals";
 import { ownNotice } from "./notices";
 import { isChatSession } from "./chatModel";
 
@@ -900,9 +901,10 @@ export function initTts() {
     // Who asked for this turn decides whether it is spoken (speakPolicy): your words are answered
     // aloud, news nobody asked for stays text in „Nur wenn ich frage“.
     const kind = notice ? "needsYou" : turnKind(s);
-    const full = notice ? ownNotice(notice, s.name, lang() !== "en") ?? summarize(notice) : speechFor(id, text);
+    const asked = notice ? askSentence(id, s.name, lang() !== "en") : null;
+    const full = notice ? asked ?? ownNotice(notice, s.name, lang() !== "en") ?? summarize(notice) : speechFor(id, text);
     let say = spokenText(kind, speakMode(st.settings), full);
-    if (say && notice && !saidOnce.first(`${id}|${notice}`)) say = "";
+    if (say && notice && !saidOnce.first(`${id}|${asked ?? notice}`)) say = "";
     // a question waits for your answer; after anything else the microphone stays open only briefly
     const wait = notice || expectsReply(full) ? undefined : followUpMs(st.settings.voiceFollowUpMs);
     // „sprich weniger“: two sentences at most
@@ -959,8 +961,9 @@ export function initTts() {
         // agents it watches — the chime here only when you switched the announcements on.
         if (set.ttsEnabled === false || speechDecision("needsYou", mode) === "silent") continue;
         if (voiceHooks.operatorSession?.() && set.voiceAnnounce !== true) continue;
-        if (!saidOnce.first(`${s.id}|${notice}`)) continue;
-        if (speechDecision("needsYou", mode) === "full") speak(ownNotice(notice, s.name, !en) ?? `${s.name}: ${summarize(notice)}`, { sessionId: s.id, name: s.name, polite: true });
+        const asked = askSentence(s.id, s.name, !en);
+        if (!saidOnce.first(`${s.id}|${asked ?? notice}`)) continue;
+        if (speechDecision("needsYou", mode) === "full") speak(asked ?? ownNotice(notice, s.name, !en) ?? `${s.name}: ${summarize(notice)}`, { sessionId: s.id, name: s.name, polite: true });
         else if (!st.speaking) signal("attention", en ? `${s.name} needs you.` : `${s.name} braucht dich.`);
         continue;
       }

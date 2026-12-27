@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
-vi.mock("./api", () => ({ api: { approvalDecide: vi.fn(async () => true), approvalsPending: vi.fn(async () => []) } }));
-import { answerApprovalBySpeech, spokenApproval, useApprovals } from "./approvals";
+vi.mock("./api", () => ({ api: { approvalDecide: vi.fn(async () => true), approvalReply: vi.fn(async () => true), approvalsPending: vi.fn(async () => []) } }));
+import { answerApprovalBySpeech, answerApprovalOf, answersOf, askSentence, optionsOf, spokenApproval, spokenAsk, useApprovals, writtenAnswers, type ApprovalAsk } from "./approvals";
 import { api } from "./api";
 
 describe("approvals by voice", () => {
@@ -23,5 +23,55 @@ describe("approvals by voice", () => {
     expect(answerApprovalBySpeech("nein")).toBe(true);
     expect(api.approvalDecide).toHaveBeenCalledWith(7, "no", "voice");
     expect(useApprovals.getState().asks.map((x) => x.id)).toEqual([8]);
+  });
+});
+
+describe("questions and plans (plan 5.5)", () => {
+  const colour = { question: "Welche Farbe?", header: "Farbe", multi: false, options: [{ label: "Rot", description: "warm" }, { label: "Das Blau", description: "" }] };
+  const parts = { question: "Was dazu?", header: "", multi: true, options: [{ label: "A", description: "" }, { label: "B", description: "" }] };
+  const ask = (o: Partial<ApprovalAsk>): ApprovalAsk => ({ id: 1, session: "s", name: "Ada", room: "r", tool: "AskUserQuestion", what: "Welche Farbe?", detail: "", risk: "mid", rule: "", at: 0, deadline: 1, kind: "question", questions: [colour], ...o });
+
+  it("needs an answer to every question; own words replace the pick, or join where several are possible", () => {
+    expect(answersOf([colour, parts], [["Rot"], []], ["", ""])).toBeNull();
+    expect(answersOf([colour, parts], [["Rot"], ["B", "A"]], ["Grün ", "C"])).toEqual({ "Welche Farbe?": "Grün", "Was dazu?": "A, B, C" });
+    expect(writtenAnswers([colour], "2")).toEqual({ "Welche Farbe?": "Das Blau" });
+    expect(writtenAnswers([colour], "9")).toBeNull();
+    expect(writtenAnswers([colour, parts], "1 | egal")).toEqual({ "Welche Farbe?": "Rot", "Was dazu?": "egal" });
+    expect(writtenAnswers([colour, parts], "1")).toBeNull();
+  });
+
+  it("hears an option by name or number, own words only when announced", () => {
+    const said = (t: string) => spokenAsk(t, ask({}));
+    const is = (a: string) => ({ answers: { "Welche Farbe?": a } });
+    expect(said("Rot.")).toEqual(is("Rot"));
+    expect(said("Nimm das Blau, bitte")).toEqual(is("Das Blau"));
+    expect(said("die zweite")).toEqual(is("Das Blau"));
+    expect(said("Option eins")).toEqual(is("Rot"));
+    expect(said("Antwort: Ein dunkles Grün")).toEqual(is("Ein dunkles Grün"));
+    expect(said("Entscheide selbst")).toBe("no");
+    expect(said("die dritte")).toBeNull();
+    expect(said("ja")).toBeNull();
+    expect(said("mach mir eine rote Karte")).toBeNull();
+    expect(spokenAsk("Rot", ask({ questions: [colour, parts] }))).toBeNull();
+    const plan = (t: string) => spokenAsk(t, ask({ kind: "plan", questions: [], plan: "# P" }));
+    expect(plan("Los!")).toBe("once");
+    expect(plan("nein")).toBe("no");
+    expect(plan("Ändere den Plan: erst die Tests")).toEqual({ change: "erst die Tests" });
+    expect(plan("immer")).toBeNull();
+  });
+
+  it("a yes for a permission passes a question by, and never answers it", () => {
+    const permit = ask({ id: 2, kind: "permit", questions: [] });
+    useApprovals.setState({ asks: [ask({}), permit] });
+    expect(answerApprovalBySpeech("ja")).toBe(true);
+    expect(api.approvalDecide).toHaveBeenLastCalledWith(2, "once", "voice");
+    expect(answerApprovalOf("s", true, "chat")).toBe(true);
+    expect(useApprovals.getState().asks.map((a) => a.id)).toEqual([1]);
+    expect(askSentence("s", "Ada", true)).toBe("Ada fragt: Welche Farbe? Rot oder Das Blau?");
+    expect(askSentence("x", "Ada", true)).toBeNull();
+    expect(optionsOf(ask({})).map((o) => o.label)).toEqual(["Rot", "Das Blau"]);
+    expect(answerApprovalOf("s", "2", "operator")).toBe(true);
+    expect(api.approvalReply).toHaveBeenLastCalledWith(1, { answers: { "Welche Farbe?": "Das Blau" } }, "operator");
+    expect(useApprovals.getState().asks).toEqual([]);
   });
 });

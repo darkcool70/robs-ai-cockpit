@@ -614,6 +614,12 @@ fn handle(mut stream: TcpStream, db: &Db, runtimes: &Runtimes, keys: &Mutex<Acce
         }
         ("POST", "/api/decide") => {
             let v: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+            // the answers to an agent's question, or what its plan should do differently (plan 5.5)
+            if let (Some(id), true) = (v["id"].as_u64(), v["answers"].is_object() || v["change"].is_string()) {
+                let answers = serde_json::from_value(v["answers"].clone()).unwrap_or_default();
+                let ok = crate::approvals::reply(id, &answers, v["change"].as_str().unwrap_or(""), "phone");
+                return respond(&mut stream, "200 OK", "application/json", json!({ "ok": ok }).to_string().as_bytes());
+            }
             let choice = v["choice"].as_str().and_then(crate::approvals::Choice::parse);
             match (v["id"].as_u64(), choice) {
                 (Some(id), Some(c)) => {
@@ -728,6 +734,22 @@ f.onload=()=>{const a=goA;goA=null;if(a&&jump(a))return;try{f.contentWindow.scro
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>show(b.dataset.tab));
 document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-ask]');if(!b)return;b.disabled=true;
 const r=await fetch('/api/decide?k='+k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:Number(b.dataset.ask),choice:b.dataset.c})});if(await denied(r))return;load()});
+const picks={},pk=(id,i)=>picks[id+':'+i]||(picks[id+':'+i]=[]);let held={};
+function wants(a,names){held[a.id]=a;const nm=esc(a.name||names[a.session]||'Agent'),ta=(i,ph)=>`<textarea data-id="a:${a.id}:${i}" placeholder="${ph}" style="margin-top:8px">${esc(drafts['a:'+a.id+':'+i]||'')}</textarea>`;
+if(a.kind==='plan')return `<div class="card ask" style="border-color:#38bdf8"><div class="row"><span class="name">${nm} hat einen Plan</span></div><div class="msg" style="color:#d6dde6;white-space:pre-wrap;max-height:50vh;overflow:auto">${esc(a.plan||a.what)}</div>${ta(0,'Was soll anders werden?')}
+<div class="btns" style="flex-wrap:wrap"><button data-ask="${a.id}" data-c="once">Los</button><button data-w="${a.id}">Ändern</button><button data-ask="${a.id}" data-c="no" style="color:#f87171;border-color:#f8717199;background:#f8717122">Nein</button></div></div>`;
+return `<div class="card ask" style="border-color:#38bdf8"><div class="row"><span class="name">${nm} fragt</span></div>${a.questions.map((q,i)=>`<div class="msg" style="color:#d6dde6;margin-top:8px">${esc(q.question)}</div>
+<div class="btns" style="flex-wrap:wrap">${q.options.map((o,j)=>`<button data-o="${a.id}:${i}:${j}"${pk(a.id,i).includes(o.label)?' style="background:#38bdf844;border-color:#38bdf8"':''}>${esc(o.label)}${o.description?'<br><span class="muted">'+esc(o.description)+'</span>':''}</button>`).join('')}</div>${ta(i,'Eigene Antwort…')}`).join('')}
+<div class="btns" style="flex-wrap:wrap"><button data-w="${a.id}">Antworten</button><button data-ask="${a.id}" data-c="no">Entscheide selbst</button></div></div>`}
+async function reply(id,body){const r=await fetch('/api/decide?k='+k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,...body})});if(await denied(r))return;
+const d=await r.json().catch(()=>({}));if(!d.ok)alert('Diese Frage ist schon beantwortet.');if(document.activeElement)document.activeElement.blur();load()}
+document.addEventListener('click',e=>{if(!e.target.closest)return;const o=e.target.closest('[data-o]');if(o){const [id,i,j]=o.dataset.o.split(':').map(Number),a=held[id],q=a&&a.questions[i];if(!q)return;const l=q.options[j].label,p=pk(id,i);
+if(!q.multi&&a.questions.length===1)return void reply(id,{answers:{[q.question]:l}});
+if(q.multi)p.includes(l)?p.splice(p.indexOf(l),1):p.push(l);else picks[id+':'+i]=[l];load();return}
+const w=e.target.closest('[data-w]');if(!w)return;const id=Number(w.dataset.w),a=held[id];if(!a)return;const own=i=>(drafts['a:'+id+':'+i]||'').trim();
+if(a.kind==='plan')return own(0)?void reply(id,{change:own(0)}):alert('Schreib dazu, was anders werden soll.');
+const answers={};for(const [i,q] of a.questions.entries()){const t=q.multi?q.options.map(x=>x.label).filter(l=>pk(id,i).includes(l)).concat(own(i)||[]).join(', '):own(i)||pk(id,i)[0]||'';if(!t)return alert('Noch offen: '+q.question);answers[q.question]=t}
+reply(id,{answers})});
 async function answer(id,text){if(!text.trim())return load();const r=await fetch('/api/hq-answer?k='+k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,answer:text})});if(await denied(r))return;
 const d=await r.json().catch(()=>({}));if(!d.ok)alert('Diese Frage ist schon beantwortet.');delete drafts['q:'+id];if(document.activeElement)document.activeElement.blur();load()}
 document.addEventListener('click',e=>{if(!e.target.closest)return;const p=e.target.closest('[data-p]');if(p){who=who===p.dataset.p?'':p.dataset.p;load();return}
@@ -749,7 +771,7 @@ const list=d.sessions.sort((a,b)=>b.operator-a.operator||(b.status==='waiting-fo
 const focused=document.activeElement&&document.activeElement.dataset.id;
 const dg=d.digest;boardDigest(d.board?dg:null);
 const names=Object.fromEntries(d.sessions.map(s=>[s.id,s.name]));const risk={low:'liest nur',mid:'ändert etwas',high:'riskant'};
-const asks=(d.approvals||[]).map(a=>`<div class="card ask" style="border-color:${a.risk==='high'?'#f87171':'#e3b341'}"><div class="row"><span class="name">${esc(a.name||names[a.session]||'Agent')} möchte</span><span class="st">${risk[a.risk]||a.risk}</span></div>
+const asks=(d.approvals||[]).map(a=>a.kind==='question'||a.kind==='plan'?wants(a,names):`<div class="card ask" style="border-color:${a.risk==='high'?'#f87171':'#e3b341'}"><div class="row"><span class="name">${esc(a.name||names[a.session]||'Agent')} möchte</span><span class="st">${risk[a.risk]||a.risk}</span></div>
 <div class="msg" style="color:#d6dde6">${esc(a.what)}${a.detail?'<br><span class="muted">'+esc(a.detail)+'</span>':''}</div>
 <div class="btns" style="flex-wrap:wrap"><button data-ask="${a.id}" data-c="once">Ja, einmal</button><button data-ask="${a.id}" data-c="session">Diese Sitzung</button><button data-ask="${a.id}" data-c="room">Immer hier</button><button data-ask="${a.id}" data-c="no" style="color:#f87171;border-color:#f8717199;background:#f8717122">Nein</button></div></div>`).join('');
 const hq=d.hq||{people:[],questions:[]};const KIND={report:'Bericht',wish:'Wunsch',info:'Meldung',result:'Ergebnis'};

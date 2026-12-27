@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { ShieldAlert, ShieldCheck, ShieldQuestion, SquareTerminal } from "lucide-react";
-import { decideApproval, useApprovals, type ApprovalAsk } from "../lib/approvals";
+import { ListChecks, MessageCircleQuestion, ShieldAlert, ShieldCheck, ShieldQuestion, SquareTerminal } from "lucide-react";
+import { AskForm } from "./AskForm";
+import { decideApproval, isPermit, useApprovals, type ApprovalAsk } from "../lib/approvals";
 import { useApp } from "../store";
 import { useT } from "../lib/lang";
 import { Button } from "./ui";
@@ -13,6 +14,7 @@ const left = (deadline: number, now: number) => {
 /**
  * Approvals as cards (plan 1.8): what an agent wants, why, how risky – answered here, by J / N,
  * by voice („ja“, „nein“, „immer“) or on the phone; „Im Terminal“ leaves it to the CLI's own dialog.
+ * An agent's question with options and its plan are answered here as well (plan 5.5, AskForm).
  */
 export function ApprovalCards() {
   const { t } = useT();
@@ -25,9 +27,10 @@ export function ApprovalCards() {
     const i = window.setInterval(() => tick((n) => n + 1), 1000);
     return () => window.clearInterval(i);
   }, [asks.length]);
-  // J / N answer the oldest request – not while typing somewhere
+  // J / N answer the oldest request that takes a yes (a question does not) – not while typing somewhere
+  const jn = asks.find((a) => a.kind !== "question")?.id;
   useEffect(() => {
-    if (!asks.length) return;
+    if (jn == null) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
       const el = document.activeElement as HTMLElement | null;
@@ -35,18 +38,32 @@ export function ApprovalCards() {
       const k = e.key.toLowerCase();
       if (k !== "j" && k !== "y" && k !== "n") return;
       e.preventDefault();
-      void decideApproval(asks[0].id, k === "n" ? "no" : "once", "keys");
+      void decideApproval(jn, k === "n" ? "no" : "once", "keys");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [asks]);
+  }, [jn]);
   if (!asks.length) return null;
   const risk = { low: t("liest nur", "reads only"), mid: t("ändert etwas", "changes something"), high: t("riskant", "risky") };
+  const toTerminal = (a: ApprovalAsk) => {
+    void decideApproval(a.id, "terminal");
+    useApp.getState().showSession(a.session);
+  };
   const icon = (a: ApprovalAsk) => (a.risk === "high" ? <ShieldAlert size={15} className="text-err" /> : a.risk === "low" ? <ShieldCheck size={15} className="text-ok" /> : <ShieldQuestion size={15} className="text-warn" />);
   const ruleWord = (a: ApprovalAsk) => a.rule.replace(/^(Bash|PowerShell):/, "").replace(/^WebFetch:/, "") || a.tool;
   return (
     <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[min(420px,calc(100vw-2rem))] flex-col gap-2" aria-live="polite">
-      {asks.slice(0, 3).map((a, i) => (
+      {asks.slice(0, 3).map((a) => !isPermit(a) ? (
+        <div key={a.id} role="alertdialog" aria-label={a.kind === "plan" ? t("Plan", "Plan") : t("Frage", "Question")} data-approval={a.id} data-ask-kind={a.kind} className="pointer-events-auto rounded-lg border border-accent/60 bg-raised p-3 text-[12.5px] shadow-xl">
+          <div className="mb-1.5 flex items-center gap-2">
+            {a.kind === "plan" ? <ListChecks size={15} className="text-accent" /> : <MessageCircleQuestion size={15} className="text-accent" />}
+            <b className="min-w-0 flex-1 truncate">{a.kind === "plan" ? t(`${a.name || "Ein Agent"} hat einen Plan`, `${a.name || "An agent"} has a plan`) : t(`${a.name || "Ein Agent"} fragt`, `${a.name || "An agent"} asks`)}</b>
+            <span className="text-[11px] text-faint" title={a.kind === "plan" ? t("Ohne Antwort bleibt der Plan dann liegen", "Without an answer the plan is left then") : t("Ohne Antwort geht der Agent dann selbst weiter oder stellt die Frage am Ende", "Without an answer the agent then goes on by itself or asks again at the end")}>{left(a.deadline, now)}</span>
+            <button className="text-faint hover:text-fg" aria-label={t("Im Terminal", "In the terminal")} title={t("Die Frage im Terminal der Sitzung beantworten", "Answer the question in the session's terminal")} onClick={() => toTerminal(a)}><SquareTerminal size={13} /></button>
+          </div>
+          <AskForm ask={a} />
+        </div>
+      ) : (
         <div key={a.id} role="alertdialog" aria-label={t("Freigabe", "Approval")} data-approval={a.id} className={`pointer-events-auto rounded-lg border bg-raised p-3 text-[12.5px] shadow-xl ${a.risk === "high" ? "border-err/60" : "border-warn/50"}`}>
           <div className="mb-1 flex items-center gap-2">
             {icon(a)}
@@ -57,18 +74,15 @@ export function ApprovalCards() {
           <div className="break-words font-mono text-[12px] text-fg">{a.what}</div>
           {a.detail && <div className="mt-0.5 text-muted">{a.detail}</div>}
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <Button size="sm" variant="primary" onClick={() => void decideApproval(a.id, "once")}>{t("Einmal", "Once")}{i === 0 && <kbd className="ml-1 opacity-60">J</kbd>}</Button>
+            <Button size="sm" variant="primary" onClick={() => void decideApproval(a.id, "once")}>{t("Einmal", "Once")}{a.id === jn && <kbd className="ml-1 opacity-60">J</kbd>}</Button>
             <Button size="sm" onClick={() => void decideApproval(a.id, "session")} title={t(`„${ruleWord(a)}“ für diese Sitzung erlauben`, `Allow „${ruleWord(a)}“ for this session`)}>{t("Diese Sitzung", "This session")}</Button>
             <Button size="sm" onClick={() => void decideApproval(a.id, "room")} title={t(`„${ruleWord(a)}“ in ${a.room} immer erlauben`, `Always allow „${ruleWord(a)}“ in ${a.room}`)}>{t("Immer in diesem Raum", "Always in this room")}</Button>
-            <Button size="sm" variant="danger" onClick={() => void decideApproval(a.id, "no")}>{t("Nein", "No")}{i === 0 && <kbd className="ml-1 opacity-60">N</kbd>}</Button>
+            <Button size="sm" variant="danger" onClick={() => void decideApproval(a.id, "no")}>{t("Nein", "No")}{a.id === jn && <kbd className="ml-1 opacity-60">N</kbd>}</Button>
             <Button
               size="sm"
               variant="ghost"
               title={t("Die Frage im Terminal der Sitzung beantworten", "Answer the question in the session's terminal")}
-              onClick={() => {
-                void decideApproval(a.id, "terminal");
-                useApp.getState().showSession(a.session);
-              }}
+              onClick={() => toTerminal(a)}
             >
               <SquareTerminal size={12} /> {t("Im Terminal", "In the terminal")}
             </Button>
