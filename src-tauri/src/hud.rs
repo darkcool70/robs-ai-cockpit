@@ -18,6 +18,22 @@ const MARGIN: f64 = 10.0;
 /// string. It replaces wry's default, hence the msWebOOUI/msPdfOOUI/msSmartScreenProtection part.
 pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,IntensiveWakeUpThrottling,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
 
+/// A test instance (`ROBS_TEST_QUIET=1`) works beside whatever the user is doing: its windows lie
+/// beyond the screens and never take the focus, and it does not speak.
+pub fn quiet() -> bool {
+    std::env::var_os("ROBS_TEST_QUIET").is_some()
+}
+/// Where a quiet window goes: far left of every monitor (minus 32000 means „minimized“ to Windows).
+pub const AWAY: i32 = -20_000;
+/// The Windows voices speak past the browser's sound, `--mute-audio` does not reach them.
+pub const HUSH: &str = "(() => { const s = window.speechSynthesis; if (!s) return; const speak = s.speak.bind(s); s.speak = (u) => { u.volume = 0; speak(u); }; window.__quiet = true; })();";
+
+/// The main window of a quiet instance: there, but beyond the screens and behind everything.
+pub fn show_quiet(w: &tauri::WebviewWindow, width: i32, height: i32) -> AppResult<()> {
+    show_no_activate(w, AWAY, 0, width, height)?;
+    w.set_always_on_top(false).map_err(|e| AppError::other(e.to_string()))
+}
+
 pub fn create(app: &AppHandle) -> AppResult<()> {
     if app.get_webview_window(LABEL).is_some() {
         return Ok(());
@@ -66,6 +82,7 @@ pub fn layout(app: &AppHandle, height: f64, width: Option<f64>) -> AppResult<()>
 #[cfg(windows)]
 pub(crate) fn show_no_activate(w: &tauri::WebviewWindow, x: i32, y: i32, width: i32, height: i32) -> AppResult<()> {
     use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_SHOWNOACTIVATE};
+    let x = if quiet() { AWAY } else { x };
     let hwnd = w.hwnd().map_err(|e| AppError::other(e.to_string()))?.0 as _;
     unsafe {
         SetWindowPos(hwnd, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
@@ -86,6 +103,9 @@ pub fn focus_main(app: &AppHandle) -> AppResult<()> {
     let m = app.get_webview_window("main").ok_or_else(|| AppError::other("main window missing"))?;
     let _ = m.unminimize();
     let _ = m.show();
+    if quiet() {
+        return Ok(());
+    }
     m.set_focus().map_err(|e| AppError::other(e.to_string()))
 }
 

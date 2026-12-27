@@ -62,7 +62,7 @@ pub fn show(app: &AppHandle, focus: bool) -> AppResult<()> {
             let size = w.outer_size().unwrap_or(PhysicalSize::new((WIDTH * scale) as u32, (HEIGHT * scale) as u32));
             let area = m.work_area();
             let (x, y) = bottom_centre(area.position.x, area.position.y, area.size.width, area.size.height, size.width as i32, size.height as i32, (MARGIN * scale) as i32);
-            if focus {
+            if focus && !crate::hud::quiet() {
                 let _ = w.set_position(PhysicalPosition::new(x, y));
             } else {
                 return crate::hud::show_no_activate(&w, x, y, size.width as i32, size.height as i32);
@@ -75,7 +75,7 @@ pub fn show(app: &AppHandle, focus: bool) -> AppResult<()> {
     }
     w.show().map_err(|e| AppError::other(e.to_string()))?;
     let _ = w.set_always_on_top(true);
-    if focus {
+    if focus && !crate::hud::quiet() {
         let _ = w.unminimize();
         w.set_focus().map_err(|e| AppError::other(e.to_string()))?;
     }
@@ -115,7 +115,7 @@ pub fn layout(app: &AppHandle, width: f64, height: f64) -> AppResult<()> {
     let mut x = cx - pw / 2;
     let mut y = bottom - ph;
     // keep it on its monitor
-    if let Ok(Some(m)) = w.current_monitor() {
+    if let (false, Ok(Some(m))) = (crate::hud::quiet(), w.current_monitor()) {
         let a = m.work_area();
         x = x.clamp(a.position.x, a.position.x + (a.size.width as i32 - pw).max(0));
         y = y.clamp(a.position.y, a.position.y + (a.size.height as i32 - ph).max(0));

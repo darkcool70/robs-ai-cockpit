@@ -23,12 +23,13 @@ pub fn open(app: &AppHandle, url: &str, title: Option<String>) -> AppResult<Stri
     let parsed: tauri::Url = url.parse().map_err(|e| AppError::invalid(format!("not a web address: {e}")))?;
     let label = format!("browser-{}", NEXT.fetch_add(1, Ordering::Relaxed));
     let shown = title.unwrap_or_else(|| parsed.host_str().unwrap_or("Browser").to_string());
-    WebviewWindowBuilder::new(app, &label, WebviewUrl::External(parsed))
+    let b = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(parsed))
         .title(format!("{shown} — Robs AI Cockpit"))
         .inner_size(1280.0, 860.0)
         .min_inner_size(480.0, 360.0)
-        .additional_browser_args(crate::hud::BROWSER_ARGS)
-        .build()
+        .additional_browser_args(crate::hud::BROWSER_ARGS);
+    let b = if crate::hud::quiet() { b.position(crate::hud::AWAY as f64, 0.0).focused(false) } else { b };
+    b.build()
         .map_err(|e| AppError::other(format!("could not open the browser window: {e}")))?;
     OPEN.lock().unwrap().push((label.clone(), shown));
     Ok(label)

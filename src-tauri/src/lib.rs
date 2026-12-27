@@ -222,6 +222,13 @@ pub fn run() {
             }
         }));
     }
+    let mut context = tauri::generate_context!();
+    if hud::quiet() {
+        builder = builder.plugin(tauri::plugin::Builder::<tauri::Wry>::new("quiet").js_init_script(hud::HUSH.to_string()).build());
+        for w in &mut context.config_mut().app.windows {
+            (w.visible, w.focus, w.skip_taskbar) = (false, false, true);
+        }
+    }
     builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -243,6 +250,10 @@ pub fn run() {
                 .build(),
         )
         .setup(move |app| {
+            if let (true, Some(w)) = (hud::quiet(), app.get_webview_window("main")) {
+                let size = w.outer_size().unwrap_or(tauri::PhysicalSize::new(1480, 920));
+                let _ = hud::show_quiet(&w, size.width as i32, size.height as i32);
+            }
             let output_tx = commands::spawn_output_emitter(app.handle().clone());
             app.manage(AppState { db: db.clone(), pty: pty.clone(), runtimes: runtimes.clone(), clis: parking_lot::Mutex::new(clis), output_tx, lifecycle: parking_lot::Mutex::new(()), stt: stt.clone(), tts: tts.clone(), wake: wake.clone(), remote: Arc::new(remote::Remote::default()) });
             monitor::spawn_monitor(app.handle().clone(), db.clone(), pty.clone(), runtimes.clone());
@@ -271,7 +282,10 @@ pub fn run() {
                 }));
             }
             #[cfg(feature = "pro")]
-            pro::rooms::init(app.handle().clone(), db.clone());
+            {
+                pro::rooms::init(app.handle().clone(), db.clone());
+                pro::find::init();
+            }
             monitor::spawn_git_watch(app.handle().clone(), db.clone(), runtimes.clone());
             if let Err(e) = hud::create(app.handle()) {
                 eprintln!("{e}");
@@ -509,6 +523,12 @@ pub fn run() {
             #[cfg(feature = "pro")]
             pro::rooms::room_refusals,
             #[cfg(feature = "pro")]
+            pro::rooms::room_note,
+            #[cfg(feature = "pro")]
+            pro::find::find_all,
+            #[cfg(feature = "pro")]
+            pro::find::result_log,
+            #[cfg(feature = "pro")]
             pro::doors::door_look,
             #[cfg(feature = "pro")]
             pro::doors::door_note,
@@ -573,13 +593,19 @@ pub fn run() {
             commands::git_merge_check,
             commands::git_worktree_remove,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application")
         .run(move |app, event| {
             // Closing the main window ends the cockpit. Without this the hidden notification
             // window (and pages opened in their own windows) kept the process alive: invisible,
             // still holding the single-instance lock — a new start did nothing until it was
             // ended in the Task Manager.
+            // whatever places a quiet window: back beyond the screens
+            if let (true, tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Moved(p), .. }) = (hud::quiet(), &event) {
+                if let (true, Some(w)) = (p.x > hud::AWAY / 2, app.get_webview_window(label)) {
+                    let _ = w.set_position(tauri::PhysicalPosition::new(hud::AWAY, 0));
+                }
+            }
             if let tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } = &event {
                 if label == "main" {
                     app.exit(0);

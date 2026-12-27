@@ -27,6 +27,8 @@ All notable changes to this project are documented here. The format follows
   and a memory only its members see. Drag an agent in and the rules hold from its next tool on (Claude Code only).
 - **Doors (Pro):** draw a line from room to room or from agent to agent: shut, ask me, open for n, or open – with a direction
   and what may pass (messages, packs, results). It holds at once, and the door lists everything that came to it.
+- **A room remembers, and you find it again (Pro):** after each job the assistant notes its decisions, facts and open questions in
+  the room's memory. Type “what do we know about …” on the board (`/`): cards, packs, room memories and earlier answers, searched locally.
 - The project's tests can run in an agent's worktree.
 - Sessions can branch off a Claude Code conversation (`--fork-session`), and a worktree can start with the files of
   another checkout as they are now.
