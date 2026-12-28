@@ -285,6 +285,7 @@ pub fn run() {
             {
                 pro::toolbox::init(db.clone());
                 pro::skills::init(db.clone());
+                pro::rules::init(db.clone());
                 pro::rooms::init(app.handle().clone(), db.clone());
                 pro::find::init();
                 pro::company::init(app.handle().clone(), db.clone());
@@ -572,6 +573,24 @@ pub fn run() {
             pro::exams::exam_tasks,
             #[cfg(feature = "pro")]
             pro::exams::exam_report,
+            #[cfg(feature = "pro")]
+            pro::rules::rules_state,
+            #[cfg(feature = "pro")]
+            pro::rules::rule_save,
+            #[cfg(feature = "pro")]
+            pro::rules::rule_take,
+            #[cfg(feature = "pro")]
+            pro::rules::rule_fade,
+            #[cfg(feature = "pro")]
+            pro::rules::rule_remove,
+            #[cfg(feature = "pro")]
+            pro::rules::rule_try,
+            #[cfg(feature = "pro")]
+            pro::rules::rules_auto,
+            #[cfg(feature = "pro")]
+            pro::rules::rule_tasks,
+            #[cfg(feature = "pro")]
+            pro::rules::rule_tool,
             #[cfg(feature = "pro")]
             pro::find::find_all,
             #[cfg(feature = "pro")]

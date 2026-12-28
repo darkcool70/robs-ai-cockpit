@@ -47,6 +47,9 @@ All notable changes to this project are documented here. The format follows
   version in use fails. Important skills have three independent judges, two must agree. Have new tasks written that nobody
   practised on. If you switch it on, every change is tested at once and, at night, each skill once a week, never beyond the
   calls a day you allow. The result stands on the card of every agent that has the skill.
+- **Rulebook (Pro):** "when X, do Y" for one person, a department, a room or everyone. Proposals come from you, from your
+  retros, from work you send back and from agents. A rule is tried on the same tasks with and without it, judged blind, and
+  shows what it is worth ("+40 % on offers, 5 instead of 3 of 5"). What does harm does not pass; what stops helping fades.
 - The project's tests can run in an agent's worktree.
 - Sessions can branch off a Claude Code conversation (`--fork-session`), and a worktree can start with the files of
   another checkout as they are now.
