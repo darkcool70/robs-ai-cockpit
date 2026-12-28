@@ -624,6 +624,18 @@ pub fn run() {
             #[cfg(feature = "pro")]
             pro::chains::chains_state,
             #[cfg(feature = "pro")]
+            pro::onto::onto_state,
+            #[cfg(feature = "pro")]
+            pro::onto::onto_save,
+            #[cfg(feature = "pro")]
+            pro::onto::onto_version,
+            #[cfg(feature = "pro")]
+            pro::onto::onto_places,
+            #[cfg(feature = "pro")]
+            pro::onto::onto_ask,
+            #[cfg(feature = "pro")]
+            pro::onto::onto_asked,
+            #[cfg(feature = "pro")]
             pro::find::find_all,
             #[cfg(feature = "pro")]
             pro::find::result_log,
