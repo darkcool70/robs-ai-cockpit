@@ -284,7 +284,7 @@ pub fn run() {
             #[cfg(feature = "pro")]
             {
                 pro::toolbox::init(db.clone());
-                pro::skills::init(app.handle().clone(), db.clone());
+                pro::skills::init(db.clone());
                 pro::rooms::init(app.handle().clone(), db.clone());
                 pro::find::init();
                 pro::company::init(app.handle().clone(), db.clone());
@@ -552,6 +552,16 @@ pub fn run() {
             pro::skills::skill_vote,
             #[cfg(feature = "pro")]
             pro::skills::skill_tool,
+            #[cfg(feature = "pro")]
+            pro::school::school_jobs,
+            #[cfg(feature = "pro")]
+            pro::school::school_steps,
+            #[cfg(feature = "pro")]
+            pro::school::school_write,
+            #[cfg(feature = "pro")]
+            pro::school::school_train,
+            #[cfg(feature = "pro")]
+            pro::school::school_stop,
             #[cfg(feature = "pro")]
             pro::find::find_all,
             #[cfg(feature = "pro")]

@@ -39,6 +39,10 @@ All notable changes to this project are documented here. The format follows
   use it, steps, examples, tools, what it builds on. For all agents, a department, a room or one assistant. A change counts only
   once you say its check was passed. You see how often each was loaded and vote; agents vote and propose too. Your project and
   `~/.claude` are not touched.
+- **Show how, and let a cheap model learn it (Pro):** do a task once on the board or lead an agent through it, or pick a finished
+  job – the recorded steps become a skill, as they are or written up by Sonnet or Opus with checks. Then Haiku practises on the
+  checks; where it fails, the stronger model makes the steps clearer, at most three rounds. The skill tells your agents whether
+  they may hand the task down. Models are only called when you click, on your own quota.
 - The project's tests can run in an agent's worktree.
 - Sessions can branch off a Claude Code conversation (`--fork-session`), and a worktree can start with the files of
   another checkout as they are now.
