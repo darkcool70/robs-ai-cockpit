@@ -35,6 +35,10 @@ All notable changes to this project are documented here. The format follows
 - **Toolbox (Pro):** the new tab "Tools" in the headquarters lists every tool your agents have – built in, programs, scripts, other
   servers, the board's own – with what it may do, how often it was used, how well that went and by whom. Switch any of them off
   everywhere, for a department or in one room; it holds from the next call on (Codex: only the cockpit's own tools).
+- **Skills (Pro):** the new tab "Skills" is a library of instructions your agents load by themselves when a task fits: when to
+  use it, steps, examples, tools, what it builds on. For all agents, a department, a room or one assistant. A change counts only
+  once you say its check was passed. You see how often each was loaded and vote; agents vote and propose too. Your project and
+  `~/.claude` are not touched.
 - The project's tests can run in an agent's worktree.
 - Sessions can branch off a Claude Code conversation (`--fork-session`), and a worktree can start with the files of
   another checkout as they are now.

@@ -845,6 +845,13 @@ fn start_inner(app: &AppHandle, state: &AppState, id: &str, cols: u16, rows: u16
         SessionMode::Resume { session_id } => Some(session_id.clone()),
         _ => None,
     };
+    #[allow(unused_mut)]
+    let mut options = s.options.clone();
+    // its skills: a folder of its own that Claude Code watches
+    #[cfg(feature = "pro")]
+    if provider == Provider::Claude {
+        options.add_dirs.push(crate::pro::skills::kit_at_start(id));
+    }
     let mut spec = cli::build_agent_command(&AgentLaunch {
         binary: &bin,
         account: AccountEnv { provider, config_dir: &acc.config_dir },
@@ -853,7 +860,7 @@ fn start_inner(app: &AppHandle, state: &AppState, id: &str, cols: u16, rows: u16
         model: s.requested_model.as_deref(),
         display_name: Some(&s.name),
         settings_file: settings_file.as_deref(),
-        options: &s.options,
+        options: &options,
         extra_args: &extra_args,
     });
     if let Some(h) = &hook_bus {
