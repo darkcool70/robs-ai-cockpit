@@ -32,6 +32,9 @@ All notable changes to this project are documented here. The format follows
 - **An agent's questions and plans as cards:** when Claude Code asks with options or presents a plan, a card shows it: click an
   option, write your own answer, or let the agent decide; for a plan "Go", "Change" or "No". Also on the phone and by voice
   ("the second one", "answer: dark green"), and in Pro on the agent's own card on the board. The agent gets exactly your words.
+- **Toolbox (Pro):** the new tab "Tools" in the headquarters lists every tool your agents have – built in, programs, scripts, other
+  servers, the board's own – with what it may do, how often it was used, how well that went and by whom. Switch any of them off
+  everywhere, for a department or in one room; it holds from the next call on (Codex: only the cockpit's own tools).
 - The project's tests can run in an agent's worktree.
 - Sessions can branch off a Claude Code conversation (`--fork-session`), and a worktree can start with the files of
   another checkout as they are now.

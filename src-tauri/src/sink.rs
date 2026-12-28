@@ -26,6 +26,8 @@ pub const HOOK_EVENTS: &[&str] = &[
     // fires instead of Stop when an API error ended the turn (failure.rs)
     "StopFailure",
     "SessionEnd",
+    // instead of PostToolUse when the tool failed
+    "PostToolUseFailure",
     // helpers (subagents) at work for the session: who, since when (plan AB.5)
     "SubagentStart",
     "SubagentStop",
@@ -35,7 +37,7 @@ pub const HOOK_EVENTS: &[&str] = &[
 ];
 
 /// Events only registered for CLIs known to be new enough (`supports_stop_failure`).
-const NEWER_EVENTS: &[&str] = &["StopFailure", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact"];
+const NEWER_EVENTS: &[&str] = &["StopFailure", "PostToolUseFailure", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact"];
 
 /// The environment variable that carries a session's hook token (HTTP hooks, `mcp.rs` `/hook`):
 /// Claude Code puts it into the header itself (`allowedEnvVars`), so it is in no file.

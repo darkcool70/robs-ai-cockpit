@@ -800,7 +800,11 @@ fn start_inner(app: &AppHandle, state: &AppState, id: &str, cols: u16, rows: u16
         if let Some(allow) = sink::session_permissions(cockpit_tools, s.options.web_free || s.options.web_search_free, s.options.web_free) {
             settings["permissions"] = allow;
         }
-        let deny: Vec<&String> = s.options.deny.iter().filter(|d| !d.trim().is_empty()).collect();
+        #[allow(unused_mut)]
+        let mut deny: Vec<String> = s.options.deny.iter().filter(|d| !d.trim().is_empty()).cloned().collect();
+        // switched off in the toolbox: the CLI leaves them out altogether
+        #[cfg(feature = "pro")]
+        deny.extend(crate::pro::toolbox::deny_at_start(id));
         if !deny.is_empty() {
             if !settings["permissions"].is_object() {
                 settings["permissions"] = json!({});

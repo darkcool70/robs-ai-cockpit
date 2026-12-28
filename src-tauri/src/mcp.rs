@@ -95,6 +95,19 @@ pub struct Approvals {
 pub struct Gate {
     pub answer: fn(&str, &Value) -> Option<Value>,
     pub room: fn(&str) -> Option<String>,
+    /// is this tool of the cockpit switched off for this session, and why
+    pub off: fn(&str, &str) -> Option<String>,
+    /// a call of one of the cockpit's tools ended
+    pub used: fn(&str, &str, ToolUse),
+}
+/// How a call of a tool went.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ToolUse {
+    pub failed: bool,
+    pub refused: bool,
+    pub ms: Option<u64>,
+    /// the size of its answer
+    pub chars: usize,
 }
 static GATE: OnceCell<Gate> = OnceCell::new();
 pub fn set_gate(g: Gate) {
@@ -395,7 +408,7 @@ impl Mcp {
             }
             "ping" => rpc_ok(id, json!({})),
             "tools/list" => {
-                let tools: Vec<Value> = self.tools.lock().iter().filter(|t| t.get("name").and_then(|n| n.as_str()).map_or(false, |n| self.allowed(caller, n))).cloned().collect();
+                let tools: Vec<Value> = self.tools.lock().iter().filter(|t| t.get("name").and_then(|n| n.as_str()).map_or(false, |n| self.allowed(caller, n) && GATE.get().and_then(|g| (g.off)(caller, n)).is_none())).cloned().collect();
                 rpc_ok(id, json!({ "tools": tools }))
             }
             "tools/call" => {
@@ -404,7 +417,20 @@ impl Mcp {
                     return Some(rpc_error(id, -32602, &format!("Unknown tool: {name}")));
                 }
                 let arguments = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
-                rpc_ok(id, self.call(caller, name, arguments))
+                let gate = GATE.get();
+                if let Some(why) = gate.and_then(|g| (g.off)(caller, &name)) {
+                    gate.inspect(|g| (g.used)(caller, &name, ToolUse { refused: true, ..Default::default() }));
+                    return Some(rpc_ok(id, tool_text(&why, true)));
+                }
+                let begun = std::time::Instant::now();
+                let r = self.call(caller, name.clone(), arguments);
+                gate.inspect(|g| (g.used)(caller, &name, ToolUse {
+                    failed: r["isError"] == true,
+                    refused: false,
+                    ms: Some(begun.elapsed().as_millis() as u64),
+                    chars: r["content"][0]["text"].as_str().map_or(0, str::len),
+                }));
+                rpc_ok(id, r)
             }
             _ => rpc_error(id, -32601, "Method not found"),
         })

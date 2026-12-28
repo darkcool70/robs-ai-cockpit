@@ -283,6 +283,7 @@ pub fn run() {
             }
             #[cfg(feature = "pro")]
             {
+                pro::toolbox::init(db.clone());
                 pro::rooms::init(app.handle().clone(), db.clone());
                 pro::find::init();
                 pro::company::init(app.handle().clone(), db.clone());
@@ -534,6 +535,10 @@ pub fn run() {
             pro::rooms::room_refusals,
             #[cfg(feature = "pro")]
             pro::rooms::room_note,
+            #[cfg(feature = "pro")]
+            pro::toolbox::toolbox_state,
+            #[cfg(feature = "pro")]
+            pro::toolbox::toolbox_switch,
             #[cfg(feature = "pro")]
             pro::find::find_all,
             #[cfg(feature = "pro")]
