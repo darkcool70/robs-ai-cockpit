@@ -57,6 +57,7 @@ All notable changes to this project are documented here. The format follows
   asks first. Keys and passwords do not leave a room, not even onto the board.
 
 ### Fixed
+- Seen from afar, an agent that had finished still showed as „working“ (Pro).
 - The panels of rooms, doors and conversations close with Esc wherever the focus is (Pro).
 - Now and then the first message right after a session had started was refused („Session is not running“).
 - An agent that finished just while the window was reloading stayed „working“ for good.
