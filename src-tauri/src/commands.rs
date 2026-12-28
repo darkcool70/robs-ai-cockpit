@@ -1980,7 +1980,7 @@ const SETTING_KEYS: &[&str] = &[
     // mute every spoken output / keep spoken answers short (speechControl.ts, mute.ts)
     "voiceMuted", "voiceBrief",
     // assistants, operator and board (Pro)
-    "assistantVoices", "hqProfiles", "hqMeetings", "hqFirm", "hqExams", "hqExamNight", "hqRuleNight", "hqDay", "operatorConfirm", "operatorReview", "planMaxAgents", "planMaxUsed", "operatorSpeaks", "boardAutoShare", "boardWheelZoom", "operatorMemory", "ambientOrb",
+    "assistantVoices", "hqProfiles", "hqMeetings", "hqFirm", "hqExams", "hqExamNight", "hqRuleNight", "hqWorkshop", "hqDay", "operatorConfirm", "operatorReview", "planMaxAgents", "planMaxUsed", "operatorSpeaks", "boardAutoShare", "boardWheelZoom", "operatorMemory", "ambientOrb",
     // Atlas starts on the fast model instead of Sonnet when it has no model of its own ("Schnell starten")
     "atlasFastStart",
     // the operator's web without a prompt: "search" = WebSearch only, true = WebFetch too (off unless chosen)

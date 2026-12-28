@@ -206,6 +206,11 @@ pub fn run() {
     let wake_exit = wake.clone();
 
     let mut builder = tauri::Builder::default();
+    // the page in which tools built by agents run: rules of its own, nothing of the app
+    #[cfg(feature = "pro")]
+    {
+        builder = builder.register_uri_scheme_protocol(pro::workshop::SCHEME, |_, _| pro::workshop::page());
+    }
     // Must come first: a second start only brings the running window to the front. Two
     // cockpits on one database would run loops twice and fight over the voice shortcuts.
     // A test instance with its own data folder (AI_COCKPIT_HOME) shares nothing and may run beside it.
@@ -286,6 +291,7 @@ pub fn run() {
                 pro::toolbox::init(db.clone());
                 pro::skills::init(db.clone());
                 pro::rules::init(db.clone());
+                pro::workshop::init(db.clone());
                 pro::rooms::init(app.handle().clone(), db.clone());
                 pro::find::init();
                 pro::company::init(app.handle().clone(), db.clone());
@@ -591,6 +597,24 @@ pub fn run() {
             pro::rules::rule_tasks,
             #[cfg(feature = "pro")]
             pro::rules::rule_tool,
+            #[cfg(feature = "pro")]
+            pro::workshop::made_state,
+            #[cfg(feature = "pro")]
+            pro::workshop::made_wish,
+            #[cfg(feature = "pro")]
+            pro::workshop::made_draft,
+            #[cfg(feature = "pro")]
+            pro::workshop::made_take,
+            #[cfg(feature = "pro")]
+            pro::workshop::made_set,
+            #[cfg(feature = "pro")]
+            pro::workshop::made_remove,
+            #[cfg(feature = "pro")]
+            pro::workshop::made_ask,
+            #[cfg(feature = "pro")]
+            pro::workshop::made_tool,
+            #[cfg(feature = "pro")]
+            pro::workshop::made_used,
             #[cfg(feature = "pro")]
             pro::find::find_all,
             #[cfg(feature = "pro")]

@@ -50,6 +50,9 @@ All notable changes to this project are documented here. The format follows
 - **Rulebook (Pro):** "when X, do Y" for one person, a department, a room or everyone. Proposals come from you, from your
   retros, from work you send back and from agents. A rule is tried on the same tasks with and without it, judged blind, and
   shows what it is worth ("+40 % on offers, 5 instead of 3 of 5"). What does harm does not pass; what stops helping fades.
+- **Workshop (Pro):** agents lack a tool? Describe it, or let them wish for it. A strong model writes it, a second one tests it
+  without knowing the program and then reviews it. It runs in a sandbox without files, net or the app, and no agent gets it
+  before you say yes. Try it yourself first, keep your own tests, have it changed later.
 - The project's tests can run in an agent's worktree.
 - Sessions can branch off a Claude Code conversation (`--fork-session`), and a worktree can start with the files of
   another checkout as they are now.
