@@ -43,6 +43,10 @@ All notable changes to this project are documented here. The format follows
   job – the recorded steps become a skill, as they are or written up by Sonnet or Opus with checks. Then Haiku practises on the
   checks; where it fails, the stronger model makes the steps clearer, at most three rounds. The skill tells your agents whether
   they may hand the task down. Models are only called when you click, on your own quota.
+- **Exams for skills (Pro):** a model does the skill's tasks by its steps, another judges. A change that does worse than the
+  version in use fails. Important skills have three independent judges, two must agree. Have new tasks written that nobody
+  practised on. If you switch it on, every change is tested at once and, at night, each skill once a week, never beyond the
+  calls a day you allow. The result stands on the card of every agent that has the skill.
 - The project's tests can run in an agent's worktree.
 - Sessions can branch off a Claude Code conversation (`--fork-session`), and a worktree can start with the files of
   another checkout as they are now.

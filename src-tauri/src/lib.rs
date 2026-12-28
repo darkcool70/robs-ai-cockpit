@@ -563,6 +563,16 @@ pub fn run() {
             #[cfg(feature = "pro")]
             pro::school::school_stop,
             #[cfg(feature = "pro")]
+            pro::skills::skill_important,
+            #[cfg(feature = "pro")]
+            pro::exams::exam_run,
+            #[cfg(feature = "pro")]
+            pro::exams::exam_auto,
+            #[cfg(feature = "pro")]
+            pro::exams::exam_tasks,
+            #[cfg(feature = "pro")]
+            pro::exams::exam_report,
+            #[cfg(feature = "pro")]
             pro::find::find_all,
             #[cfg(feature = "pro")]
             pro::find::result_log,
