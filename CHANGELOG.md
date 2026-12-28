@@ -53,6 +53,9 @@ All notable changes to this project are documented here. The format follows
 - **Workshop (Pro):** agents lack a tool? Describe it, or let them wish for it. A strong model writes it, a second one tests it
   without knowing the program and then reviews it. It runs in a sandbox without files, net or the app, and no agent gets it
   before you say yes. Try it yourself first, keep your own tests, have it changed later.
+- **Chains (Pro):** instead of ten tool calls whose results all fill the conversation, an agent writes a small program that makes
+  them; only the result comes back. In our test the same task took 92 % fewer tokens. The same rules and switches hold inside, you see
+  every call and what it saved, and a good chain becomes a skill that runs by its name.
 - The project's tests can run in an agent's worktree.
 - Sessions can branch off a Claude Code conversation (`--fork-session`), and a worktree can start with the files of
   another checkout as they are now.

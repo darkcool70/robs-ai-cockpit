@@ -307,7 +307,7 @@ impl Mcp {
     }
 
     /// May this caller see and call this tool?
-    fn allowed(&self, caller: &str, tool: &str) -> bool {
+    pub fn allowed(&self, caller: &str, tool: &str) -> bool {
         self.scopes.lock().get(caller).map_or(true, |list| list.iter().any(|t| t == tool))
     }
 

@@ -616,6 +616,14 @@ pub fn run() {
             #[cfg(feature = "pro")]
             pro::workshop::made_used,
             #[cfg(feature = "pro")]
+            pro::chains::chain_call,
+            #[cfg(feature = "pro")]
+            pro::chains::chain_did,
+            #[cfg(feature = "pro")]
+            pro::chains::chain_keep,
+            #[cfg(feature = "pro")]
+            pro::chains::chains_state,
+            #[cfg(feature = "pro")]
             pro::find::find_all,
             #[cfg(feature = "pro")]
             pro::find::result_log,
