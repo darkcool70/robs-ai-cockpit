@@ -114,6 +114,11 @@ All notable changes to this project are documented here. The format follows
 - **Charts for the stage (Pro):** all 15 chart kinds in one calm look, light and dark. The bar that matters stands out,
   estimates are hatched or dashed, and up to six series stay easy to tell apart. From slide to slide the same data
   turns from bars into a pie or a line. Numbers follow your language; point at a chart while presenting for exact values.
+- **Live elements on slides (Pro):** an agent's real terminal, or a recording of its work from the journal; tables you
+  sort and mark; code with the lines that matter; a map; a web page, live once you allow the site; the timeline of the
+  board, the ontology and the knowledge graph of the project (smooth with 5,000 points, click one for its neighbours).
+  What you mark in the editor stays on the slide, what you click while presenting does not. In PDF and PowerPoint they
+  are pictures; tables and code stay text in PowerPoint.
 
 ### Fixed
 - Word files with tables or tabs were read with leftovers of their file format in the text.
