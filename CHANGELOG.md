@@ -78,6 +78,9 @@ All notable changes to this project are documented here. The format follows
   instruction stands out, the agent is warned, approvals show the sentence, and it is recognised next time, also in other words.
   Tools → Guard lists what was noticed and how often that was a false alarm; "Was harmless" takes it back. Not every one is noticed the
   first time, so deleting, pushing and sending still always ask after foreign content.
+- **Ask your cards (Pro):** "Which offers depend on the old price list?" The assistant turns the question into a query, the
+  cockpit works out the answer and shows it as cards on the board, as a table or as a picture of what it rests on. The query
+  stands beside it as a sentence you can check and change by hand, and says which cards it could not count.
 - **What an agent knows, and a fresh start (Pro):** its card shows how full its context is and warns before the CLI sums the
   conversation up. Its workplace lists the packs, files and room memory it knows. "Start fresh" carries on in a new session
   with a summary you can read and change first; card, room and task stay (fill level: Claude Code only).
