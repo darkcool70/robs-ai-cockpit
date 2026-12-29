@@ -68,6 +68,10 @@ All notable changes to this project are documented here. The format follows
 - The project's tests can run in an agent's worktree.
 - Sessions can branch off a Claude Code conversation (`--fork-session`), and a worktree can start with the files of
   another checkout as they are now.
+- **Rules (Pro):** say what follows from what ("if an offer was sent and its date has passed: expired"; "if a task waits for
+  something overdue: at risk") and the cards show it at once, with the reasons down to the values it rests on. Put a rule together
+  from choices or say it in a sentence and the assistant proposes it; rules from agents always wait for your yes. Rules can also fill
+  in a missing value or a relation that follows from two others. Agents read the conclusions along with the board.
 - **What an agent knows, and a fresh start (Pro):** its card shows how full its context is and warns before the CLI sums the
   conversation up. Its workplace lists the packs, files and room memory it knows. "Start fresh" carries on in a new session
   with a summary you can read and change first; card, room and task stay (fill level: Claude Code only).
