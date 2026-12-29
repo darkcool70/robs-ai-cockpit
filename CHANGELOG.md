@@ -111,6 +111,9 @@ All notable changes to this project are documented here. The format follows
   layouts and drag cards in: they snap into place, two on a slide swap. Click a line to change it, add notes and a
   transition, reorder in the strip, Ctrl+Z takes any step back. A board without slides turns its camera tour into
   slides with one click. The assistant reads your edits before it changes slides.
+- **Charts for the stage (Pro):** all 15 chart kinds in one calm look, light and dark. The bar that matters stands out,
+  estimates are hatched or dashed, and up to six series stay easy to tell apart. From slide to slide the same data
+  turns from bars into a pie or a line. Numbers follow your language; point at a chart while presenting for exact values.
 
 ### Fixed
 - Word files with tables or tabs were read with leftovers of their file format in the text.
