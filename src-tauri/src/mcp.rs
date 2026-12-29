@@ -1,4 +1,5 @@
-//! The cockpit's own MCP server (Model Context Protocol, streamable HTTP, JSON responses only).
+//! The cockpit's own MCP server (Model Context Protocol, streamable HTTP): answers are plain JSON; on the
+//! stream (`GET /mcp`) it only says that the list of tools changed.
 //!
 //! An agent CLI (Claude Code via `--mcp-config`, Codex via `-c mcp_servers…`) calls tools here
 //! while it works; each call goes to the UI as the event `mcp-call`, the UI carries it out (the
@@ -52,7 +53,10 @@ pub struct Mcp {
     notes: Mutex<HashMap<String, HookNote>>,
     /// tells the UI which notes went out (event `hook-note-delivered`)
     delivered: Mutex<Option<Arc<dyn Fn(&str, &[String]) + Send + Sync>>>,
+    /// who listens (`GET /mcp`), to be told that the tools changed
+    streams: Mutex<Vec<(String, TcpStream)>>,
 }
+const MAX_STREAMS: usize = 64;
 
 /// A note for a session at work: it goes along with the answer to its next `PostToolUse` hook
 /// (`additionalContext`: the model reads it after the tool, nothing is typed, nothing stops); an
@@ -99,6 +103,8 @@ pub struct Gate {
     pub off: fn(&str, &str) -> Option<String>,
     /// a call of one of the cockpit's tools ended
     pub used: fn(&str, &str, ToolUse),
+    /// tools that only this session has (its project's own ones)
+    pub own: fn(&str) -> Vec<Value>,
 }
 /// How a call of a tool went.
 #[derive(Debug, Default, Clone, Copy)]
@@ -162,6 +168,53 @@ impl Mcp {
         *self.to_ui.lock() = Some(Arc::new(move |c: &McpCall| app.emit("mcp-call", c).is_ok()));
         *self.tools.lock() = tools;
         self.ensure_started()?;
+        Ok(())
+    }
+
+    /// Every tool this session may see: the cockpit's and its own.
+    fn tools_for(&self, caller: &str) -> Vec<Value> {
+        let gate = GATE.get();
+        let named = |t: &Value| t.get("name").and_then(|n| n.as_str()).map(str::to_string);
+        let mut all: Vec<Value> = self.tools.lock().iter().filter(|t| named(t).is_some_and(|n| self.allowed(caller, &n))).cloned().collect();
+        all.extend(gate.map(|g| (g.own)(caller)).unwrap_or_default());
+        all.retain(|t| named(t).is_some_and(|n| gate.and_then(|g| (g.off)(caller, &n)).is_none()));
+        all
+    }
+
+    /// The list of tools is another one now: whoever listens fetches it again (MCP `tools/list_changed`).
+    /// `only`: one session's list.
+    pub fn tools_changed(&self, only: Option<&str>) {
+        self.tell(only, "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}\n\n");
+    }
+
+    /// Write to the open streams; the ones that are gone are forgotten.
+    fn tell(&self, only: Option<&str>, words: &str) {
+        self.streams.lock().retain_mut(|(who, s)| only.is_some_and(|o| o != who) || s.write_all(words.as_bytes()).is_ok());
+    }
+
+    /// The stream on which the cockpit speaks first (GET, server-sent events). It stays open; a line now and
+    /// then keeps it from being taken for dead.
+    fn listen(&self, caller: String, mut stream: TcpStream) -> std::io::Result<()> {
+        static BEAT: std::sync::Once = std::sync::Once::new();
+        stream.set_write_timeout(Some(Duration::from_secs(2)))?;
+        stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n: ok\n\n")?;
+        stream.set_read_timeout(None)?;
+        {
+            let mut all = self.streams.lock();
+            if all.len() >= MAX_STREAMS {
+                let _ = all.remove(0).1.shutdown(std::net::Shutdown::Both);
+            }
+            all.push((caller, stream.try_clone()?));
+        }
+        BEAT.call_once(|| {
+            std::thread::spawn(|| loop {
+                std::thread::sleep(Duration::from_secs(25));
+                get().tell(None, ": ok\n\n");
+            });
+        });
+        // until the other side goes; then the caller closes it and the next word to it fails
+        let mut buf = [0u8; 256];
+        while matches!(stream.read(&mut buf), Ok(n) if n > 0) {}
         Ok(())
     }
 
@@ -371,8 +424,10 @@ impl Mcp {
         if req.path != "/mcp" {
             return respond(&mut stream, "404 Not Found", "text/plain", b"not found");
         }
+        if req.method == "GET" {
+            return self.listen(caller, stream);
+        }
         if req.method != "POST" {
-            // no server-initiated stream: the client works with plain JSON responses
             return respond(&mut stream, "405 Method Not Allowed", "text/plain", b"POST only");
         }
         let Ok(msg) = serde_json::from_slice::<Value>(&req.body) else {
@@ -401,19 +456,20 @@ impl Mcp {
                 let version = PROTOCOLS.iter().find(|p| **p == wanted).copied().unwrap_or(PROTOCOLS[0]);
                 rpc_ok(id, json!({
                     "protocolVersion": version,
-                    "capabilities": { "tools": { "listChanged": false } },
+                    "capabilities": { "tools": { "listChanged": true } },
                     "serverInfo": { "name": "cockpit", "title": "Robs AI Cockpit", "version": env!("CARGO_PKG_VERSION") },
                     "instructions": "Tools of Robs AI Cockpit: the shared board you work on with the user. Changes appear on the user's screen at once."
                 }))
             }
             "ping" => rpc_ok(id, json!({})),
             "tools/list" => {
-                let tools: Vec<Value> = self.tools.lock().iter().filter(|t| t.get("name").and_then(|n| n.as_str()).map_or(false, |n| self.allowed(caller, n) && GATE.get().and_then(|g| (g.off)(caller, n)).is_none())).cloned().collect();
-                rpc_ok(id, json!({ "tools": tools }))
+                rpc_ok(id, json!({ "tools": self.tools_for(caller) }))
             }
             "tools/call" => {
                 let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                if !self.allowed(caller, &name) || !self.tools.lock().iter().any(|t| t.get("name").and_then(|n| n.as_str()) == Some(name.as_str())) {
+                let is = |t: &Value| t.get("name").and_then(|n| n.as_str()) == Some(name.as_str());
+                let known = self.allowed(caller, &name) && self.tools.lock().iter().any(is);
+                if !known && !GATE.get().is_some_and(|g| (g.own)(caller).iter().any(is)) {
                     return Some(rpc_error(id, -32602, &format!("Unknown tool: {name}")));
                 }
                 let arguments = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
@@ -617,6 +673,39 @@ mod tests {
         let (_, body) = post(port, &access.token, r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"board_read","arguments":{}}}"#);
         let v: Value = serde_json::from_str(&body).unwrap();
         assert_eq!(v["result"]["isError"], true);
+    }
+
+    #[test]
+    fn whoever_listens_hears_that_the_tools_changed() {
+        let _held = tools_held();
+        let m = get();
+        let (a, b) = (m.issue_token("test-ear").unwrap(), m.issue_token("test-other").unwrap());
+        let port: u16 = a.url.split(':').nth(2).unwrap().trim_end_matches("/mcp").parse().unwrap();
+        let ear = |token: &str| {
+            let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            s.write_all(format!("GET /mcp HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {token}\r\nAccept: text/event-stream\r\n\r\n").as_bytes()).unwrap();
+            let mut r = BufReader::new(s);
+            let mut head = String::new();
+            while !head.ends_with(": ok\n\n") {
+                assert!(r.read_line(&mut head).unwrap() > 0, "{head}");
+            }
+            assert!(head.contains("200 OK") && head.contains("text/event-stream"));
+            r
+        };
+        let (mut one, mut two) = (ear(&a.token), ear(&b.token));
+        while m.streams.lock().iter().filter(|(w, _)| w.starts_with("test-")).count() < 2 {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        m.tools_changed(Some("test-other"));
+        m.tools_changed(Some("test-ear"));
+        let mut line = String::new();
+        one.read_line(&mut line).unwrap();
+        assert!(line.contains("notifications/tools/list_changed"));
+        line.clear();
+        two.read_line(&mut line).unwrap();
+        assert!(line.contains("list_changed"));
+        assert!(two.buffer().iter().all(|c| *c == b'\n'), "told once, not for the other one");
     }
 
     #[test]

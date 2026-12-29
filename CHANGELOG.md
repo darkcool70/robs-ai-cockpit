@@ -62,6 +62,9 @@ All notable changes to this project are documented here. The format follows
 - **Cards become objects (Pro):** give a card a type from your ontology and it gets its properties as fields; an arrow gets its
   relation. "Suggest types" fills in what is obvious at once, Jana reads the rest, you take it all with one click and one undo.
   The card itself stays as it is, and its values are kept when the type goes. Agents read cards by type, value and relation.
+- **Actions become tools (Pro):** an action of your ontology does something: it sets values, asks for some, makes a new linked card.
+  Right-click a card to use it. For your agents it is a tool the moment you save it, without a restart; per action you say whether
+  they ask you first (default), may do it at once, or may not. Answer on the board, in the inbox or on the phone; the journal keeps every call.
 - The project's tests can run in an agent's worktree.
 - Sessions can branch off a Claude Code conversation (`--fork-session`), and a worktree can start with the files of
   another checkout as they are now.

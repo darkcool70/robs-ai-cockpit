@@ -289,6 +289,7 @@ pub fn run() {
             #[cfg(feature = "pro")]
             {
                 pro::toolbox::init(db.clone());
+                pro::onto::init(db.clone());
                 pro::skills::init(db.clone());
                 pro::rules::init(db.clone());
                 pro::workshop::init(db.clone());
@@ -635,6 +636,10 @@ pub fn run() {
             pro::onto::onto_ask,
             #[cfg(feature = "pro")]
             pro::onto::onto_asked,
+            #[cfg(feature = "pro")]
+            pro::onto::onto_chief,
+            #[cfg(feature = "pro")]
+            pro::onto::onto_did,
             #[cfg(feature = "pro")]
             pro::find::find_all,
             #[cfg(feature = "pro")]
