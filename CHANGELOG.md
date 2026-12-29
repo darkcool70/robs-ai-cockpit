@@ -59,6 +59,9 @@ All notable changes to this project are documented here. The format follows
 - **Ontology (Pro):** say which kinds of things your topic has, how they are related and what can be done with them – as a graph
   over the board: drag cards, pull arrows, double-click for a new type, or start from a template. Jana builds along, other agents
   only propose; every change is a version you can go back to.
+- **Cards become objects (Pro):** give a card a type from your ontology and it gets its properties as fields; an arrow gets its
+  relation. "Suggest types" fills in what is obvious at once, Jana reads the rest, you take it all with one click and one undo.
+  The card itself stays as it is, and its values are kept when the type goes. Agents read cards by type, value and relation.
 - The project's tests can run in an agent's worktree.
 - Sessions can branch off a Claude Code conversation (`--fork-session`), and a worktree can start with the files of
   another checkout as they are now.
