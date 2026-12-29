@@ -78,6 +78,9 @@ All notable changes to this project are documented here. The format follows
   instruction stands out, the agent is warned, approvals show the sentence, and it is recognised next time, also in other words.
   Tools → Guard lists what was noticed and how often that was a false alarm; "Was harmless" takes it back. Not every one is noticed the
   first time, so deleting, pushing and sending still always ask after foreign content.
+- **Knowledge meets the ontology (Pro):** connections the cockpit only inferred between tables carry ✓ and ✗ on the board
+  “Wissen”. Confirmed, one becomes a relation of your ontology (with both types, if they are missing), so rules, the guard
+  and questions can use it; dropped, it is not guessed again. A list keeps what you said and brings it back.
 - **An ontology from your material (Pro):** give the editor a PDF, Word, Excel, CSV or text file, or the open board, and get a proposal
   of types, relations and examples. The cockpit looks up every example and quote in the material, shows the page and marks what is not
   there. Tables are read without AI. You tick what counts, rename it, and can have the examples put on the board as cards.

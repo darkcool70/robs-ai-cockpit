@@ -526,6 +526,10 @@ pub fn run() {
             #[cfg(feature = "pro")]
             pro::knowledge::knowledge_stamp,
             #[cfg(feature = "pro")]
+            pro::knowledge::knowledge_said,
+            #[cfg(feature = "pro")]
+            pro::knowledge::knowledge_say,
+            #[cfg(feature = "pro")]
             pro::packs::pack_write,
             #[cfg(feature = "pro")]
             pro::packs::gift_log,
