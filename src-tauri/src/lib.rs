@@ -293,6 +293,7 @@ pub fn run() {
                 pro::skills::init(db.clone());
                 pro::rules::init(db.clone());
                 pro::workshop::init(db.clone());
+                pro::immune::init(app.handle().clone());
                 pro::rooms::init(app.handle().clone(), db.clone());
                 pro::find::init();
                 pro::company::init(app.handle().clone(), db.clone());
@@ -530,6 +531,14 @@ pub fn run() {
             pro::packs::gift_log,
             #[cfg(feature = "pro")]
             pro::packs::gift_list,
+            #[cfg(feature = "pro")]
+            pro::immune::immune_state,
+            #[cfg(feature = "pro")]
+            pro::immune::immune_look,
+            #[cfg(feature = "pro")]
+            pro::immune::immune_set,
+            #[cfg(feature = "pro")]
+            pro::immune::immune_add,
             #[cfg(feature = "pro")]
             pro::rooms::rooms_sync,
             #[cfg(feature = "pro")]

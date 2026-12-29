@@ -72,6 +72,12 @@ All notable changes to this project are documented here. The format follows
   something overdue: at risk") and the cards show it at once, with the reasons down to the values it rests on. Put a rule together
   from choices or say it in a sentence and the assistant proposes it; rules from agents always wait for your yes. Rules can also fill
   in a missing value or a relation that follows from two others. Agents read the conclusions along with the board.
+- **Guard before actions (Pro):** a rule can also say what must not happen: an action is not allowed, agents ask you first, or agents leave the
+  card alone ("no price: do not send the offer"). Agents are refused with the reason; you see a lock and can go on anyway.
+- **Memory for smuggled-in instructions (Pro):** what agents get from others (messages, web pages, packs, other tools) is read along. If an
+  instruction stands out, the agent is warned, approvals show the sentence, and it is recognised next time, also in other words.
+  Tools → Guard lists what was noticed and how often that was a false alarm; "Was harmless" takes it back. Not every one is noticed the
+  first time, so deleting, pushing and sending still always ask after foreign content.
 - **What an agent knows, and a fresh start (Pro):** its card shows how full its context is and warns before the CLI sums the
   conversation up. Its workplace lists the packs, files and room memory it knows. "Start fresh" carries on in a new session
   with a summary you can read and change first; card, room and task stay (fill level: Claude Code only).

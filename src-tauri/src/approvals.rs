@@ -49,6 +49,8 @@ pub struct Guard {
     pub effect: String,
     pub after: String,
     pub private: String,
+    /// the instruction somebody smuggled into what it read
+    pub quote: String,
 }
 
 /// One question of an agent; the answer goes back under the question's own text.
@@ -601,7 +603,7 @@ mod tests {
         // what the audit log keeps of a decision: who, what, which rule
         assert!(asked.lock().iter().any(|x| x["e"] == "approval-gone" && x["v"]["choice"] == "room" && x["v"]["by"] == "card" && x["v"]["what"] == "Bash: git push" && x["v"]["name"] == "Jana"));
         // held back by the cockpit: asked in spite of the rule, and „always“ is a yes for once
-        let g = Guard { effect: "push".into(), after: "message:Kai".into(), private: String::new() };
+        let g = Guard { effect: "push".into(), after: "message:Kai".into(), ..Default::default() };
         for _ in 0..2 {
             insist("s4", "Bash", &req["tool_input"], g.clone());
             let t = std::thread::spawn(|| {

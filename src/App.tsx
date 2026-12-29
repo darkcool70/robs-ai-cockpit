@@ -44,7 +44,7 @@ import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ResumeBanner } from "./components/ResumeBanner";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { ApprovalCards } from "./components/ApprovalCards";
-import { startApprovals } from "./lib/approvals";
+import { startApprovals, useApprovals } from "./lib/approvals";
 import { startReleaseChecks } from "./lib/releaseUpdate";
 import { cx } from "./components/ui";
 import { api, errMsg } from "./lib/api";
@@ -112,6 +112,7 @@ export default function App() {
   const view = useApp((s) => s.view);
   const init = useApp((s) => s.init);
   const toasts = useApp((s) => s.toasts);
+  const asking = useApprovals((s) => s.asks.length > 0);
   const dismiss = useApp((s) => s.dismissToast);
   const waiting = useApp((s) => Object.values(s.sessions).filter((x) => x.kind === "agent" && x.runtime?.running && x.runtime.status === "waiting-for-input").length);
   useShortcuts();
@@ -232,7 +233,8 @@ export default function App() {
       <Onboarding />
       <CloseGuard />
       <ConfirmDialog />
-      <div className="pointer-events-none fixed right-3 bottom-8 z-[60] flex w-[380px] flex-col gap-2">
+      {/* beside a waiting approval, never over its buttons */}
+      <div className={cx("pointer-events-none fixed bottom-8 z-[60] flex w-[380px] flex-col gap-2", asking ? "right-[450px]" : "right-3")}>
         {toasts.map((t) => (
           <div
             key={t.id}

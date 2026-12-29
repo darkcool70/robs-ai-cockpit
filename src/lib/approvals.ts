@@ -21,7 +21,7 @@ export interface ApprovalAsk {
   questions?: AskQuestion[];
   plan?: string;
   /** asked although a standing yes would cover it (plan 5.7): what it does, what the agent read before, and what private things it can see */
-  guard?: { effect: string; after: string; private: string } | null;
+  guard?: { effect: string; after: string; private: string; /** an instruction smuggled into what it read */ quote?: string } | null;
 }
 export interface AskQuestion {
   question: string;
@@ -129,7 +129,8 @@ export function guardLine(a: Pick<ApprovalAsk, "guard">, de: boolean): string | 
   } as Record<string, string>)[g.effect] ?? "";
   const read = after ? (de ? `Vorher gelesen: ${after}.` : `Read before: ${after}.`) : de ? "In diesem Raum kommen fremde Inhalte herein." : "Foreign content can come into this room.";
   const secret = !g.private ? "" : g.private === "room" ? (de ? " Der Raum ist vertraulich." : " The room is confidential.") : de ? ` Vertrauliches ist im Spiel (${g.private}).` : ` Something private is involved (${g.private}).`;
-  return `${does} ${read}${secret}`.trim();
+  const quote = !g.quote ? "" : de ? ` Darin stand eine Anweisung, die nicht von dir ist: „${g.quote}“` : ` It held an instruction that is not from you: “${g.quote}”`;
+  return `${does} ${read}${quote}${secret}`.trim();
 }
 
 /** The numbered answers to this request: a permission's four, a plan's two, a (single) question's options. */
