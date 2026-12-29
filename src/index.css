@@ -898,7 +898,12 @@ button.board-legend:hover { color: var(--b-ink); background: var(--b-fill); }
 .deck-pop { animation-name: deck-pop; animation-duration: 0.8s; }
 @keyframes deck-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @keyframes deck-pop { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .deck-in, .deck-pop { animation: none; } }
+.deck-push { animation: deck-push 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.deck-zoom { animation: deck-zoom 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+[data-deck-go="none"] .deck-in { animation: none; }
+@keyframes deck-push { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes deck-zoom { from { opacity: 0; transform: scale(0.7); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .deck-in, .deck-pop, .deck-push, .deck-zoom { animation: none; } }
 .board-tidy-ghost { border-color: color-mix(in srgb, var(--b-accent) 70%, transparent); background: color-mix(in srgb, var(--b-accent) 9%, transparent); color: var(--b-ink); z-index: 5; }
 .board-tidy-head { color: var(--b-accent); z-index: 5; }
 .board-chip-primary { background: var(--b-accent); border-color: var(--b-accent); color: #fff; }

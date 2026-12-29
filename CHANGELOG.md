@@ -107,6 +107,10 @@ All notable changes to this project are documented here. The format follows
   message, a pack, a web page, another server's tool – deleting, pushing, publishing and sending ask you each time, whatever you
   allowed for good; the card says why. A room can be *confidential*: together with foreign content, everything that goes outside
   asks first. Keys and passwords do not leave a room, not even onto the board.
+- **Edit slides (Pro):** *Präsentieren › Folien bearbeiten* opens the slides beside the board's cards. Pick one of eight
+  layouts and drag cards in: they snap into place, two on a slide swap. Click a line to change it, add notes and a
+  transition, reorder in the strip, Ctrl+Z takes any step back. A board without slides turns its camera tour into
+  slides with one click. The assistant reads your edits before it changes slides.
 
 ### Fixed
 - Word files with tables or tabs were read with leftovers of their file format in the text.
