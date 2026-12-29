@@ -38,7 +38,7 @@ fn ext(p: &Path) -> String {
 const TEXT_EXT: &[&str] = &["txt", "md", "markdown", "csv", "tsv", "json", "yaml", "yml", "toml", "xml", "html", "css", "js", "ts", "tsx", "jsx", "rs", "py", "go", "java", "cs", "c", "cpp", "h", "sh", "ps1", "sql", "log", "ini", "cfg", "bas", "vba"];
 
 static A_T: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)<a:t>(.*?)</a:t>").unwrap());
-static W_T: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)<w:t[^>]*>(.*?)</w:t>|</w:p>").unwrap());
+static W_T: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)<w:t(?:\s[^>]*)?>(.*?)</w:t>|</w:p>").unwrap());
 static PDF_PAGE: Lazy<Regex> = Lazy::new(|| Regex::new(r"/Type\s*/Page[^s]").unwrap());
 
 fn unxml(s: &str) -> String {

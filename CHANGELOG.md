@@ -78,6 +78,9 @@ All notable changes to this project are documented here. The format follows
   instruction stands out, the agent is warned, approvals show the sentence, and it is recognised next time, also in other words.
   Tools → Guard lists what was noticed and how often that was a false alarm; "Was harmless" takes it back. Not every one is noticed the
   first time, so deleting, pushing and sending still always ask after foreign content.
+- **An ontology from your material (Pro):** give the editor a PDF, Word, Excel, CSV or text file, or the open board, and get a proposal
+  of types, relations and examples. The cockpit looks up every example and quote in the material, shows the page and marks what is not
+  there. Tables are read without AI. You tick what counts, rename it, and can have the examples put on the board as cards.
 - **Ask your cards (Pro):** "Which offers depend on the old price list?" The assistant turns the question into a query, the
   cockpit works out the answer and shows it as cards on the board, as a table or as a picture of what it rests on. The query
   stands beside it as a sentence you can check and change by hand, and says which cards it could not count.
@@ -103,6 +106,7 @@ All notable changes to this project are documented here. The format follows
   asks first. Keys and passwords do not leave a room, not even onto the board.
 
 ### Fixed
+- Word files with tables or tabs were read with leftovers of their file format in the text.
 - Seen from afar, an agent that had finished still showed as „working“ (Pro).
 - The panels of rooms, doors and conversations close with Esc wherever the focus is (Pro).
 - Now and then the first message right after a session had started was refused („Session is not running“).

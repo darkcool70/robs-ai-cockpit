@@ -634,6 +634,10 @@ pub fn run() {
             #[cfg(feature = "pro")]
             pro::chains::chains_state,
             #[cfg(feature = "pro")]
+            pro::material::material_text,
+            #[cfg(feature = "pro")]
+            pro::material::material_find,
+            #[cfg(feature = "pro")]
             pro::onto::onto_state,
             #[cfg(feature = "pro")]
             pro::onto::onto_save,
