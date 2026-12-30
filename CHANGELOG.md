@@ -138,6 +138,8 @@ All notable changes to this project are documented here. The format follows
   selected stays marked in every one. V shows the switch, Alt+1 to Alt+6 change, or say “show that as a timeline”.
 - **Layers (Pro):** switch content, agents, trails, figures, notes and comments of a board off one by one, or make them see-through.
   Each board remembers it. Shift+L opens them. What was called “Layers” before (key L) is now “Filter”.
+- **Time travel (Pro):** see a board as it was at any moment of the last 30 days, compare two moments, see who changed what, and
+  bring a deleted card back with all its arrows. Shift+H opens it. Replaces the old history of 40 steps.
 - Bubble charts (Pro): a scatter chart's points may have a size.
 
 ### Fixed

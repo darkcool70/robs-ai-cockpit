@@ -666,6 +666,16 @@ pub fn run() {
             #[cfg(feature = "pro")]
             pro::find::find_all,
             #[cfg(feature = "pro")]
+            pro::history::history_add,
+            #[cfg(feature = "pro")]
+            pro::history::history_list,
+            #[cfg(feature = "pro")]
+            pro::history::history_at,
+            #[cfg(feature = "pro")]
+            pro::history::history_who,
+            #[cfg(feature = "pro")]
+            pro::history::history_forget,
+            #[cfg(feature = "pro")]
             pro::find::result_log,
             #[cfg(feature = "pro")]
             pro::doors::door_look,
