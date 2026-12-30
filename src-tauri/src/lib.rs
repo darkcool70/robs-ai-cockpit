@@ -559,6 +559,7 @@ pub fn run() {
             pro::rooms::room_remember,
             #[cfg(feature = "pro")]
             pro::rooms::room_refusals,
+            #[cfg(feature = "pro")]
             pro::rooms::room_story,
             #[cfg(feature = "pro")]
             pro::rooms::room_note,
