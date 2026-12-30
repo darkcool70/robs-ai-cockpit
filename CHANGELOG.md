@@ -142,6 +142,8 @@ All notable changes to this project are documented here. The format follows
   bring a deleted card back with all its arrows. Shift+H opens it. Replaces the old history of 40 steps.
 - **Windows (Pro):** a card that shows another board, or one room of it, small and live. Drag cards in and copies arrive there, by the
   rules of the door between the two rooms; one click takes them back. Double-click goes there.
+- **Sound at the edge (Pro):** calm tones for done, waiting for you and something off, and a soft pulse for how it is all going. At most
+  one sound a minute, its own instrument for each department, volume and quiet hours. Off until you turn it on (Voice tab).
 - Bubble charts (Pro): a scatter chart's points may have a size.
 
 ### Fixed

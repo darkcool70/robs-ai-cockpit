@@ -41,6 +41,8 @@ export interface VoiceHooks {
   stayOn?: () => boolean;
   /** An audience is watching: no pop-ups. */
   onStage?: () => boolean;
+  /** Calm tones say what happens (Pro): the pop-ups come without a sound of their own. */
+  edgeSound?: () => boolean;
   /** This is not to be read aloud now (the user presents). */
   hush?: (opts: { sessionId?: string | null; name?: string }) => boolean;
   /** The session waits for the user's yes / no (pending actions): „nein danke“ is an answer then, not a goodbye. */

@@ -109,7 +109,7 @@ async function send(s: Session, kind: HudNote["kind"], message: string) {
   if (voiceHooks.onStage?.()) return; // an audience is watching: it waits in the list
   if (shouldPopup(s, st, focused)) {
     const timeout = typeof st.settings.notifyTimeoutSec === "number" ? st.settings.notifyTimeoutSec : 20;
-    await emitTo("hud", "hud-notify", { ...note, sound: st.settings.notifySound !== false, timeoutSec: timeout }).catch((e) => trace(`emit failed: ${String(e)}`));
+    await emitTo("hud", "hud-notify", { ...note, sound: st.settings.notifySound !== false && !voiceHooks.edgeSound?.(), timeoutSec: timeout }).catch((e) => trace(`emit failed: ${String(e)}`));
     if (!focused) void requestAttention();
   } else if (st.settings.notifyPopup === false && st.settings.notifyOnWaiting !== false && !(st.panes.includes(s.id) && st.view === "workspace")) {
     st.toast(`${s.name}: ${label(kind)}`, "info", { label: "Show", run: () => useApp.getState().showSession(s.id) });
