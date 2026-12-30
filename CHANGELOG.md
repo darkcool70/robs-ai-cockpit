@@ -137,6 +137,8 @@ All notable changes to this project are documented here. The format follows
 - Bubble charts (Pro): a scatter chart's points may have a size.
 
 ### Fixed
+- Agents reading the board now see the numbers of its charts and tables, not just their titles; a table drawn as a chart
+  keeps the table's own source (Pro).
 - Word files with tables or tabs were read with leftovers of their file format in the text.
 - Seen from afar, an agent that had finished still showed as „working“ (Pro).
 - The panels of rooms, doors and conversations close with Esc wherever the focus is (Pro).
