@@ -1,3 +1,4 @@
+import { voiceHooks } from "../lib/hooks";
 import { useEffect, useState } from "react";
 import { ListChecks, MessageCircleQuestion, ShieldAlert, ShieldCheck, ShieldQuestion, SquareTerminal } from "lucide-react";
 import { AskForm } from "./AskForm";
@@ -32,7 +33,8 @@ export function ApprovalCards() {
   useEffect(() => {
     if (jn == null) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+      // (on stage the cards lie under the slides: a key there is no answer)
+      if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || voiceHooks.onStage?.()) return;
       const el = document.activeElement as HTMLElement | null;
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.closest(".xterm"))) return;
       const k = e.key.toLowerCase();

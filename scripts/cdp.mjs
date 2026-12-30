@@ -6,7 +6,7 @@ export async function connect(port = 9230, hash = null) {
   // The main window, not the heads-up window (#hud) or the quick-chat bar (#bar) of the same app –
   // unless `hash` asks for one of those.
   const ours = t => t.type === "page" && (t.url.includes("tauri.localhost") || t.url.includes("localhost:1420"));
-  const tab = tabs.find(t => ours(t) && (hash ? t.url.endsWith(hash) : !t.url.includes("#hud") && !t.url.includes("#bar")));
+  const tab = tabs.find(t => ours(t) && (hash ? t.url.endsWith(hash) : !t.url.includes("#hud") && !t.url.includes("#bar") && !t.url.includes("#presenter")));
   if (!tab) throw new Error("Cockpit test WebView not found");
   const ws = new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });

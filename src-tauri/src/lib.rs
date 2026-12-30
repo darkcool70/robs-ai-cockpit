@@ -510,6 +510,10 @@ pub fn run() {
             #[cfg(feature = "pro")]
             pro::presenter::presenter_close,
             #[cfg(feature = "pro")]
+            pro::presenter::stage_open,
+            #[cfg(feature = "pro")]
+            pro::presenter::stage_close,
+            #[cfg(feature = "pro")]
             pro::knowledge::knowledge_scan,
             #[cfg(feature = "pro")]
             pro::knowledge::knowledge_init,

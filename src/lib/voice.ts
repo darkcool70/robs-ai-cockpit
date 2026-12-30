@@ -978,7 +978,7 @@ export async function stopDictation(send = false) {
     const target = chosen && useApp.getState().sessions[chosen] ? chosen : r.target;
     if (!r.text && inTalk) {
       // Noise, a cough: listen once more, then go to standby.
-      if (++emptyTurns >= 3) {
+      if (++emptyTurns >= 3 && !voiceHooks.stayOn?.()) {
         emptyTurns = 0;
         useApp.setState({ talkSession: null });
         signal("standby", phrase("standby"));
@@ -996,7 +996,7 @@ export async function stopDictation(send = false) {
       return;
     }
     // „ja“ / „nein“ / „immer“ while an agent waits for an approval (plan 1.8)
-    if (r.text && commands && answerApprovalBySpeech(r.text)) {
+    if (r.text && commands && !voiceHooks.onStage?.() && answerApprovalBySpeech(r.text)) {
       logVoice({ heard: r.text, to: "Cockpit", what: "approval" });
       if (inTalk) window.setTimeout(again, 200);
       return;

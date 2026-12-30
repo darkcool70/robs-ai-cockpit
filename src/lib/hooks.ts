@@ -37,6 +37,12 @@ export interface VoiceHooks {
   listenTimeoutMs?: (sessionId: string) => number | null;
   /** You said nothing in a conversation: true when that was handled (e.g. the next slide); `listen` opens the mic again. */
   onSilence?: (sessionId: string, listen: () => void) => boolean;
+  /** Keep listening although nothing was understood (the user talks to an audience, not to the cockpit). */
+  stayOn?: () => boolean;
+  /** An audience is watching: no pop-ups. */
+  onStage?: () => boolean;
+  /** This is not to be read aloud now (the user presents). */
+  hush?: (opts: { sessionId?: string | null; name?: string }) => boolean;
   /** The session waits for the user's yes / no (pending actions): „nein danke“ is an answer then, not a goodbye. */
   awaitingAnswer?: (sessionId: string) => boolean;
   /** The user closed the conversation with a remark („passt so“, „fertig“) — nothing was sent. */

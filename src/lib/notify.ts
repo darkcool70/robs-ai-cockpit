@@ -10,6 +10,7 @@ import { askSentence } from "./approvals";
 import { isChatSession } from "./chatModel";
 import { uiEn } from "./uiLang";
 import { shouldNotify, type SentLog } from "./notifyDedup";
+import { voiceHooks } from "./hooks";
 
 /** Face animation in the pop-up for each kind of notice. */
 const MOOD: Record<HudNote["kind"], string> = { done: "waiting", input: "waiting", limit: "blocked", loop: "done", failed: "blocked", goal: "done" };
@@ -105,6 +106,7 @@ async function send(s: Session, kind: HudNote["kind"], message: string) {
   const focused = hasFocus();
   trace(`${kind} ${s.name} focused=${focused} popup=${shouldPopup(s, st, focused)}`);
   pushEvent(s, kind, message);
+  if (voiceHooks.onStage?.()) return; // an audience is watching: it waits in the list
   if (shouldPopup(s, st, focused)) {
     const timeout = typeof st.settings.notifyTimeoutSec === "number" ? st.settings.notifyTimeoutSec : 20;
     await emitTo("hud", "hud-notify", { ...note, sound: st.settings.notifySound !== false, timeoutSec: timeout }).catch((e) => trace(`emit failed: ${String(e)}`));

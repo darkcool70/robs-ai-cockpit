@@ -1014,3 +1014,6 @@ button.board-legend:hover { color: var(--b-ink); background: var(--b-fill); }
 @keyframes board-parcel-still { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
 /* a room: a softly tinted area with rules for the agents in it */
 .board-frame.board-room { border-style: solid; border-width: 1.5px; background: color-mix(in srgb, var(--nc) 9%, transparent); border-color: color-mix(in srgb, var(--nc) 50%, transparent); }
+/* On stage (Pro): only the slide - no pointer at rest, no voice panel over it */
+html[data-stage-show] .voice-panel { display: none !important; }
+html[data-stage-show="rest"] .board-bg, html[data-stage-show="rest"] .board-bg * { cursor: none !important; }

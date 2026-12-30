@@ -412,7 +412,7 @@ export function outputMuted(): boolean {
 }
 
 export function speak(text: string, opts: SpeakOptions = {}) {
-  if (outputMuted()) {
+  if (outputMuted() || voiceHooks.hush?.(opts)) {
     // silent, but whoever waits for the end (a conversation that listens again, a presentation) goes on
     if (opts.onEnd) window.setTimeout(opts.onEnd, 60);
     return;

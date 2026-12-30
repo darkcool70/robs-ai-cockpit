@@ -124,6 +124,9 @@ All notable changes to this project are documented here. The format follows
   data. Seven checks follow: every number has a source, at most 40 words a slide, no empty places, nothing cut off or
   overlapping, readable contrast, a complete story, the right chart. The report is a card on the board; click a finding to
   open that slide. Later changes to a finished deck come as a suggestion, slide by slide, before and after.
+- **Present (Pro):** F5 shows the slides full screen, on the second screen when there is one, with a speaker view on the first:
+  this slide and the next, notes, clock, black screen, swap screens. Works with keys, a clicker and your voice (“next slide”,
+  “back”, “slide three”); on request the assistant tells the slides. Meanwhile nothing pops up, and approvals wait until you are done.
 
 ### Fixed
 - Word files with tables or tabs were read with leftovers of their file format in the text.
