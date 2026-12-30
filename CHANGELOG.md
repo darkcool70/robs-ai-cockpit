@@ -119,6 +119,11 @@ All notable changes to this project are documented here. The format follows
   board, the ontology and the knowledge graph of the project (smooth with 5,000 points, click one for its neighbours).
   What you mark in the editor stays on the slide, what you click while presenting does not. In PDF and PowerPoint they
   are pictures; tables and code stay text in PowerPoint.
+- **Slides that check themselves (Pro):** ask for "six slides" from a board, a frame, a room or a section. The assistant gets a
+  draft that runs from where you stand to the numbers, what they mean and the next step, with the chart kind that suits the
+  data. Seven checks follow: every number has a source, at most 40 words a slide, no empty places, nothing cut off or
+  overlapping, readable contrast, a complete story, the right chart. The report is a card on the board; click a finding to
+  open that slide. Later changes to a finished deck come as a suggestion, slide by slide, before and after.
 
 ### Fixed
 - Word files with tables or tabs were read with leftovers of their file format in the text.
