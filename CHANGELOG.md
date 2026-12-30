@@ -130,6 +130,10 @@ All notable changes to this project are documented here. The format follows
 - **Slides to pass on (Pro):** PowerPoint, PDF and web page now look like the stage. In PowerPoint, text, tables and code can be
   edited, and bars, stacks, lines, areas, pies, rings, scatter, bubbles and radars are its own charts with the numbers behind
   them; other kinds come as sharp pictures. The PDF can be searched. The web page is one file that runs offline in any browser.
+- **How we got here (Pro):** one click in a room's panel turns the cockpit's journal into up to five slides: the jobs along the
+  time, who did what, what it cost, what was decided. Every number is counted from the journal and names it as its source; what
+  the journal does not know is left out. The assistant can do it too. New in the journal: who came into a room and left it,
+  and what a session has cost (Claude Code).
 - Bubble charts (Pro): a scatter chart's points may have a size.
 
 ### Fixed

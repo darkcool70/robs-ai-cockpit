@@ -344,6 +344,8 @@ pub struct Runtime {
     copilot_answer: Option<String>,
     pub view: RuntimeView,
     last_db_touch: i64,
+    /// the cost the journal knows
+    cost_logged: Option<f64>,
     /// Detection time of the last limit message recorded as a quota snapshot.
     limit_recorded: Option<i64>,
     /// Text typed by the cockpit that still has to be confirmed as submitted.
@@ -502,6 +504,7 @@ impl Runtime {
                 compact: None,
             },
             last_db_touch: 0,
+            cost_logged: None,
             limit_recorded: None,
             submit_check: None,
             supervising: false,
@@ -1688,6 +1691,11 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
             if let Some(t) = rt.view.turn_ended_at.filter(|&t| status != "working" && rt.ways.arrived_until(t)) {
                 rt.ways.turn_ended(&rt.id, t);
             }
+        }
+        // --- what it has cost, once its turn is over (the status line comes a moment later)
+        if let Some(usd) = rt.view.cost_usd.filter(|&c| status != "working" && c > 0.0 && rt.cost_logged != Some(c)) {
+            rt.cost_logged = Some(usd);
+            journal_rows.push(crate::journal::cost_row(&rt.id, usd, now));
         }
         // --- confirm that typed text was really submitted -----------------------------
         if let Some(chk) = rt.submit_check.clone() {

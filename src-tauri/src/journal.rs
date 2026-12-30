@@ -258,6 +258,11 @@ pub fn words(text: &str, n: usize) -> String {
     }
 }
 
+/// What a session has cost so far (USD), written down when its turn is over.
+pub fn cost_row(session: &str, usd: f64, now: i64) -> Row {
+    Row { ts: now, kind: "cost", actor: None, target: session.into(), reference: String::new(), state: "total", body: json!({ "usd": usd }) }
+}
+
 fn flat(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
 }
