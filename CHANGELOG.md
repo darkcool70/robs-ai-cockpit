@@ -134,6 +134,8 @@ All notable changes to this project are documented here. The format follows
   time, who did what, what it cost, what was decided. Every number is counted from the journal and names it as its source; what
   the journal does not know is left out. The assistant can do it too. New in the journal: who came into a room and left it,
   and what a session has cost (Claude Code).
+- **Lenses (Pro):** look at the same cards as the board, an org chart, a timeline, a graph, a wall of numbers or by slide. What you
+  selected stays marked in every one. V shows the switch, Alt+1 to Alt+6 change, or say “show that as a timeline”.
 - Bubble charts (Pro): a scatter chart's points may have a size.
 
 ### Fixed
