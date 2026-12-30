@@ -127,6 +127,10 @@ All notable changes to this project are documented here. The format follows
 - **Present (Pro):** F5 shows the slides full screen, on the second screen when there is one, with a speaker view on the first:
   this slide and the next, notes, clock, black screen, swap screens. Works with keys, a clicker and your voice (“next slide”,
   “back”, “slide three”); on request the assistant tells the slides. Meanwhile nothing pops up, and approvals wait until you are done.
+- **Slides to pass on (Pro):** PowerPoint, PDF and web page now look like the stage. In PowerPoint, text, tables and code can be
+  edited, and bars, stacks, lines, areas, pies, rings, scatter, bubbles and radars are its own charts with the numbers behind
+  them; other kinds come as sharp pictures. The PDF can be searched. The web page is one file that runs offline in any browser.
+- Bubble charts (Pro): a scatter chart's points may have a size.
 
 ### Fixed
 - Word files with tables or tabs were read with leftovers of their file format in the text.

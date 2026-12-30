@@ -1745,23 +1745,24 @@ pub fn save_text_file(path: String, content: String) -> AppResult<()> {
     Ok(())
 }
 
-/// Write an Office file the user picked a location for: an exported deck (.pptx, base64).
+/// Write a file the user picked a location for: an exported deck (.pptx or .pdf, base64).
 #[tauri::command(async)]
 pub fn save_office_file(app: AppHandle, path: String, data: String, open: bool) -> AppResult<()> {
     use base64::Engine;
     use tauri_plugin_opener::OpenerExt;
     let p = PathBuf::from(&path);
     let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-    if ext != "pptx" {
-        return Err(AppError::invalid("Only .pptx files"));
+    if ext != "pptx" && ext != "pdf" {
+        return Err(AppError::invalid("Only .pptx and .pdf files"));
     }
     if data.len() > 80 * 1024 * 1024 {
         return Err(AppError::invalid("The deck is too big"));
     }
-    let bytes = base64::engine::general_purpose::STANDARD.decode(data.trim()).map_err(|_| AppError::invalid("Not a PowerPoint file"))?;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data.trim()).map_err(|_| AppError::invalid("Not such a file"))?;
     // a .pptx is a zip archive
-    if !bytes.starts_with(&[0x50, 0x4b, 0x03, 0x04]) {
-        return Err(AppError::invalid("Not a PowerPoint file"));
+    let head: &[u8] = if ext == "pdf" { b"%PDF-" } else { &[0x50, 0x4b, 0x03, 0x04] };
+    if !bytes.starts_with(head) {
+        return Err(AppError::invalid("The file is not what its name says"));
     }
     std::fs::write(&p, bytes)?;
     if open {
