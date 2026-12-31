@@ -38,6 +38,8 @@ export function Cheatsheet() {
     [t("Rechtsklick · Strg K", "Right-click · Ctrl K"), t("Etwas hinzufügen · Brettbefehle", "Add something · board commands")],
     [t("Umschalt + ziehen", "Shift + drag"), t("Auswahlrechteck (leere Stelle) · Strg A wählt alles", "Selection rectangle (empty spot) · Ctrl A selects all")],
     [t("Mittlere Taste + ziehen", "Middle button + drag"), t("Brett verschieben", "Move the board")],
+    [t("Stift · P", "Pen · P"), t("Einkreisen wählt · von Karte zu Karte verbindet · durchstreichen verwirft · alles andere ist eine Zeichnung. Ein Eingabestift zeichnet sofort.", "Circle to select · from card to card connects · strike out to discard · the rest is a drawing. A stylus draws at once.")],
+    [t("Zwei Finger zur Seite schnippen", "Flick two fingers sideways"), t("Nächste Linse (Touchscreen)", "Next lens (touch screen)")],
     ["Ctrl D", t("Gewählte Karten verdoppeln", "Duplicate the selected cards")],
     ["Ctrl C / V", t("Karten kopieren / einfügen (am Zeiger)", "Copy / paste cards (at the pointer)")],
     [t("Alt + Pfeile", "Alt + arrows"), t("Auswahl um 8 schieben (mit Umschalt: 40)", "Nudge the selection by 8 (with Shift: 40)")],

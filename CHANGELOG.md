@@ -150,6 +150,10 @@ All notable changes to this project are documented here. The format follows
   voice of its own. “Connect this with that” takes both cards you point at along.
 - **Interrupting by word:** only words stop an answer. After a cough, a film or its own echo it goes on with the sentence it was in,
   and what was queued behind it is no longer lost. The listening panel lets the pointer through to the cards behind it.
+- **Pen and touch (Pro):** a stylus draws on the board at once, a finger or the mouse while the pen is on. Circle
+  cards to select them, draw from card to card to connect them, strike a card out to discard it; every step can be
+  taken back or kept as a plain line. Handwriting becomes text on request, read by Windows on your computer. The
+  eraser end removes strokes. Two fingers zoom, flicked sideways they change the lens.
 
 ### Fixed
 - Agents reading the board now see the numbers of its charts and tables, not just their titles; a table drawn as a chart

@@ -24,14 +24,19 @@ const PALETTE: Record<Phase, { a: string; b: string; label: string; de: string }
 function useAside(ref: { current: HTMLDivElement | null }): boolean {
   const [aside, setAside] = useState(false);
   useEffect(() => {
-    const move = (e: PointerEvent) => {
-      const r = ref.current?.getBoundingClientRect();
-      const near = (x0: number, x1: number, y0: number, y1: number) => e.clientX >= x0 && e.clientX <= x1 && e.clientY >= y0 && e.clientY <= y1;
+    let at: { x: number; y: number } | null = null;
+    const check = () => {
+      if (!at) return;
+      const p = at, r = ref.current?.getBoundingClientRect();
+      const near = (x0: number, x1: number, y0: number, y1: number) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
       const mid = r ? (r.left + r.right) / 2 : 0;
       setAside(!!r && (near(r.left, r.right, r.top, r.bottom - 60) || near(mid - 75, mid + 75, r.top - 75, r.top)));
     };
+    const move = (e: PointerEvent) => { at = { x: e.clientX, y: e.clientY }; check(); };
     window.addEventListener("pointermove", move);
-    return () => window.removeEventListener("pointermove", move);
+    // the panel comes, goes and changes its height under a resting pointer
+    const timer = window.setInterval(check, 250);
+    return () => { window.removeEventListener("pointermove", move); window.clearInterval(timer); };
   }, [ref]);
   return aside;
 }

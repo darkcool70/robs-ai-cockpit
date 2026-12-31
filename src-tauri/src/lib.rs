@@ -666,6 +666,8 @@ pub fn run() {
             #[cfg(feature = "pro")]
             pro::find::find_all,
             #[cfg(feature = "pro")]
+            pro::ink::ink_text,
+            #[cfg(feature = "pro")]
             pro::history::history_add,
             #[cfg(feature = "pro")]
             pro::history::history_list,
