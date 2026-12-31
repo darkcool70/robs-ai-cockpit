@@ -168,6 +168,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 - Shortcuts are no longer reported as "not available" when two registrations overlap.
+- The menu for circled cards closes when you change the lens, the board or the moment, and the bar of the past no longer
+  lies over the lenses (Pro).
 - Agents reading the board now see the numbers of its charts and tables, not just their titles; a table drawn as a chart
   keeps the table's own source (Pro).
 - Word files with tables or tabs were read with leftovers of their file format in the text.
