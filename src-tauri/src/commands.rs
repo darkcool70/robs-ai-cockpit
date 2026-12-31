@@ -2577,7 +2577,7 @@ fn dept_names(firm: &Value) -> Vec<String> {
     firm["depts"].as_array().map(|l| l.iter().filter_map(|d| d["name"].as_str().map(str::to_string)).collect()).unwrap_or_default()
 }
 
-fn stt_config(db: &Db) -> crate::stt::Config {
+pub(crate) fn stt_config(db: &Db) -> crate::stt::Config {
     let lang = setting_str(db, "voiceLanguage").filter(|l| ["de", "en", "auto"].contains(&l.as_str())).unwrap_or_else(|| "de".into());
     crate::stt::Config {
         model: setting_str(db, "voiceModel").filter(|m| crate::stt::model(m).is_some()).unwrap_or_else(|| "small".into()),

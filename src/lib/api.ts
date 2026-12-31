@@ -857,7 +857,7 @@ export const api = {
   /** The open board as a read-only page for the phone remote; false while the remote is off. */
   remoteShareBoard: (html: string, title: string, operator: string | null, answer: string | null) => invoke<boolean>("remote_share_board", { html, title, operator, answer }),
   /** The Zentrale on the phone: the team with a status line each and the questions waiting for you (Pro); false while the remote is off. */
-  remoteShareHq: (hq: { people: { name: string; ring: string; line: string }[]; questions: { id: string; from: string; text: string; options: string[] }[]; news: { id: string; from: string; kind: string; text: string }[] }) => invoke<boolean>("remote_share_hq", { hq }),
+  remoteShareHq: (hq: { people: { name: string; ring: string; line: string }[]; questions: { id: string; from: string; text: string; options: string[] }[]; news: { id: string; from: string; kind: string; text: string }[]; parties?: { id: string; name: string }[]; brief?: { kind: string; text: string }[]; numbers?: { label: string; value: string; sub?: string; tone?: string }[]; said?: { id: string; to: string; text: string; state: string; answer: string }[] }) => invoke<boolean>("remote_share_hq", { hq }),
   /** "Seit du weg bist" at the top of the phone page (no lines: you are back); false while the remote is off. */
   remoteShareDigest: (since: number, lines: { kind: string; text: string; anchor?: string }[]) => invoke<boolean>("remote_share_digest", { since, lines }),
   updateInfo: (fetch = false) => invoke<UpdateInfo>("update_info", { fetch }),

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Robs AI Cockpit</title>
+<style>
+:root{color-scheme:dark}body{margin:0;background:#0d1014;color:#d6dde6;font:15px system-ui,sans-serif}
+header{position:sticky;top:0;background:#11151a;border-bottom:1px solid #222932;padding:12px 16px;display:flex;align-items:center;gap:10px}
+.logo{width:26px;height:26px;border-radius:50%;background:#000;color:#22d66e;font-weight:700;display:grid;place-items:center}
+main{padding:12px;display:grid;gap:12px;max-width:720px;margin:auto}
+.card{background:#11151a;border:1px solid #222932;border-radius:10px;padding:12px}
+.card.wait{border-color:#56c08780}.row{display:flex;align-items:center;gap:8px}.name{font-weight:600;flex:1}
+.st{font-size:12px;padding:2px 8px;border-radius:99px;background:#1c222a;color:#8a95a3}
+.st.waiting-for-input{background:#56c08722;color:#56c087}.st.working{background:#6ea8fe22;color:#6ea8fe}.st.rate-limited{background:#e3b34122;color:#e3b341}
+.msg{white-space:pre-wrap;color:#b5bfcc;font-size:13.5px;margin:8px 0;max-height:220px;overflow:auto}
+textarea{width:100%;box-sizing:border-box;background:#0b0e12;color:#d6dde6;border:1px solid #2d3540;border-radius:8px;padding:8px;font:inherit;min-height:44px}
+button{background:#6ea8fe26;color:#6ea8fe;border:1px solid #6ea8fe99;border-radius:8px;padding:8px 12px;font:inherit}
+.btns{display:flex;gap:8px;margin-top:6px}.muted{color:#5d6773;font-size:12px}
+.tabs{display:flex;gap:4px;margin-left:auto}.tab{padding:5px 12px;border-radius:99px;border-color:transparent;background:none;color:#8a95a3;font-size:13px}.tab.on{background:#6ea8fe22;color:#6ea8fe;border-color:#6ea8fe55}
+.card.op{border-color:#38bdf866}.badge{font-size:11px;color:#38bdf8;border:1px solid #38bdf855;border-radius:99px;padding:1px 7px}
+#board{display:none;flex-direction:column;height:calc(100dvh - 51px)}#board.bar{height:calc(100dvh - 118px)}#board iframe{display:block;flex:1;min-height:0;width:100%;border:0;background:#0d1117}
+.away{border-color:#38bdf855;background:#0f1622}.away ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:5px}.away li{display:flex;gap:8px;align-items:baseline;font-size:14px;color:#c9d3df}
+.away li.go{cursor:pointer}.arr{margin-left:auto;color:#38bdf8;padding-left:6px}
+.bdg{flex:none;max-height:30vh;overflow:auto;padding:8px 12px;border-bottom:1px solid #38bdf833}.bdg ul{margin-top:4px;gap:3px}.bdg li{font-size:13px}.bdg .name{font-size:13px}
+.x{background:none;border:0;color:#8a95a3;padding:0 4px;font-size:18px;line-height:1}
+.gone{display:grid;place-items:center;min-height:90vh;text-align:center;padding:16px}.gone p{margin:6px auto;max-width:34ch}
+.dot{flex:none;width:7px;height:7px;border-radius:50%;background:#38bdf8;transform:translateY(-1px)}.dot.error{background:#f87171}.dot.need,.dot.choice,.dot.red{background:#e3b341}.dot.crew,.dot.done{background:#56c087}.dot.working,.dot.quiet{background:#5d6773}
+.team{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}.p{flex:none;padding:7px 12px;border-radius:99px;border:1px solid #222932;background:#11151a;color:#d6dde6;min-height:40px}.p i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#5d6773;margin-right:7px}.p.on{border-color:#6ea8fe}.p .working,.p .thinking,.p .starting{background:#6ea8fe}.p .waiting{background:#e3b341}.p .done{background:#56c087}.p .error{background:#f87171}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}.n{background:#11151a;border:1px solid #222932;border-radius:10px;padding:8px 10px;min-width:0}.n b{display:block;font-size:20px;line-height:1.25;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.n span{display:block;font-size:11.5px;color:#8a95a3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.n.need b,.n.high b{color:#e3b341}.n.error b,.n.over b{color:#f87171}.n.done b{color:#56c087}
+.stack{display:grid;gap:12px;min-width:0}.stack:empty{display:none}#talk button{min-height:44px;flex:1}#talk #shotx{flex:none;min-width:44px}#say{margin-top:8px}#shot{display:flex;gap:10px;align-items:center;margin-top:8px}#shot img{width:72px;height:72px;object-fit:cover;border-radius:8px}#shot[hidden]{display:none}.rec{background:#f8717133!important;color:#f87171!important;border-color:#f87171!important}
+.said{border-top:1px solid #222932;margin-top:10px;padding-top:8px}.said .msg{margin:4px 0 0}
+#tip{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#1c222a;border:1px solid #2d3540;border-radius:99px;padding:8px 16px;font-size:13.5px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:86vw}#tip.on{opacity:1}
+/* a contrast theme takes the colours away: what is on, and the dots, must still show */
+@media (forced-colors:active){.dot,.p i{forced-color-adjust:none}.on,.rec{outline:3px solid Highlight;outline-offset:-3px}.ask,.need{border-width:3px}}
+.ask button,.need button{min-height:44px;flex:1 1 40%}
+.opbar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;align-items:flex-end;padding:8px 10px;background:#11151a;border-top:1px solid #222932}.opbar textarea{flex:1;min-height:44px;max-height:120px}
+</style></head><body>
+<header><div class="logo">R</div><b>Cockpit</b><span class="muted" id="t"></span><nav class="tabs" id="tabs" hidden><button class="tab on" data-tab="list">Agenten</button><button class="tab" data-tab="board">Board</button></nav></header>
+<main id="list"><div class="stack" id="top"><p class="muted">Lade…</p></div>
+<div class="card" id="talk" hidden><div class="team" id="to" role="group" aria-label="An wen"></div><textarea id="say" data-id="say"></textarea>
+<div id="shot" hidden><img id="shotimg" alt="Foto"><span class="muted" style="flex:1">Wird eine Karte auf dem offenen Board. Der Text oben steht darunter.</span><button class="x" id="shotx" aria-label="Foto verwerfen">×</button></div>
+<div class="btns"><button id="saygo">Senden</button><button id="mic">Sprechen</button><button id="cam">Foto</button></div><div class="muted" id="sayhint" style="margin-top:6px"></div>
+<input type="file" id="audio" accept="audio/*" capture hidden><input type="file" id="pic" accept="image/*" hidden><div id="said"></div></div>
+<div class="stack" id="rest"></div></main><div id="tip" role="status"></div>
+<section id="board"><div class="bdg away" id="bdg" hidden></div><iframe id="frame" title="Board (nur lesen)" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
+<div class="opbar" id="opbar" hidden><textarea id="opmsg" data-id="op" placeholder="Nachricht an den Operator…"></textarea><button id="opsend">Senden</button></div></section>
+<script>
+const k=new URLSearchParams(location.search).get('k');const drafts={};
+const esc=s=>(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const label={"waiting-for-input":"wartet auf dich","working":"arbeitet","rate-limited":"Limit","idle":"bereit","stopped":"gestoppt","failed":"Fehler","error":"Fehler","starting":"startet"};
+let who='';let tab='list',boardTs=0,opId=null,goA=null,dgHide='',dead=false;const $=id=>document.getElementById(id);
+const hm=t=>new Date(t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+function gone(exp){dead=true;document.body.innerHTML=`<div class="gone"><div><div class="logo" style="margin:0 auto 14px">R</div><p><b>${exp?'Link abgelaufen – scanne den QR-Code neu':'Dieser Link gilt nicht (mehr) – scanne den QR-Code neu'}</b></p><p class="muted">Im Cockpit: Einstellungen → Phone remote → QR code.</p></div></div>`}
+async function denied(r){if(r.status!==401)return false;const e=await r.json().catch(()=>({}));gone(e.error==='expired');return true}
+async function send(id,text){if(!text.trim())return;const r=await fetch('/api/send?k='+k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,text})});
+if(await denied(r))return;if(!r.ok){alert((await r.json()).error||'Fehler')}else{drafts[id]='';load()}}
+function show(t){tab=t;$('list').style.display=t==='list'?'':'none';$('board').style.display=t==='board'?'flex':'none';
+document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));if(t==='board')loadBoard()}
+function jump(a){try{const el=$('frame').contentDocument.getElementById(a);if(!el)return false;for(let p=el;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
+el.scrollIntoView({block:'start'});el.style.outline='2px solid #38bdf8';el.style.outlineOffset='3px';setTimeout(()=>{el.style.outline=''},2600);return true}catch(e){return false}}
+function goTo(a){if(!a||!boardTs)return;goA=a;if(tab!=='board')show('board');else loadBoard()}
+function loadBoard(){const f=$('frame');if(f.dataset.ts===String(boardTs)){if(goA){let d=null;try{d=f.contentDocument}catch(e){}if(d&&d.readyState==='complete'&&d.URL!=='about:blank'){jump(goA);goA=null}}return}
+let y=0;try{y=f.contentWindow.scrollY||0}catch(e){}
+f.onload=()=>{const a=goA;goA=null;if(a&&jump(a))return;try{f.contentWindow.scrollTo(0,y)}catch(e){}};f.dataset.ts=String(boardTs);f.src='/board?k='+k+'&t='+boardTs}
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>show(b.dataset.tab));
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-ask]');if(!b)return;b.disabled=true;
+const r=await fetch('/api/decide?k='+k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:Number(b.dataset.ask),choice:b.dataset.c})});if(await denied(r))return;const d=await r.json().catch(()=>({}));tip(d.ok?(b.dataset.c==='no'?'Abgelehnt':'Freigegeben'):'Das ist schon entschieden');load()});
+const picks={},pk=(id,i)=>picks[id+':'+i]||(picks[id+':'+i]=[]);let held={};
+function wants(a,names){held[a.id]=a;const nm=esc(a.name||names[a.session]||'Agent'),ta=(i,ph)=>`<textarea data-id="a:${a.id}:${i}" placeholder="${ph}" style="margin-top:8px">${esc(drafts['a:'+a.id+':'+i]||'')}</textarea>`;
+if(a.kind==='plan')return `<div class="card ask" style="border-color:#38bdf8"><div class="row"><span class="name">${nm} hat einen Plan</span></div><div class="msg" style="color:#d6dde6;white-space:pre-wrap;max-height:50vh;overflow:auto">${esc(a.plan||a.what)}</div>${ta(0,'Was soll anders werden?')}
+<div class="btns" style="flex-wrap:wrap"><button data-ask="${a.id}" data-c="once">Los</button><button data-w="${a.id}">Ändern</button><button data-ask="${a.id}" data-c="no" style="color:#f87171;border-color:#f8717199;background:#f8717122">Nein</button></div></div>`;
+return `<div class="card ask" style="border-color:#38bdf8"><div class="row"><span class="name">${nm} fragt</span></div>${a.questions.map((q,i)=>`<div class="msg" style="color:#d6dde6;margin-top:8px">${esc(q.question)}</div>
+<div class="btns" style="flex-wrap:wrap">${q.options.map((o,j)=>`<button data-o="${a.id}:${i}:${j}"${pk(a.id,i).includes(o.label)?' style="background:#38bdf844;border-color:#38bdf8"':''}>${esc(o.label)}${o.description?'<br><span class="muted">'+esc(o.description)+'</span>':''}</button>`).join('')}</div>${ta(i,'Eigene Antwort…')}`).join('')}
+<div class="btns" style="flex-wrap:wrap"><button data-w="${a.id}">Antworten</button><button data-ask="${a.id}" data-c="no">Entscheide selbst</button></div></div>`}
+async function reply(id,body){const r=await fetch('/api/decide?k='+k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,...body})});if(await denied(r))return;
+const d=await r.json().catch(()=>({}));tip(d.ok?'Antwort ist raus':'Diese Frage ist schon beantwortet');if(document.activeElement)document.activeElement.blur();load()}
+document.addEventListener('click',e=>{if(!e.target.closest)return;const o=e.target.closest('[data-o]');if(o){const [id,i,j]=o.dataset.o.split(':').map(Number),a=held[id],q=a&&a.questions[i];if(!q)return;const l=q.options[j].label,p=pk(id,i);
+if(!q.multi&&a.questions.length===1)return void reply(id,{answers:{[q.question]:l}});
+if(q.multi)p.includes(l)?p.splice(p.indexOf(l),1):p.push(l);else picks[id+':'+i]=[l];load();return}
+const w=e.target.closest('[data-w]');if(!w)return;const id=Number(w.dataset.w),a=held[id];if(!a)return;const own=i=>(drafts['a:'+id+':'+i]||'').trim();
+if(a.kind==='plan')return own(0)?void reply(id,{change:own(0)}):alert('Schreib dazu, was anders werden soll.');
+const answers={};for(const [i,q] of a.questions.entries()){const t=q.multi?q.options.map(x=>x.label).filter(l=>pk(id,i).includes(l)).concat(own(i)||[]).join(', '):own(i)||pk(id,i)[0]||'';if(!t)return alert('Noch offen: '+q.question);answers[q.question]=t}
+reply(id,{answers})});
+async function answer(id,text){if(!text.trim())return load();const r=await fetch('/api/hq-answer?k='+k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,answer:text})});if(await denied(r))return;
+const d=await r.json().catch(()=>({}));tip(d.ok?'Antwort ist raus':'Diese Frage ist schon beantwortet');delete drafts['q:'+id];if(document.activeElement)document.activeElement.blur();load()}
+document.addEventListener('click',e=>{if(!e.target.closest)return;const p=e.target.closest('[data-p]');if(p){who=who===p.dataset.p?'':p.dataset.p;load();return}
+const n=e.target.closest('[data-n]');if(n){n.disabled=true;fetch('/api/hq-read?k='+k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:n.dataset.n})}).then(async r=>{if(!await denied(r))load()}).catch(()=>{n.disabled=false});return}
+const o=e.target.closest('[data-q]');if(!o)return;o.disabled=true;answer(o.dataset.q,o.dataset.o!==undefined?o.dataset.o:(drafts['q:'+o.dataset.q]||''))});
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-a]');if(t)goTo(t.dataset.a)});
+$('opsend').onclick=()=>{const t=$('opmsg');if(opId&&t.value.trim())send(opId,t.value).then(()=>{t.value='';t.blur()})};
+// ---- talking to Jana or a department: written, spoken, or a photo for the board
+let to='',shot='',rec=null,tipT=0,toName='';
+function tip(t){const e=$('tip');e.textContent=t;e.classList.add('on');clearTimeout(tipT);tipT=setTimeout(()=>e.classList.remove('on'),2600)}
+const hint=t=>{$('sayhint').textContent=t||''};
+const post=(p,body,raw)=>fetch('/api/'+p+'?k='+k,{method:'POST',headers:{'Content-Type':raw?'application/octet-stream':'application/json'},body:raw?body:JSON.stringify(body)});
+function talk(hq){const ps=hq.parties||[];$('talk').hidden=!ps.length;if(!ps.length)return;if(!ps.some(p=>p.id===to))to=ps[0].id;toName=ps.find(p=>p.id===to).name;
+const sig=to+'|'+ps.map(p=>p.id+p.name).join('|');if($('to').dataset.sig!==sig){$('to').dataset.sig=sig;$('to').innerHTML=ps.map(p=>`<button class="p ${p.id===to?'on':''}" data-to="${esc(p.id)}" aria-pressed="${p.id===to}" style="flex:none">${esc(p.name)}</button>`).join('')}
+$('say').placeholder=shot?'Was ist zu sehen?':'Nachricht an '+toName+'…';$('saygo').textContent=shot?'Aufs Board':'Senden';
+const ST={sent:'arbeitet daran',later:'kommt als Nächstes dran',done:'',failed:'hat nicht geklappt'};
+$('said').innerHTML=(hq.said||[]).map(x=>`<div class="said"><div class="muted">An ${esc(x.to)}${ST[x.state]?' · '+ST[x.state]:''}</div><div class="msg">${esc(x.text)}</div>${x.answer?`<div class="msg" style="color:${x.state==='failed'?'#f87171':'#d6dde6'}">${esc(x.answer)}</div>`:''}</div>`).join('')}
+let last={};
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-to]');if(b){to=b.dataset.to;talk(last)}});
+function setShot(d){shot=d;hint('');$('shot').hidden=!d;if(d)$('shotimg').src='data:image/jpeg;base64,'+d;else $('shotimg').removeAttribute('src');talk(last)}
+$('shotx').onclick=()=>setShot('');
+$('saygo').onclick=async()=>{const t=$('say'),text=t.value.trim(),b=$('saygo');if(!shot&&!text)return t.focus();b.disabled=true;
+try{const r=await(shot?post('photo',{data:shot,caption:text}):post('say',{to,text}));if(await denied(r))return;const d=await r.json().catch(()=>({}));
+if(!d.ok)tip('Das ging nicht durch. Ist das Cockpit offen?');else{tip(shot?'Foto ist unterwegs aufs Board':'An '+toName+' geschickt');t.value='';drafts.say='';hint('');if(shot)setShot('');t.blur();setTimeout(load,900)}}catch(e){tip('Keine Verbindung')}finally{b.disabled=false}};
+$('cam').onclick=()=>$('pic').click();
+$('pic').onchange=async()=>{const f=$('pic').files[0];$('pic').value='';if(!f)return;const u=URL.createObjectURL(f);try{const i=new Image();i.src=u;await i.decode();
+const z=Math.min(1,1600/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(i.naturalWidth*z);c.height=Math.round(i.naturalHeight*z);c.getContext('2d').drawImage(i,0,0,c.width,c.height);setShot(c.toDataURL('image/jpeg',.82).split(',')[1])}
+catch(e){tip('Dieses Bild kann das Handy nicht lesen')}finally{URL.revokeObjectURL(u)}};
+async function hear(buf){hint('Ich höre zu…');$('mic').disabled=true;try{const A=window.AudioContext||window.webkitAudioContext,ac=new A();let a;try{a=await ac.decodeAudioData(buf)}catch(e){return hint('Diese Aufnahme kann der Browser nicht lesen. Tipp: das Mikrofon auf der Tastatur.')}finally{ac.close()}
+if(a.duration>120)return hint('Bitte höchstens zwei Minuten.');
+const o=new OfflineAudioContext(1,Math.max(1,Math.floor(a.duration*16000)),16000),s=o.createBufferSource();s.buffer=a;s.connect(o.destination);s.start();const f=(await o.startRendering()).getChannelData(0),p=new Int16Array(f.length);for(let i=0;i<f.length;i++)p[i]=Math.max(-1,Math.min(1,f[i]))*32767;
+const r=await post('voice',p.buffer,true);if(await denied(r))return;const d=await r.json();if(!d.ok)return hint(d.error||'Das hat nicht geklappt');if(!d.text)return hint('Nichts verstanden. Noch einmal?');
+const t=$('say');t.value=(t.value.trim()+' '+d.text).trim();drafts.say=t.value;hint('Kurz prüfen, dann senden.')}catch(e){hint('Das hat nicht geklappt. Tipp: das Mikrofon auf der Tastatur.')}finally{$('mic').disabled=false}}
+$('audio').onchange=async()=>{const f=$('audio').files[0];$('audio').value='';if(f)hear(await f.arrayBuffer())};
+// over plain http a page may not open the microphone itself: the phone's own recorder does
+$('mic').onclick=async()=>{if(rec)return rec.stop();if(!window.isSecureContext||!navigator.mediaDevices||!window.MediaRecorder)return $('audio').click();
+try{const s=await navigator.mediaDevices.getUserMedia({audio:true}),c=[];rec=new MediaRecorder(s);rec.ondataavailable=e=>c.push(e.data);const stop=setTimeout(()=>rec&&rec.stop(),118e3);
+rec.onstop=async()=>{clearTimeout(stop);rec=null;s.getTracks().forEach(t=>t.stop());$('mic').textContent='Sprechen';$('mic').classList.remove('rec');hear(await new Blob(c).arrayBuffer())};rec.start();$('mic').textContent='Fertig';$('mic').classList.add('rec');hint('Sprich jetzt.')}catch(e){rec=null;$('audio').click()}};
+const dline=l=>`<li${l.anchor?` class="go" data-a="${esc(l.anchor)}"`:''}><span class="dot ${esc(l.kind)}"></span><span>${esc(l.text)}</span>${l.anchor?'<span class="arr">›</span>':''}</li>`;
+function boardDigest(dg){const b=$('bdg'),lines=dg&&dg.lines.length?dg.lines:[],sig=lines.length?dg.since+'|'+lines.map(l=>l.text+(l.anchor||'')).join('|'):'';
+b.hidden=!sig||sig===dgHide;if(b.hidden||b.dataset.sig===sig)return;b.dataset.sig=sig;
+b.innerHTML=`<div class="row"><span class="name">Seit du weg bist</span><span class="muted">seit ${hm(dg.since)}</span><button class="x" id="bdgx" aria-label="Ausblenden">×</button></div><ul>${lines.map(dline).join('')}</ul>`;
+$('bdgx').onclick=()=>{dgHide=sig;b.hidden=true}}
+async function load(){try{const r=await fetch('/api/state?k='+k);if(await denied(r))return;if(!r.ok)throw 0;const d=await r.json();
+$('t').textContent=hm(Date.now())+(d.expires&&d.expires-d.now<2*3600e3?' · Link bis '+hm(d.expires):'');
+boardTs=d.board?d.board.ts:0;$('tabs').hidden=!d.board;if(!d.board&&tab==='board')show('list');
+const op=d.sessions.find(s=>s.operator&&s.running);opId=op?op.id:null;$('opbar').hidden=!opId;$('board').classList.toggle('bar',!!opId);
+if(op)$('opmsg').placeholder='Nachricht an '+op.name+'…';if(tab==='board')loadBoard();
+const list=d.sessions.sort((a,b)=>b.operator-a.operator||(b.status==='waiting-for-input')-(a.status==='waiting-for-input')||b.running-a.running);
+const focused=document.activeElement&&document.activeElement.dataset.id;
+const dg=d.digest;boardDigest(d.board?dg:null);
+const names=Object.fromEntries(d.sessions.map(s=>[s.id,s.name]));const risk={low:'liest nur',mid:'ändert etwas',high:'riskant'};
+const asks=(d.approvals||[]).map(a=>a.kind==='question'||a.kind==='plan'?wants(a,names):`<div class="card ask" style="border-color:${a.risk==='high'?'#f87171':'#e3b341'}"><div class="row"><span class="name">${esc(a.name||names[a.session]||'Agent')} möchte</span><span class="st">${risk[a.risk]||a.risk}</span></div>
+<div class="msg" style="color:#d6dde6">${esc(a.what)}${a.detail?'<br><span class="muted">'+esc(a.detail)+'</span>':''}</div>
+<div class="btns" style="flex-wrap:wrap"><button data-ask="${a.id}" data-c="once">Ja, einmal</button><button data-ask="${a.id}" data-c="session">Diese Sitzung</button><button data-ask="${a.id}" data-c="room">Immer hier</button><button data-ask="${a.id}" data-c="no" style="color:#f87171;border-color:#f8717199;background:#f8717122">Nein</button></div></div>`).join('');
+const hq=last=d.hq||{people:[],questions:[]},need=(d.approvals||[]).length+hq.questions.length;document.title=(need?'('+need+') ':'')+'Robs AI Cockpit';talk(hq);
+const nums=(hq.numbers||[]).length?`<div class="nums">${[{label:need===1?'wartet auf dich':'warten auf dich',value:String(need),tone:need?'need':'done'},...hq.numbers].map(n=>`<div class="n ${esc(n.tone)}"><b>${esc(n.value)}</b><span>${esc(n.label)}</span>${n.sub?`<span>${esc(n.sub)}</span>`:''}</div>`).join('')}</div>`:'';
+const brief=(hq.brief||[]).length?`<div class="card away"><div class="row"><span class="name">Kurzbericht</span></div><ul>${hq.brief.map(dline).join('')}</ul></div>`:'';const KIND={report:'Bericht',wish:'Wunsch',info:'Meldung',result:'Ergebnis'};
+const news=(hq.news||[]).map(n=>`<div class="card"><div class="row"><span class="name">${esc(n.from)}</span><span class="msg">${KIND[n.kind]||'Nachricht'}</span></div><div class="msg" style="color:#d6dde6;white-space:pre-wrap">${esc(n.text)}</div>${n.kind==='result'?'<div class="msg">Übernehmen geht am Computer.</div>':`<div class="btns"><button data-n="${esc(n.id)}">Gelesen</button></div>`}</div>`).join('');const sel=hq.people.find(p=>p.name===who);
+const team=hq.people.length?`<div class="team" id="team">${hq.people.map(p=>`<button class="p ${p.name===who?'on':''}" data-p="${esc(p.name)}"><i class="${esc(p.ring)}"></i>${esc(p.name)}</button>`).join('')}</div>${sel?`<div class="card"><b>${esc(sel.name)}</b><div class="msg">${esc(sel.line)}</div></div>`:''}`:'';
+const qs=hq.questions.map(q=>`<div class="card need" style="border-color:#e3b341"><div class="row"><span class="name">${esc(q.from)} fragt</span></div><div class="msg" style="color:#d6dde6">${esc(q.text)}</div>
+${q.options.length?`<div class="btns" style="flex-wrap:wrap">${q.options.map(o=>`<button data-q="${esc(q.id)}" data-o="${esc(o)}">${esc(o)}</button>`).join('')}</div>`:''}
+<textarea data-id="q:${esc(q.id)}" placeholder="Eigene Antwort…" style="margin-top:8px">${esc(drafts['q:'+q.id]||'')}</textarea><div class="btns"><button data-q="${esc(q.id)}">Antworten</button></div></div>`).join('');
+const strip=$('team')?$('team').scrollLeft:0;
+const away=dg&&dg.lines.length?`<div class="card away"><div class="row"><span class="name">Seit du weg bist</span><span class="muted">seit ${hm(dg.since)}</span></div><ul>${dg.lines.map(dline).join('')}</ul></div>`:'';
+$('top').innerHTML=asks+qs+nums;
+$('rest').innerHTML=away+brief+news+team+(list.map(s=>`<div class="card ${s.status==='waiting-for-input'&&s.running?'wait':''} ${s.operator?'op':''}">
+<div class="row"><span class="name">${esc(s.name)}</span>${s.operator?'<span class="badge">Operator</span>':''}<span class="st ${s.status}">${label[s.status]||s.status}</span></div>
+${s.notice?`<div class="msg" style="color:#e3b341">${esc(s.notice)}</div>`:''}
+${s.lastMessage?`<div class="msg">${esc(s.lastMessage)}</div>`:''}
+${s.running?`<textarea data-id="${s.id}" placeholder="Antwort…">${esc(drafts[s.id]||'')}</textarea>
+<div class="btns"><button data-send="${s.id}">Senden</button><button data-go="${s.id}">weiter</button>${s.pending?'<span class="muted">wartet in der Warteschlange…</span>':''}</div>`:'<div class="muted">läuft nicht</div>'}</div>`).join('')||'<p class="muted">Keine Agenten.</p>');
+if($('team'))$('team').scrollLeft=strip;
+document.querySelectorAll('textarea').forEach(t=>{t.oninput=()=>drafts[t.dataset.id]=t.value;if(t.dataset.id===focused)t.focus()});
+document.querySelectorAll('[data-send]').forEach(b=>b.onclick=()=>send(b.dataset.send,drafts[b.dataset.send]||''));
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>send(b.dataset.go,'weiter'));
+}catch(e){$('t').textContent='keine Verbindung'}}
+load();let beat=0;
+// an answer is on its way: look more often
+setInterval(()=>{beat++;if(!dead&&(beat%3===0||(last.said||[]).some(x=>x.state==='sent'||x.state==='later'))&&(!document.activeElement||document.activeElement.tagName!=='TEXTAREA'))load()},1400);
+</script></body></html>

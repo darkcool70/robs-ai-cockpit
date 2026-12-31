@@ -285,6 +285,17 @@ pub fn run() {
                 app.state::<AppState>().remote.on_hq_answer(Arc::new(move |id: &str, answer: Option<&str>| {
                     let _ = h.emit("hq-phone-answer", serde_json::json!({ "id": id, "answer": answer }));
                 }));
+                // messages, photos and speech from the phone
+                let (h, stt, heard) = (app.handle().clone(), stt.clone(), db.clone());
+                app.state::<AppState>().remote.on_hq_input(
+                    Arc::new(move |kind: &str, v| {
+                        let _ = h.emit(if kind == "photo" { "hq-phone-photo" } else { "hq-phone-say" }, v);
+                    }),
+                    Arc::new(move |samples: &[f32]| {
+                        let loudest = samples.iter().fold(0f32, |m, x| m.max(x.abs()));
+                        stt.recognise(&commands::stt_config(&heard), samples, 16_000, loudest).map(|t| t.text).map_err(|e| e.to_string())
+                    }),
+                );
             }
             #[cfg(feature = "pro")]
             {

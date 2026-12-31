@@ -187,14 +187,14 @@ export function RemoteSettings({ settings, put }: { settings: Record<string, unk
       <p className="text-[11.5px] text-faint">
         {en ? (
           <>
-            A small page for your phone: see every agent, read its last answer, reply or send “weiter”{__PRO__ ? " — and the open board, live and read-only, with a line to the operator" : ""}. Only
-            answers devices in your own network and only with the secret key in the link. Plain HTTP — use it at home, not in public Wi-Fi. Windows may ask once whether to allow the connection.
+            A small page for your phone: see every agent, read its last answer, reply or send “weiter”{__PRO__ ? " — and the open board, live and read-only, with a line to the operator. Allow and answer with one tap, write or speak to a department, send a photo to the board" : ""}. Only
+            answers devices in your own network and only with the secret key in the link. Plain HTTP — use it at home, not in public Wi-Fi. On the road it works through a VPN into your home network (many routers have one). Windows may ask once whether to allow the connection.
             Keys expire: after the chosen lifetime the phone shows “Link abgelaufen” and you scan a new QR code.
           </>
         ) : (
           <>
-            Eine kleine Seite fürs Handy: jeden Agenten sehen, seine letzte Antwort lesen, antworten oder „weiter“ schicken{__PRO__ ? " – und das offene Board, live und nur lesend, mit einer Zeile an die Leitstelle" : ""}. Antwortet
-            nur Geräten im eigenen Netz und nur mit dem geheimen Schlüssel im Link. Einfaches HTTP – zu Hause nutzen, nicht im öffentlichen WLAN. Windows fragt vielleicht einmal, ob es die Verbindung erlauben soll.
+            Eine kleine Seite fürs Handy: jeden Agenten sehen, seine letzte Antwort lesen, antworten oder „weiter“ schicken{__PRO__ ? " – und das offene Board, live und nur lesend, mit einer Zeile an die Leitstelle. Freigeben und antworten mit einem Tipp, einer Abteilung schreiben oder sprechen, ein Foto aufs Board schicken" : ""}. Antwortet
+            nur Geräten im eigenen Netz und nur mit dem geheimen Schlüssel im Link. Einfaches HTTP – zu Hause nutzen, nicht im öffentlichen WLAN. Unterwegs geht es über ein VPN ins Heimnetz (viele Router können das). Windows fragt vielleicht einmal, ob es die Verbindung erlauben soll.
             Schlüssel laufen ab: Nach der gewählten Zeit zeigt das Handy „Link abgelaufen“, und du scannst einen neuen QR-Code.
           </>
         )}

@@ -5,6 +5,9 @@
 //! read agent status / last answers and queue text into running agent sessions — the same
 //! input queue the cockpit uses, so text is typed only when the CLI is ready.
 //!
+//! With Pro the owner can also write or speak to a department and send a photo for the open board;
+//! speech is turned into text on this computer and goes back to the phone before anything is sent.
+//!
 //! The board (Pro) can be shown too, read-only: the cockpit pushes a self-contained HTML snapshot
 //! of the open board (no scripts, pictures inline) and the phone page shows it in a sandboxed
 //! frame. Only peers from private / link-local / loopback addresses are answered.
@@ -160,21 +163,93 @@ pub struct PhoneNews {
     pub text: String,
 }
 
+/// Somebody you can write to from the phone: Jana, a department, a person.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PhoneParty {
+    pub id: String,
+    pub name: String,
+}
+
+/// One number of the small wall.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PhoneNumber {
+    pub label: String,
+    pub value: String,
+    #[serde(default)]
+    pub sub: String,
+    #[serde(default)]
+    pub tone: String,
+}
+
+/// Something you sent from the phone and what became of it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PhoneSaid {
+    pub id: String,
+    pub to: String,
+    pub text: String,
+    /// "sent", "later", "done" or "failed"
+    pub state: String,
+    #[serde(default)]
+    pub answer: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PhoneHq {
     pub people: Vec<PhonePerson>,
     pub questions: Vec<PhoneQuestion>,
     #[serde(default)]
     pub news: Vec<PhoneNews>,
+    #[serde(default)]
+    pub parties: Vec<PhoneParty>,
+    #[serde(default)]
+    pub brief: Vec<AwayLine>,
+    #[serde(default)]
+    pub numbers: Vec<PhoneNumber>,
+    #[serde(default)]
+    pub said: Vec<PhoneSaid>,
 }
 
 /// The item's id and the answer; no answer: „read“.
 type HqAnswer = Arc<dyn Fn(&str, Option<&str>) + Send + Sync>;
 
+/// What the phone sends in: "say" ({id, to, text}) or "photo" ({id, src, caption}).
+type HqInput = Arc<dyn Fn(&str, Value) + Send + Sync>;
+/// Speech (mono, 16 kHz) → text, on this computer.
+type Hear = Arc<dyn Fn(&[f32]) -> Result<String, String> + Send + Sync>;
+
 #[derive(Default)]
 struct HqShare {
     data: Mutex<Option<PhoneHq>>,
     answer: Mutex<Option<HqAnswer>>,
+    input: Mutex<Option<HqInput>>,
+    hear: Mutex<Option<Hear>>,
+    /// one recording at a time
+    hearing: Mutex<()>,
+}
+
+/// The longest message and caption from the phone.
+pub const MAX_SAY: usize = 4000;
+/// Two minutes of speech, 16 bit at 16 kHz.
+pub const MAX_VOICE: usize = 2 * 60 * 16_000 * 2;
+/// A photo as base64; the page makes it smaller before it sends it.
+pub const MAX_PHOTO: usize = 5 * 1024 * 1024;
+
+/// 16 bit little-endian samples → −1..1; an odd or empty body is none.
+pub fn pcm16(body: &[u8]) -> Option<Vec<f32>> {
+    if body.is_empty() || body.len() % 2 != 0 || body.len() > MAX_VOICE {
+        return None;
+    }
+    Some(body.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect())
+}
+
+/// A JPEG as base64, nothing else (it becomes a picture's address on the board).
+pub fn is_jpeg(data: &str) -> bool {
+    data.len() > 100 && data.len() <= MAX_PHOTO && data.starts_with("/9j/") && data.bytes().all(|c| c.is_ascii_alphanumeric() || b"+/=".contains(&c))
+}
+
+fn input_id() -> String {
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    format!("p{}-{}", crate::db::now_ms(), N.fetch_add(1, Ordering::Relaxed))
 }
 
 /// The longest answer a question takes from the phone.
@@ -197,6 +272,35 @@ impl HqShare {
         }
         cb(id, Some(answer));
         true
+    }
+
+    /// A message from the phone: only to somebody who is on the list right now.
+    fn say(&self, to: &str, text: &str) -> bool {
+        let text = text.trim();
+        if text.is_empty() || text.chars().count() > MAX_SAY || !self.data.lock().as_ref().is_some_and(|hq| hq.parties.iter().any(|p| p.id == to)) {
+            return false;
+        }
+        let Some(cb) = self.input.lock().clone() else { return false };
+        cb("say", json!({ "id": input_id(), "to": to, "text": text }));
+        true
+    }
+
+    /// A photo from the phone for the open board.
+    fn photo(&self, data: &str, caption: &str) -> bool {
+        if !is_jpeg(data) || caption.chars().count() > MAX_SAY || self.data.lock().is_none() {
+            return false;
+        }
+        let Some(cb) = self.input.lock().clone() else { return false };
+        cb("photo", json!({ "id": input_id(), "src": format!("data:image/jpeg;base64,{data}"), "caption": caption.trim() }));
+        true
+    }
+
+    /// Speech from the phone as text: it goes back to the phone, nothing is sent on yet.
+    fn hear(&self, body: &[u8]) -> Result<String, String> {
+        let samples = pcm16(body).ok_or("Die Aufnahme ist leer oder länger als zwei Minuten.")?;
+        let cb = self.hear.lock().clone().ok_or("Die Spracherkennung ist nicht bereit.")?;
+        let _one = self.hearing.try_lock().ok_or("Es wird gerade schon eine Aufnahme gelesen.")?;
+        cb(&samples)
     }
 
     /// „Gelesen“ on the phone: only something shared right now, and never a result (that is decided
@@ -399,6 +503,12 @@ impl Remote {
         *self.hq.answer.lock() = Some(f);
     }
 
+    /// Who takes messages and photos from the phone, and who turns its speech into text.
+    pub fn on_hq_input(&self, input: HqInput, hear: Hear) {
+        *self.hq.input.lock() = Some(input);
+        *self.hq.hear.lock() = Some(hear);
+    }
+
     /// The team and its questions for the phone page, cut to a sane size. Ignored while the remote
     /// is off; returns whether it was taken.
     pub fn share_hq(&self, hq: PhoneHq) -> bool {
@@ -427,7 +537,12 @@ impl Remote {
             .take(20)
             .map(|q| PhoneQuestion { id: q.id, from: cut(q.from, 60), text: cut(q.text, 2000), options: q.options.into_iter().take(6).map(|o| cut(o, 120)).collect() })
             .collect();
-        *self.hq.data.lock() = Some(PhoneHq { people, questions, news });
+        let word = |s: String| s.chars().filter(|c| c.is_ascii_lowercase()).take(12).collect::<String>();
+        let parties = hq.parties.into_iter().filter(|p| plain(&p.id)).take(60).map(|p| PhoneParty { id: p.id, name: cut(p.name, 60) }).collect();
+        let brief = hq.brief.into_iter().take(MAX_DIGEST_LINES).map(|l| AwayLine { kind: word(l.kind), text: cut(l.text, MAX_DIGEST_CHARS), anchor: None }).collect();
+        let numbers = hq.numbers.into_iter().take(12).map(|n| PhoneNumber { label: cut(n.label, 40), value: cut(n.value, 24), sub: cut(n.sub, 60), tone: word(n.tone) }).collect();
+        let said = hq.said.into_iter().filter(|x| plain(&x.id)).take(6).map(|x| PhoneSaid { id: x.id, to: cut(x.to, 60), text: cut(x.text, 400), state: word(x.state), answer: cut(x.answer, 3000) }).collect();
+        *self.hq.data.lock() = Some(PhoneHq { people, questions, news, parties, brief, numbers, said });
         true
     }
 
@@ -475,13 +590,24 @@ struct Request {
     body: Vec<u8>,
 }
 
-/// The most a request may be (line, headers and body): a peer that sends an endless line without
-/// a line break gets "bad request" instead of growing the cockpit's memory.
-const MAX_REQUEST: u64 = 64 * 1024 + 200_000;
+/// The most the request line and headers may be: a peer that sends an endless line without a line
+/// break gets "bad request" instead of growing the cockpit's memory.
+const MAX_HEAD: u64 = 64 * 1024;
+/// The most a body may be; speech and photos may be bigger, with the owner's key only.
+const MAX_BODY: usize = 200_000;
 
-fn read_request(stream: &mut TcpStream) -> Option<Request> {
+fn max_body(path: &str, owner: bool) -> usize {
+    match path {
+        "/api/voice" if owner => MAX_VOICE,
+        "/api/photo" if owner => MAX_PHOTO + 40_000,
+        _ => MAX_BODY,
+    }
+}
+
+/// `owner`: does this query carry the owner's valid key? Asked before the body is read.
+fn read_request(stream: &mut TcpStream, owner: impl Fn(&str) -> bool) -> Option<Request> {
     stream.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
-    let mut reader = BufReader::new(stream.try_clone().ok()?.take(MAX_REQUEST));
+    let mut reader = BufReader::new(stream.try_clone().ok()?.take(MAX_HEAD));
     let mut line = String::new();
     reader.read_line(&mut line).ok()?;
     let mut parts = line.split_whitespace();
@@ -499,12 +625,13 @@ fn read_request(stream: &mut TcpStream) -> Option<Request> {
             }
         }
     }
-    if len > 200_000 {
+    let (path, query) = target.split_once('?').map(|(p, q)| (p.to_string(), q.to_string())).unwrap_or((target, String::new()));
+    if len > max_body(&path, len > MAX_BODY && owner(&query)) {
         return None;
     }
     let mut body = vec![0; len];
+    reader.get_mut().set_limit(len as u64);
     reader.read_exact(&mut body).ok()?;
-    let (path, query) = target.split_once('?').map(|(p, q)| (p.to_string(), q.to_string())).unwrap_or((target, String::new()));
     Some(Request { method, path, query, body })
 }
 
@@ -531,7 +658,7 @@ const BOARD_CSP: &str = "Content-Security-Policy: default-src 'none'; img-src da
 const NO_BOARD: &str = r#"<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;background:#0d1117;color:#8b98a9;font:15px system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center;padding:16px}</style></head><body><p>Noch kein Board geteilt.<br>Öffne im Cockpit ein Board — es erscheint hier von selbst.</p></body></html>"#;
 
 /// The phone pages run their own inline script, talk only to this server and frame only the board.
-const PAGE_CSP: &str = "Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n";
+const PAGE_CSP: &str = "Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-src 'self'; img-src data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n";
 
 /// A calm page instead of the app when the link no longer opens it (no script, nothing about the keys).
 fn gone_page(expired: Option<Role>) -> String {
@@ -555,7 +682,8 @@ fn deny(stream: &mut TcpStream, req: &Request, expired: Option<Role>) -> std::io
 }
 
 fn handle(mut stream: TcpStream, db: &Db, runtimes: &Runtimes, keys: &Mutex<Access>, board: &Mutex<Option<SharedBoard>>, digest: &Mutex<Option<AwayDigest>>, hq: &HqShare) -> std::io::Result<()> {
-    let Some(req) = read_request(&mut stream) else { return respond(&mut stream, "400 Bad Request", "text/plain", b"bad request") };
+    let owner = |q: &str| matches!(authorize(&keys.lock(), param(q, "k").as_deref(), crate::db::now_ms() as u64), Auth::Ok(Role::Owner, _));
+    let Some(req) = read_request(&mut stream, owner) else { return respond(&mut stream, "400 Bad Request", "text/plain", b"bad request") };
     let auth = authorize(&keys.lock(), param(&req.query, "k").as_deref(), crate::db::now_ms() as u64);
     let (role, expires) = match auth {
         Auth::Ok(role, expires) => (role, expires),
@@ -611,6 +739,23 @@ fn handle(mut stream: TcpStream, db: &Db, runtimes: &Runtimes, keys: &Mutex<Acce
             let v: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
             let ok = hq.read(v["id"].as_str().unwrap_or(""));
             respond(&mut stream, "200 OK", "application/json", json!({ "ok": ok }).to_string().as_bytes())
+        }
+        ("POST", "/api/say") => {
+            let v: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+            let ok = hq.say(v["to"].as_str().unwrap_or(""), v["text"].as_str().unwrap_or(""));
+            respond(&mut stream, "200 OK", "application/json", json!({ "ok": ok }).to_string().as_bytes())
+        }
+        ("POST", "/api/photo") => {
+            let v: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+            let ok = hq.photo(v["data"].as_str().unwrap_or(""), v["caption"].as_str().unwrap_or(""));
+            respond(&mut stream, "200 OK", "application/json", json!({ "ok": ok }).to_string().as_bytes())
+        }
+        ("POST", "/api/voice") => {
+            let body = match hq.hear(&req.body) {
+                Ok(text) => json!({ "ok": true, "text": text }),
+                Err(e) => json!({ "ok": false, "error": e }),
+            };
+            respond(&mut stream, "200 OK", "application/json", body.to_string().as_bytes())
         }
         ("POST", "/api/decide") => {
             let v: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
@@ -681,120 +826,7 @@ fn state_json(db: &Db, runtimes: &Runtimes, shared: Option<&SharedBoard>, digest
     json!({ "sessions": list, "now": crate::db::now_ms(), "board": board, "digest": digest })
 }
 
-const PAGE: &str = r##"<!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Robs AI Cockpit</title>
-<style>
-:root{color-scheme:dark}body{margin:0;background:#0d1014;color:#d6dde6;font:15px system-ui,sans-serif}
-header{position:sticky;top:0;background:#11151a;border-bottom:1px solid #222932;padding:12px 16px;display:flex;align-items:center;gap:10px}
-.logo{width:26px;height:26px;border-radius:50%;background:#000;color:#22d66e;font-weight:700;display:grid;place-items:center}
-main{padding:12px;display:grid;gap:12px;max-width:720px;margin:auto}
-.card{background:#11151a;border:1px solid #222932;border-radius:10px;padding:12px}
-.card.wait{border-color:#56c08780}.row{display:flex;align-items:center;gap:8px}.name{font-weight:600;flex:1}
-.st{font-size:12px;padding:2px 8px;border-radius:99px;background:#1c222a;color:#8a95a3}
-.st.waiting-for-input{background:#56c08722;color:#56c087}.st.working{background:#6ea8fe22;color:#6ea8fe}.st.rate-limited{background:#e3b34122;color:#e3b341}
-.msg{white-space:pre-wrap;color:#b5bfcc;font-size:13.5px;margin:8px 0;max-height:220px;overflow:auto}
-textarea{width:100%;box-sizing:border-box;background:#0b0e12;color:#d6dde6;border:1px solid #2d3540;border-radius:8px;padding:8px;font:inherit;min-height:44px}
-button{background:#6ea8fe26;color:#6ea8fe;border:1px solid #6ea8fe99;border-radius:8px;padding:8px 12px;font:inherit}
-.btns{display:flex;gap:8px;margin-top:6px}.muted{color:#5d6773;font-size:12px}
-.tabs{display:flex;gap:4px;margin-left:auto}.tab{padding:5px 12px;border-radius:99px;border-color:transparent;background:none;color:#8a95a3;font-size:13px}.tab.on{background:#6ea8fe22;color:#6ea8fe;border-color:#6ea8fe55}
-.card.op{border-color:#38bdf866}.badge{font-size:11px;color:#38bdf8;border:1px solid #38bdf855;border-radius:99px;padding:1px 7px}
-#board{display:none;flex-direction:column;height:calc(100dvh - 51px)}#board.bar{height:calc(100dvh - 118px)}#board iframe{display:block;flex:1;min-height:0;width:100%;border:0;background:#0d1117}
-.away{border-color:#38bdf855;background:#0f1622}.away ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:5px}.away li{display:flex;gap:8px;align-items:baseline;font-size:14px;color:#c9d3df}
-.away li.go{cursor:pointer}.arr{margin-left:auto;color:#38bdf8;padding-left:6px}
-.bdg{flex:none;max-height:30vh;overflow:auto;padding:8px 12px;border-bottom:1px solid #38bdf833}.bdg ul{margin-top:4px;gap:3px}.bdg li{font-size:13px}.bdg .name{font-size:13px}
-.x{background:none;border:0;color:#8a95a3;padding:0 4px;font-size:18px;line-height:1}
-.gone{display:grid;place-items:center;min-height:90vh;text-align:center;padding:16px}.gone p{margin:6px auto;max-width:34ch}
-.dot{flex:none;width:7px;height:7px;border-radius:50%;background:#38bdf8;transform:translateY(-1px)}.dot.error{background:#f87171}.dot.need,.dot.choice,.dot.red{background:#e3b341}.dot.crew,.dot.done{background:#56c087}.dot.working,.dot.quiet{background:#5d6773}
-.team{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}.p{flex:none;padding:7px 12px;border-radius:99px;border:1px solid #222932;background:#11151a;color:#d6dde6;min-height:40px}.p i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#5d6773;margin-right:7px}.p.on{border-color:#6ea8fe}.p .working,.p .thinking,.p .starting{background:#6ea8fe}.p .waiting{background:#e3b341}.p .done{background:#56c087}.p .error{background:#f87171}
-.opbar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;align-items:flex-end;padding:8px 10px;background:#11151a;border-top:1px solid #222932}.opbar textarea{flex:1;min-height:44px;max-height:120px}
-</style></head><body>
-<header><div class="logo">R</div><b>Cockpit</b><span class="muted" id="t"></span><nav class="tabs" id="tabs" hidden><button class="tab on" data-tab="list">Agenten</button><button class="tab" data-tab="board">Board</button></nav></header>
-<main id="list"><p class="muted">Lade…</p></main>
-<section id="board"><div class="bdg away" id="bdg" hidden></div><iframe id="frame" title="Board (nur lesen)" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
-<div class="opbar" id="opbar" hidden><textarea id="opmsg" data-id="op" placeholder="Nachricht an den Operator…"></textarea><button id="opsend">Senden</button></div></section>
-<script>
-const k=new URLSearchParams(location.search).get('k');const drafts={};
-const esc=s=>(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const label={"waiting-for-input":"wartet auf dich","working":"arbeitet","rate-limited":"Limit","idle":"bereit","stopped":"gestoppt","failed":"Fehler","error":"Fehler","starting":"startet"};
-let who='';let tab='list',boardTs=0,opId=null,goA=null,dgHide='',dead=false;const $=id=>document.getElementById(id);
-const hm=t=>new Date(t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-function gone(exp){dead=true;document.body.innerHTML=`<div class="gone"><div><div class="logo" style="margin:0 auto 14px">R</div><p><b>${exp?'Link abgelaufen – scanne den QR-Code neu':'Dieser Link gilt nicht (mehr) – scanne den QR-Code neu'}</b></p><p class="muted">Im Cockpit: Einstellungen → Phone remote → QR code.</p></div></div>`}
-async function denied(r){if(r.status!==401)return false;const e=await r.json().catch(()=>({}));gone(e.error==='expired');return true}
-async function send(id,text){if(!text.trim())return;const r=await fetch('/api/send?k='+k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,text})});
-if(await denied(r))return;if(!r.ok){alert((await r.json()).error||'Fehler')}else{drafts[id]='';load()}}
-function show(t){tab=t;$('list').style.display=t==='list'?'':'none';$('board').style.display=t==='board'?'flex':'none';
-document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));if(t==='board')loadBoard()}
-function jump(a){try{const el=$('frame').contentDocument.getElementById(a);if(!el)return false;for(let p=el;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
-el.scrollIntoView({block:'start'});el.style.outline='2px solid #38bdf8';el.style.outlineOffset='3px';setTimeout(()=>{el.style.outline=''},2600);return true}catch(e){return false}}
-function goTo(a){if(!a||!boardTs)return;goA=a;if(tab!=='board')show('board');else loadBoard()}
-function loadBoard(){const f=$('frame');if(f.dataset.ts===String(boardTs)){if(goA){let d=null;try{d=f.contentDocument}catch(e){}if(d&&d.readyState==='complete'&&d.URL!=='about:blank'){jump(goA);goA=null}}return}
-let y=0;try{y=f.contentWindow.scrollY||0}catch(e){}
-f.onload=()=>{const a=goA;goA=null;if(a&&jump(a))return;try{f.contentWindow.scrollTo(0,y)}catch(e){}};f.dataset.ts=String(boardTs);f.src='/board?k='+k+'&t='+boardTs}
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>show(b.dataset.tab));
-document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-ask]');if(!b)return;b.disabled=true;
-const r=await fetch('/api/decide?k='+k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:Number(b.dataset.ask),choice:b.dataset.c})});if(await denied(r))return;load()});
-const picks={},pk=(id,i)=>picks[id+':'+i]||(picks[id+':'+i]=[]);let held={};
-function wants(a,names){held[a.id]=a;const nm=esc(a.name||names[a.session]||'Agent'),ta=(i,ph)=>`<textarea data-id="a:${a.id}:${i}" placeholder="${ph}" style="margin-top:8px">${esc(drafts['a:'+a.id+':'+i]||'')}</textarea>`;
-if(a.kind==='plan')return `<div class="card ask" style="border-color:#38bdf8"><div class="row"><span class="name">${nm} hat einen Plan</span></div><div class="msg" style="color:#d6dde6;white-space:pre-wrap;max-height:50vh;overflow:auto">${esc(a.plan||a.what)}</div>${ta(0,'Was soll anders werden?')}
-<div class="btns" style="flex-wrap:wrap"><button data-ask="${a.id}" data-c="once">Los</button><button data-w="${a.id}">Ändern</button><button data-ask="${a.id}" data-c="no" style="color:#f87171;border-color:#f8717199;background:#f8717122">Nein</button></div></div>`;
-return `<div class="card ask" style="border-color:#38bdf8"><div class="row"><span class="name">${nm} fragt</span></div>${a.questions.map((q,i)=>`<div class="msg" style="color:#d6dde6;margin-top:8px">${esc(q.question)}</div>
-<div class="btns" style="flex-wrap:wrap">${q.options.map((o,j)=>`<button data-o="${a.id}:${i}:${j}"${pk(a.id,i).includes(o.label)?' style="background:#38bdf844;border-color:#38bdf8"':''}>${esc(o.label)}${o.description?'<br><span class="muted">'+esc(o.description)+'</span>':''}</button>`).join('')}</div>${ta(i,'Eigene Antwort…')}`).join('')}
-<div class="btns" style="flex-wrap:wrap"><button data-w="${a.id}">Antworten</button><button data-ask="${a.id}" data-c="no">Entscheide selbst</button></div></div>`}
-async function reply(id,body){const r=await fetch('/api/decide?k='+k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,...body})});if(await denied(r))return;
-const d=await r.json().catch(()=>({}));if(!d.ok)alert('Diese Frage ist schon beantwortet.');if(document.activeElement)document.activeElement.blur();load()}
-document.addEventListener('click',e=>{if(!e.target.closest)return;const o=e.target.closest('[data-o]');if(o){const [id,i,j]=o.dataset.o.split(':').map(Number),a=held[id],q=a&&a.questions[i];if(!q)return;const l=q.options[j].label,p=pk(id,i);
-if(!q.multi&&a.questions.length===1)return void reply(id,{answers:{[q.question]:l}});
-if(q.multi)p.includes(l)?p.splice(p.indexOf(l),1):p.push(l);else picks[id+':'+i]=[l];load();return}
-const w=e.target.closest('[data-w]');if(!w)return;const id=Number(w.dataset.w),a=held[id];if(!a)return;const own=i=>(drafts['a:'+id+':'+i]||'').trim();
-if(a.kind==='plan')return own(0)?void reply(id,{change:own(0)}):alert('Schreib dazu, was anders werden soll.');
-const answers={};for(const [i,q] of a.questions.entries()){const t=q.multi?q.options.map(x=>x.label).filter(l=>pk(id,i).includes(l)).concat(own(i)||[]).join(', '):own(i)||pk(id,i)[0]||'';if(!t)return alert('Noch offen: '+q.question);answers[q.question]=t}
-reply(id,{answers})});
-async function answer(id,text){if(!text.trim())return load();const r=await fetch('/api/hq-answer?k='+k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,answer:text})});if(await denied(r))return;
-const d=await r.json().catch(()=>({}));if(!d.ok)alert('Diese Frage ist schon beantwortet.');delete drafts['q:'+id];if(document.activeElement)document.activeElement.blur();load()}
-document.addEventListener('click',e=>{if(!e.target.closest)return;const p=e.target.closest('[data-p]');if(p){who=who===p.dataset.p?'':p.dataset.p;load();return}
-const n=e.target.closest('[data-n]');if(n){n.disabled=true;fetch('/api/hq-read?k='+k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:n.dataset.n})}).then(async r=>{if(!await denied(r))load()}).catch(()=>{n.disabled=false});return}
-const o=e.target.closest('[data-q]');if(!o)return;o.disabled=true;answer(o.dataset.q,o.dataset.o!==undefined?o.dataset.o:(drafts['q:'+o.dataset.q]||''))});
-document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-a]');if(t)goTo(t.dataset.a)});
-$('opsend').onclick=()=>{const t=$('opmsg');if(opId&&t.value.trim())send(opId,t.value).then(()=>{t.value='';t.blur()})};
-const dline=l=>`<li${l.anchor?` class="go" data-a="${esc(l.anchor)}"`:''}><span class="dot ${esc(l.kind)}"></span><span>${esc(l.text)}</span>${l.anchor?'<span class="arr">›</span>':''}</li>`;
-function boardDigest(dg){const b=$('bdg'),lines=dg&&dg.lines.length?dg.lines:[],sig=lines.length?dg.since+'|'+lines.map(l=>l.text+(l.anchor||'')).join('|'):'';
-b.hidden=!sig||sig===dgHide;if(b.hidden||b.dataset.sig===sig)return;b.dataset.sig=sig;
-b.innerHTML=`<div class="row"><span class="name">Seit du weg bist</span><span class="muted">seit ${hm(dg.since)}</span><button class="x" id="bdgx" aria-label="Ausblenden">×</button></div><ul>${lines.map(dline).join('')}</ul>`;
-$('bdgx').onclick=()=>{dgHide=sig;b.hidden=true}}
-async function load(){try{const r=await fetch('/api/state?k='+k);if(await denied(r))return;if(!r.ok)throw 0;const d=await r.json();
-$('t').textContent=hm(Date.now())+(d.expires&&d.expires-d.now<2*3600e3?' · Link bis '+hm(d.expires):'');
-boardTs=d.board?d.board.ts:0;$('tabs').hidden=!d.board;if(!d.board&&tab==='board')show('list');
-const op=d.sessions.find(s=>s.operator&&s.running);opId=op?op.id:null;$('opbar').hidden=!opId;$('board').classList.toggle('bar',!!opId);
-if(op)$('opmsg').placeholder='Nachricht an '+op.name+'…';if(tab==='board')loadBoard();
-const list=d.sessions.sort((a,b)=>b.operator-a.operator||(b.status==='waiting-for-input')-(a.status==='waiting-for-input')||b.running-a.running);
-const focused=document.activeElement&&document.activeElement.dataset.id;
-const dg=d.digest;boardDigest(d.board?dg:null);
-const names=Object.fromEntries(d.sessions.map(s=>[s.id,s.name]));const risk={low:'liest nur',mid:'ändert etwas',high:'riskant'};
-const asks=(d.approvals||[]).map(a=>a.kind==='question'||a.kind==='plan'?wants(a,names):`<div class="card ask" style="border-color:${a.risk==='high'?'#f87171':'#e3b341'}"><div class="row"><span class="name">${esc(a.name||names[a.session]||'Agent')} möchte</span><span class="st">${risk[a.risk]||a.risk}</span></div>
-<div class="msg" style="color:#d6dde6">${esc(a.what)}${a.detail?'<br><span class="muted">'+esc(a.detail)+'</span>':''}</div>
-<div class="btns" style="flex-wrap:wrap"><button data-ask="${a.id}" data-c="once">Ja, einmal</button><button data-ask="${a.id}" data-c="session">Diese Sitzung</button><button data-ask="${a.id}" data-c="room">Immer hier</button><button data-ask="${a.id}" data-c="no" style="color:#f87171;border-color:#f8717199;background:#f8717122">Nein</button></div></div>`).join('');
-const hq=d.hq||{people:[],questions:[]};const KIND={report:'Bericht',wish:'Wunsch',info:'Meldung',result:'Ergebnis'};
-const news=(hq.news||[]).map(n=>`<div class="card"><div class="row"><span class="name">${esc(n.from)}</span><span class="msg">${KIND[n.kind]||'Nachricht'}</span></div><div class="msg" style="color:#d6dde6;white-space:pre-wrap">${esc(n.text)}</div>${n.kind==='result'?'<div class="msg">Übernehmen geht am Computer.</div>':`<div class="btns"><button data-n="${esc(n.id)}">Gelesen</button></div>`}</div>`).join('');const sel=hq.people.find(p=>p.name===who);
-const team=hq.people.length?`<div class="team" id="team">${hq.people.map(p=>`<button class="p ${p.name===who?'on':''}" data-p="${esc(p.name)}"><i class="${esc(p.ring)}"></i>${esc(p.name)}</button>`).join('')}</div>${sel?`<div class="card"><b>${esc(sel.name)}</b><div class="msg">${esc(sel.line)}</div></div>`:''}`:'';
-const qs=hq.questions.map(q=>`<div class="card" style="border-color:#e3b341"><div class="row"><span class="name">${esc(q.from)} fragt</span></div><div class="msg" style="color:#d6dde6">${esc(q.text)}</div>
-${q.options.length?`<div class="btns" style="flex-wrap:wrap">${q.options.map(o=>`<button data-q="${esc(q.id)}" data-o="${esc(o)}">${esc(o)}</button>`).join('')}</div>`:''}
-<textarea data-id="q:${esc(q.id)}" placeholder="Eigene Antwort…" style="margin-top:8px">${esc(drafts['q:'+q.id]||'')}</textarea><div class="btns"><button data-q="${esc(q.id)}">Antworten</button></div></div>`).join('');
-const strip=$('team')?$('team').scrollLeft:0;
-const away=dg&&dg.lines.length?`<div class="card away"><div class="row"><span class="name">Seit du weg bist</span><span class="muted">seit ${hm(dg.since)}</span></div><ul>${dg.lines.map(dline).join('')}</ul></div>`:'';
-$('list').innerHTML=team+asks+qs+news+away+(list.map(s=>`<div class="card ${s.status==='waiting-for-input'&&s.running?'wait':''} ${s.operator?'op':''}">
-<div class="row"><span class="name">${esc(s.name)}</span>${s.operator?'<span class="badge">Operator</span>':''}<span class="st ${s.status}">${label[s.status]||s.status}</span></div>
-${s.notice?`<div class="msg" style="color:#e3b341">${esc(s.notice)}</div>`:''}
-${s.lastMessage?`<div class="msg">${esc(s.lastMessage)}</div>`:''}
-${s.running?`<textarea data-id="${s.id}" placeholder="Antwort…">${esc(drafts[s.id]||'')}</textarea>
-<div class="btns"><button data-send="${s.id}">Senden</button><button data-go="${s.id}">weiter</button>${s.pending?'<span class="muted">wartet in der Warteschlange…</span>':''}</div>`:'<div class="muted">läuft nicht</div>'}</div>`).join('')||'<p class="muted">Keine Agenten.</p>');
-if($('team'))$('team').scrollLeft=strip;
-document.querySelectorAll('textarea').forEach(t=>{t.oninput=()=>drafts[t.dataset.id]=t.value;if(t.dataset.id===focused)t.focus()});
-document.querySelectorAll('[data-send]').forEach(b=>b.onclick=()=>send(b.dataset.send,drafts[b.dataset.send]||''));
-document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>send(b.dataset.go,'weiter'));
-}catch(e){$('t').textContent='keine Verbindung'}}
-load();setInterval(()=>{if(!dead&&(!document.activeElement||document.activeElement.tagName!=='TEXTAREA'))load()},4000);
-</script></body></html>"##;
+const PAGE: &str = include_str!("phone.html");
 
 /// The page for the view-only key: the board (with the operator's answer in it), nothing to send.
 const VIEW_PAGE: &str = r##"<!doctype html>
@@ -931,6 +963,9 @@ mod tests {
                 PhoneNews { id: "n-1".into(), from: "Lea".into(), kind: "report".into(), text: "Alles grün".into() },
                 PhoneNews { id: "n-2".into(), from: "Kai".into(), kind: "result".into(), text: "Fertig".into() },
             ],
+            parties: vec![PhoneParty { id: "assistant:a1".into(), name: "Jana".into() }],
+            numbers: vec![PhoneNumber { label: "Umsatz".into(), value: "31 k€".into(), ..Default::default() }],
+            ..Default::default()
         };
         assert!(!r.share_hq(hq()), "off: ignored");
         let got: Arc<Mutex<Vec<(String, String)>>> = Default::default();
@@ -1121,11 +1156,44 @@ mod tests {
         s.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
         // more than any request may be, no line break, and the connection stays open
         let t = std::time::Instant::now();
-        s.write_all(&vec![b'A'; MAX_REQUEST as usize + 4096]).unwrap();
+        s.write_all(&vec![b'A'; MAX_HEAD as usize + 4096]).unwrap();
         let mut out = String::new();
         let _ = s.read_to_string(&mut out);
         assert!(out.starts_with("HTTP/1.1 400"), "{out}");
         assert!(t.elapsed() < Duration::from_secs(5), "answered at once, not after the read timeout: {:?}", t.elapsed());
+        r.stop();
+    }
+
+    #[test]
+    fn messages_photos_and_speech_come_from_the_owner_only() {
+        let db = Arc::new(Db::new(crate::db::open_in_memory().unwrap()));
+        let r = Remote::default();
+        let got: Arc<Mutex<Vec<(String, Value)>>> = Default::default();
+        let sink = got.clone();
+        r.on_hq_input(Arc::new(move |k: &str, v| sink.lock().push((k.into(), v))), Arc::new(|s: &[f32]| Ok(format!("{} Werte", s.len()))));
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let (own, view) = ("s".repeat(32), "z".repeat(32));
+        r.start(db, Default::default(), port, own.clone(), 0, Some((view.clone(), 0))).unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        let post = |k: &str, path: &str, body: &str| request(port, &format!("POST /api/{path}?k={k} HTTP/1.1\r\nContent-Length: {}\r\n\r\n{body}", body.len()));
+        let say = r#"{"to":"assistant:a1","text":" Wie weit? "}"#;
+        assert!(post(&own, "say", say).contains("\"ok\":false"), "nobody is shared yet");
+        r.share_hq(PhoneHq { parties: vec![PhoneParty { id: "assistant:a1".into(), name: "Jana".into() }], ..Default::default() });
+        assert!(post(&view, "say", say).starts_with("HTTP/1.1 403"));
+        assert!(post(&own, "say", r#"{"to":"assistant:b2","text":"x"}"#).contains("\"ok\":false"), "only who is on the list");
+        assert!(post(&own, "say", say).contains("\"ok\":true"));
+        // a photo bigger than an ordinary request: the owner may, a colleague and a stranger may not
+        let photo = format!(r#"{{"data":"/9j/{}","caption":"Tafel"}}"#, "A".repeat(400_000));
+        assert!(post(&own, "photo", &photo).contains("\"ok\":true"));
+        assert!(post(&view, "photo", &photo).starts_with("HTTP/1.1 400"));
+        assert!(post(&"n".repeat(32), "photo", &photo).starts_with("HTTP/1.1 400"));
+        assert!(post(&own, "photo", r#"{"data":"javascript:alert(1)"}"#).contains("\"ok\":false"));
+        assert!(post(&own, "voice", "abcdef").contains("3 Werte"));
+        assert!(post(&own, "voice", "abc").contains("\"ok\":false"), "half a sample");
+        assert!(post(&view, "voice", "abcd").starts_with("HTTP/1.1 403"));
+        let got = got.lock();
+        assert_eq!(got.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["say", "photo"]);
+        assert!(got[0].1["text"] == "Wie weit?" && got[1].1["src"].as_str().unwrap().starts_with("data:image/jpeg;base64,/9j/") && got[0].1["id"] != got[1].1["id"]);
         r.stop();
     }
 

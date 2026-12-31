@@ -154,6 +154,9 @@ All notable changes to this project are documented here. The format follows
   cards to select them, draw from card to card to connect them, strike a card out to discard it; every step can be
   taken back or kept as a plain line. Handwriting becomes text on request, read by Windows on your computer. The
   eraser end removes strokes. Two fingers zoom, flicked sideways they change the lens.
+- **The phone as a second eye (Pro):** what waits for you is on top, allowed or answered with one tap; below it a short report and
+  a small wall of numbers. Write or speak to a department or a person and read the answer there; speech becomes text on your
+  computer. A photo becomes a card on the open board. On the road it works through a VPN into your home network.
 
 ### Fixed
 - Agents reading the board now see the numbers of its charts and tables, not just their titles; a table drawn as a chart
