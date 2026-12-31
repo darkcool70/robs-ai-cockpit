@@ -20,6 +20,22 @@ const PALETTE: Record<Phase, { a: string; b: string; label: string; de: string }
   thinking: { a: "#a78bfa", b: "#38bdf8", label: "Thinking", de: "Denkt nach" },
 };
 
+/** You point at something behind the panel: it lets the pointer through and turns nearly transparent (its buttons stay). */
+function useAside(ref: { current: HTMLDivElement | null }): boolean {
+  const [aside, setAside] = useState(false);
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const r = ref.current?.getBoundingClientRect();
+      const near = (x0: number, x1: number, y0: number, y1: number) => e.clientX >= x0 && e.clientX <= x1 && e.clientY >= y0 && e.clientY <= y1;
+      const mid = r ? (r.left + r.right) / 2 : 0;
+      setAside(!!r && (near(r.left, r.right, r.top, r.bottom - 60) || near(mid - 75, mid + 75, r.top - 75, r.top)));
+    };
+    window.addEventListener("pointermove", move);
+    return () => window.removeEventListener("pointermove", move);
+  }, [ref]);
+  return aside;
+}
+
 /** Level of the voice that is speaking, sampled every animation frame while it speaks. */
 function useOutputLevel(active: boolean): number {
   const [level, setLevel] = useState(0);
@@ -52,11 +68,14 @@ export function VoiceIndicator() {
   const v = useApp((s) => s.voice);
   const speaking = useApp((s) => s.speaking);
   const talk = useApp((s) => s.talkSession);
+  const talkName = useApp((s) => s.talkName);
   const sessions = useApp((s) => s.sessions);
   const assistants = useApp((s) => s.assistants);
   const picking = useApp((s) => s.settings.voicePickWhileRecording !== false);
   useApp((s) => s.panes); // re-read the pane numbers while recording
   const wakeHeard = useWake((s) => s.heard);
+  const panel = useRef<HTMLDivElement>(null);
+  const aside = useAside(panel);
   const history = useRef<number[]>(Array(BARS).fill(0));
   const { en, t } = useT();
 
@@ -95,8 +114,10 @@ export function VoiceIndicator() {
 
   const targetId = phase === "speaking" ? speaking?.sessionId ?? null : v.target;
   const isField = targetId === FIELD_TARGET;
-  const name = isField ? t("Textfeld", "text field") : phase === "speaking" ? speaking?.name : targetId ? sessions[targetId]?.name : null;
-  const assistant = targetId && !isField ? assistantOf(assistants, targetId) : null;
+  const name = isField ? t("Textfeld", "text field") : phase === "speaking" ? (talkName && speaking?.sessionId === talk ? talkName : speaking?.name) : talk && talk === targetId && talkName ? talkName : targetId ? sessions[targetId]?.name : null;
+  const lead = targetId && !isField ? assistantOf(assistants, targetId) : null;
+  // a department has the floor while the conversation still hangs on Jana: not her face
+  const assistant = talk && talkName && lead?.power === "operator" && phase !== "speaking" ? null : lead;
   const choices = phase === "listening" && picking && !isField && !talk ? voiceChoices() : [];
   const c = PALETTE[phase];
   const talking = !!talk && (talk === targetId || phase === "speaking");
@@ -116,7 +137,7 @@ export function VoiceIndicator() {
               {a ? <AssistantAvatar avatar={a.avatar} color={a.color} mood="thinking" size={32} /> : <Mic size={16} className="text-white/90" />}
             </div>
           </div>
-          <span className="max-w-[160px] truncate text-[12.5px] font-semibold text-white">{who?.name ?? t("Assistentin", "Assistant")}</span>
+          <span className="max-w-[160px] truncate text-[12.5px] font-semibold text-white">{talkName ?? who?.name ?? t("Assistentin", "Assistant")}</span>
           <span className="typing-dots text-violet-300"><i /><i /><i /></span>
           <span className="max-w-[260px] truncate text-[11.5px] text-white/55">{who?.runtime?.currentActivity ?? t("denkt nach …", "thinking…")}</span>
           <MuteButton />
@@ -166,7 +187,8 @@ export function VoiceIndicator() {
   return (
     <div className="pointer-events-none fixed bottom-[13vh] left-1/2 z-[70] flex w-[min(560px,92vw)] -translate-x-1/2 flex-col items-center">
       <div
-        className="voice-panel pointer-events-auto relative w-full rounded-[28px] px-6 pt-[86px] pb-4 text-center"
+        ref={panel}
+        className={cx("voice-panel relative w-full rounded-[28px] px-6 pt-[86px] pb-4 text-center transition-opacity duration-200 [&_button]:pointer-events-auto", aside && "opacity-15!")}
         style={{ "--va": c.a, "--vb": c.b } as CSSProperties}
       >
         {/* Orb */}

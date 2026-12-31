@@ -24,6 +24,8 @@ export function wakeWords(): string[] {
   const custom = typeof st.settings.voiceWakeWords === "string" ? st.settings.voiceWakeWords.split(",").map((w) => w.trim()).filter(Boolean) : [];
   const operator = st.assistants.find((a) => a.power === "operator")?.name;
   const words = [...custom, ...(operator ? [operator] : [])];
+  const more = voiceHooks.wakeNames?.() ?? [];
+  if (more.length) return [...new Set([...(words.length ? words : ["Computer"]), ...more])];
   return [...new Set(words.length ? words : ["Computer"])];
 }
 
@@ -60,7 +62,7 @@ async function target(): Promise<string | null> {
   return st.panes[st.focused] ?? null;
 }
 
-async function onWake(command: string) {
+async function onWake(command: string, called: string) {
   let text = command.trim();
   // „Atlas, sei still“ / „Atlas, sprich wieder“: how much it talks, before anything else
   const speech = text && useApp.getState().settings.voiceCommands !== false ? spokenSpeechControl(text) : null;
@@ -73,6 +75,11 @@ async function onWake(command: string) {
   if (control) {
     logVoice({ heard: text, to: "Cockpit", what: "wake word · command" });
     await runControl(control);
+    return;
+  }
+  // „Marketing, wie steht's?“ after the name, or a department's own name woke it (plan SF.6)
+  if (useApp.getState().settings.voiceCommands !== false && voiceHooks.wakeFor?.(text, called)) {
+    logVoice({ heard: text || called, to: called || "Cockpit", what: "wake word" });
     return;
   }
   // „Jana, danke, das war's“: nothing to do — and an open conversation ends
@@ -112,9 +119,9 @@ export async function initWake() {
     playSfx("start");
     useWake.setState({ heard: Date.now() });
   });
-  await listen<{ command: string }>("wake", (e) => {
+  await listen<{ command: string; name?: string }>("wake", (e) => {
     useWake.setState({ heard: 0 });
-    void onWake(e.payload.command ?? "");
+    void onWake(e.payload.command ?? "", e.payload.name ?? "");
   });
   // Pause while the cockpit itself records or speaks (it would hear its own name) — but not just because
   // a conversation is open: while it thinks or waits for results the microphone is closed, and its

@@ -33,6 +33,14 @@ export interface VoiceHooks {
    * presenting). Returns true when it was handled; `then` listens again in a conversation.
    */
   spokenCommand?: (text: string, then?: () => void) => boolean;
+  /** A sentence nothing else took: true when it goes to somebody else than the session you talk to (a department has the floor). */
+  floor?: (text: string, then?: () => void) => boolean;
+  /** After the wake word: true when the sentence is for somebody named in it („Marketing, wie steht's?“). `called`: the name that woke it. */
+  wakeFor?: (text: string, called: string) => boolean;
+  /** More names to wake up to (the departments, when switched on). */
+  wakeNames?: () => string[];
+  /** The voice of a session's person, when it has none of its own (each department has one). */
+  voiceFor?: (sessionId: string) => { voice: string; pitch: number } | null;
   /** How long a conversation waits for you to start speaking (ms), when something else than the default fits. */
   listenTimeoutMs?: (sessionId: string) => number | null;
   /** You said nothing in a conversation: true when that was handled (e.g. the next slide); `listen` opens the mic again. */

@@ -134,6 +134,8 @@ interface State {
   speaking: { sessionId: string | null; name: string } | null;
   /** Voice conversation: answers of this session are read aloud, then the mic opens again. */
   talkSession: string | null;
+  /** Whom you talk to, when it is not just that session („Marketing“). */
+  talkName: string | null;
   hotkeyFor: string | null;
   /** Latest activity per session (newest last), fed live by the backend. */
   activity: Record<string, Activity[]>;
@@ -370,6 +372,7 @@ export const useApp = create<State>((set, get) => ({
   voice: { state: "idle", target: null, level: 0 },
   speaking: null,
   talkSession: null,
+  talkName: null,
   hotkeyFor: null,
   activity: {},
   filesVersion: 0,

@@ -145,6 +145,11 @@ All notable changes to this project are documented here. The format follows
 - **Sound at the edge (Pro):** calm tones for done, waiting for you and something off, and a soft pulse for how it is all going. At most
   one sound a minute, its own instrument for each department, volume and quiet hours. Off until you turn it on (Voice tab).
 - Bubble charts (Pro): a scatter chart's points may have a size.
+- **Talk to the departments (Pro):** in a conversation a name is enough: “Marketing, how's it going?”. The state comes at once and
+  without a model, an open question is read out and answered with a word, everything else goes to the lead. Each department has a
+  voice of its own. “Connect this with that” takes both cards you point at along.
+- **Interrupting by word:** only words stop an answer. After a cough, a film or its own echo it goes on with the sentence it was in,
+  and what was queued behind it is no longer lost. The listening panel lets the pointer through to the cards behind it.
 
 ### Fixed
 - Agents reading the board now see the numbers of its charts and tables, not just their titles; a table drawn as a chart

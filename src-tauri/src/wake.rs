@@ -86,16 +86,23 @@ fn variants(word: &str) -> Vec<String> {
 
 /// If `text` starts with one of the wake words: what follows it (may be empty).
 pub fn wake_match(text: &str, words: &[String]) -> Option<String> {
+    wake_who(text, words).map(|(_, tail)| tail)
+}
+
+/// The wake word `text` starts with, and what follows it.
+pub fn wake_who(text: &str, words: &[String]) -> Option<(String, String)> {
     let rest = LEAD.replace(text, "").to_string();
     let lower = rest.to_lowercase();
-    let mut best: Option<usize> = None;
+    let mut best: Option<(usize, &String)> = None;
     for w in words.iter().filter(|w| w.trim().chars().count() >= 3) {
         for v in variants(w) {
             if lower.starts_with(&v) {
                 // the word must end there ("Atlas," "Atlas." "Atlas bitte"), not "Atlasgebirge"
                 let after = lower[v.len()..].chars().next();
                 if after.map_or(true, |c| !c.is_alphanumeric()) {
-                    best = Some(best.map_or(v.len(), |b: usize| b.max(v.len())));
+                    if best.map_or(true, |(n, _)| v.len() > n) {
+                        best = Some((v.len(), w));
+                    }
                 }
             }
         }
@@ -103,13 +110,13 @@ pub fn wake_match(text: &str, words: &[String]) -> Option<String> {
     // not letter for letter: the first word by its sound ("Yana, mach …" for "Jana")
     if best.is_none() {
         let first: String = rest.chars().take_while(|c| c.is_alphanumeric()).collect();
-        if words.iter().filter(|w| w.trim().chars().count() >= 3).any(|w| sounds_like(&first, w.trim())) {
-            best = Some(first.len());
+        if let Some(w) = words.iter().filter(|w| w.trim().chars().count() >= 3).find(|w| sounds_like(&first, w.trim())) {
+            best = Some((first.len(), w));
         }
     }
-    let n = best?;
+    let (n, who) = best?;
     let tail = rest.get(n..).unwrap_or("").trim_start_matches(|c: char| !c.is_alphanumeric()).trim().to_string();
-    Some(tail)
+    Some((who.trim().to_string(), tail))
 }
 
 /// Energy-based voice activity on 20 ms frames, with a slowly adapting room level.
@@ -171,11 +178,13 @@ pub struct Detector {
     head: String,
     /// somebody kept speaking after the wake check
     more: bool,
+    /// the name that woke it last
+    pub called: String,
 }
 
 impl Detector {
     pub fn new(rate: u32) -> Self {
-        Self { rate, frame: (rate as usize / 50).max(1), vad: Vad::default(), history: Vec::new(), utterance: None, checked: false, awake: false, ignoring: false, head: String::new(), more: false }
+        Self { rate, frame: (rate as usize / 50).max(1), vad: Vad::default(), history: Vec::new(), utterance: None, checked: false, awake: false, ignoring: false, head: String::new(), more: false, called: String::new() }
     }
 
     fn samples(&self, ms: usize) -> usize {
@@ -234,7 +243,9 @@ impl Detector {
                 let head = self.utterance.as_ref().map(|u| u[..n.min(u.len())].to_vec()).unwrap_or_default();
                 self.head = recognise(&head, self.rate);
                 self.more = len_ms > CHECK_MS;
-                self.awake = wake_match(&self.head, words).is_some();
+                let who = wake_who(&self.head, words).map(|(w, _)| w);
+                self.awake = who.is_some();
+                self.called = who.unwrap_or_default();
                 if self.awake {
                     out.push(WakeEvent::Heard);
                 } else {
@@ -254,7 +265,13 @@ impl Detector {
                 let audio = self.utterance.take().unwrap_or_default();
                 // nothing was said after the check: what was heard then is the whole sentence
                 let text = if self.more { recognise(&audio, self.rate) } else { std::mem::take(&mut self.head) };
-                out.push(WakeEvent::Command(wake_match(&text, words).unwrap_or(text)));
+                out.push(WakeEvent::Command(match wake_who(&text, words) {
+                    Some((who, tail)) => {
+                        self.called = who;
+                        tail
+                    }
+                    None => text,
+                }));
                 self.checked = false;
                 self.awake = false;
                 self.more = false;
@@ -376,7 +393,7 @@ fn listen(app: AppHandle, stt: Arc<Stt>, cfg: WakeConfig, stop: Receiver<()>, ok
                     let _ = app.emit("wake-heard", json!({}));
                 }
                 WakeEvent::Command(c) => {
-                    let _ = app.emit("wake", json!({ "command": c }));
+                    let _ = app.emit("wake", json!({ "command": c, "name": det.called }));
                 }
             }
         }
@@ -430,6 +447,8 @@ mod tests {
 
     #[test]
     fn several_names_work() {
+        assert_eq!(wake_who("Marketing, wie steht's?", &w(&["Jana", "Marketing"])), Some(("Marketing".into(), "wie steht's?".into())));
+        assert_eq!(wake_who("Yana, Marketing bitte", &w(&["Marketing", "Jana"])).unwrap().0, "Jana");
         let words = w(&["Atlas", "Jarvis"]);
         assert_eq!(wake_match("Jarwis, mach weiter", &words).as_deref(), Some("mach weiter"));
     }

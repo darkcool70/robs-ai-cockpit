@@ -1973,7 +1973,7 @@ const SETTING_KEYS: &[&str] = &[
     // account health: last model / login failure per account, the cockpit's model per account
     "accountHealth", "accountModels",
     // voice control (Voice tab)
-    "ttsEngine", "ttsVoiceEngine", "ttsQuality", "ttsNeuralVoice", "ttsFx", "ttsPitch", "ttsStyle", "ttsAutoLanguage", "ttsGermanVoice", "ttsGermanPitch", "reminders", "boardSounds", "edgeSound", "voiceSpatial", "voiceCallouts", "voiceCalloutFx", "voiceCalloutVoice", "voiceSoundStyle",
+    "ttsEngine", "ttsVoiceEngine", "ttsQuality", "ttsNeuralVoice", "ttsFx", "ttsPitch", "ttsStyle", "ttsAutoLanguage", "ttsGermanVoice", "ttsGermanPitch", "reminders", "boardSounds", "edgeSound", "deptVoices", "voiceSpatial", "voiceCallouts", "voiceCalloutFx", "voiceCalloutVoice", "voiceSoundStyle",
     "voiceSendDelayMs", "voiceStandbyMs", "voiceShortAnswers", "voiceAnnounce", "voiceMainTarget", "voiceOperatorTalk",
     "voiceAck", "voiceFillers", "voiceBargeIn", "voiceWelcome", "voiceWelcomeMin", "voiceFollowUpMs", "voiceWakeWord", "voiceWakeWords", "voiceTalkSilenceMs", "voicePolite", "voiceBackchannel", "voiceBreakpointMs",
     // when the cockpit speaks up: "asked" (default) / "important" / "all" (speakPolicy.ts)
@@ -2560,12 +2560,29 @@ pub fn template_delete(state: State<AppState>, id: String) -> AppResult<()> {
 
 pub const DEFAULT_VOCABULARY: &str = "Claude, Codex, Git, GitHub, commit, push, pull request, npm, pnpm, TypeScript, React, Rust, Tauri, README, TODO";
 
+/// The names you call people and departments by come first: Whisper then writes them the way you do.
+fn with_names(vocabulary: String, db: &Db) -> String {
+    let c = db.0.lock();
+    let mut names: Vec<String> = c
+        .prepare("SELECT name FROM assistants ORDER BY created_at")
+        .and_then(|mut q| q.query_map([], |r| r.get::<_, String>(0)).map(|l| l.flatten().collect()))
+        .unwrap_or_default();
+    names.extend(store::get_setting(&c, "hqFirm").ok().flatten().map(|f| dept_names(&f)).unwrap_or_default());
+    names.retain(|n| !n.trim().is_empty());
+    names.truncate(30);
+    if names.is_empty() { vocabulary } else { format!("{}, {vocabulary}", names.join(", ")) }
+}
+
+fn dept_names(firm: &Value) -> Vec<String> {
+    firm["depts"].as_array().map(|l| l.iter().filter_map(|d| d["name"].as_str().map(str::to_string)).collect()).unwrap_or_default()
+}
+
 fn stt_config(db: &Db) -> crate::stt::Config {
     let lang = setting_str(db, "voiceLanguage").filter(|l| ["de", "en", "auto"].contains(&l.as_str())).unwrap_or_else(|| "de".into());
     crate::stt::Config {
         model: setting_str(db, "voiceModel").filter(|m| crate::stt::model(m).is_some()).unwrap_or_else(|| "small".into()),
         language: lang,
-        vocabulary: setting_str(db, "voiceVocabulary").unwrap_or_else(|| DEFAULT_VOCABULARY.into()),
+        vocabulary: with_names(setting_str(db, "voiceVocabulary").unwrap_or_else(|| DEFAULT_VOCABULARY.into()), db),
         device: setting_str(db, "voiceDevice").filter(|d| !d.is_empty()),
     }
 }

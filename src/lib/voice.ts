@@ -7,7 +7,7 @@ import { useApp } from "../store";
 import { playSfx, type Sfx } from "./sfx";
 import { voiceHooks } from "./hooks";
 import { assistantOf } from "./assistants";
-import { acknowledge, dropHeldSpeech, hasHeldSpeech, resumeSpeech, neuralVoice, outputLevel, phrase, signal, speak, stopSpeaking, summarize } from "./tts";
+import { acknowledge, dropHeldSpeech, hasHeldSpeech, resumeSpeech, neuralVoice, outputLevel, sayingNow, phrase, signal, speak, stopSpeaking, summarize } from "./tts";
 import { logVoice } from "./voicelog";
 import { stopFillers } from "./fillers";
 import { noteVoiceTurn } from "./speakTurn";
@@ -15,6 +15,7 @@ import { applySpeechControl, isMuted, spokenSpeechControl } from "./mute";
 import { DEFAULT_STOP_HOTKEY, stopActions } from "./stopKey";
 import { closingRemark } from "./talkFlow";
 import { isNoise } from "./noise";
+import { FALSE_ALARMS, MORE_MS, afterInterruption } from "./interrupt";
 import { isChatSession } from "./chatModel";
 import { cantAnswer, cantAnswerSpeech, continueLabel, failoverHooks, holdsMessages } from "./cantAnswer";
 import { uiEn } from "./uiLang";
@@ -803,6 +804,20 @@ export function bargeInDetector(calibrateMs = 1200, frameMs = 80) {
   };
 }
 let detect: ((mic: number, out: number) => boolean) | null = null;
+/** What it was saying when something loud stopped it: only words keep it stopped (interrupt.ts). */
+let cutOff: string | null = null;
+let falseAlarms = 0;
+
+/** It was no word (a cough, the film next door, its own voice): go on from the sentence it was in. */
+function goOnSpeaking(id: string | null): boolean {
+  cutOff = null;
+  if (!hasHeldSpeech()) return false;
+  falseAlarms++;
+  logVoice({ heard: "(no words)", to: "Cockpit", what: "goes on" });
+  resumeSpeech();
+  if (id && falseAlarms < FALSE_ALARMS) void startMonitor(id);
+  return true;
+}
 
 /** Start listening while the assistant speaks (conversations with a neural voice only). */
 export async function startMonitor(id: string) {
@@ -840,9 +855,11 @@ async function bargeIn() {
   if (!m) return;
   monitor = null;
   detect = null;
+  cutOff = sayingNow();
   stopSpeaking(true);
   playSfx("switch");
-  await adopt(m, 450);
+  await adopt(m, 450, MORE_MS);
+  followUp = false;
   logVoice({ heard: "(interrupted)", to: useApp.getState().sessions[m.id]?.name ?? "?", what: "barge-in" });
 }
 /** Recognised nothing this many times in a row in a conversation → end it. */
@@ -912,6 +929,7 @@ export async function cancelDictation(endTalk = true) {
   const st = useApp.getState();
   if (endTalk) void stopMonitor();
   if (st.voice.state !== "recording") return;
+  cutOff = null;
   await api.sttCancel().catch(() => {});
   st.setVoice({ state: "idle", target: null, level: 0 });
   if (endTalk && st.talkSession) useApp.setState({ talkSession: null }); // Esc ends a voice conversation
@@ -955,8 +973,16 @@ export async function stopDictation(send = false) {
   try {
     const r = await api.sttStop();
     if (discarded === job) return;
+    const interrupted = cutOff;
+    cutOff = null;
     // noise heard in a conversation counts like silence (3 in a row: standby), so it must not reset the count
     const noisy = !!r.text && inTalk && isNoise(r.text, { inConversation: true, names: spokenNames() }).noise;
+    if (interrupted !== null && inTalk && afterInterruption(r.text, noisy, interrupted) === "goOn") {
+      // straight after this function has let go of the microphone
+      window.setTimeout(() => { if (useApp.getState().voice.state === "idle" && useApp.getState().talkSession === chosen) goOnSpeaking(chosen); }, 40);
+      return;
+    }
+    falseAlarms = 0;
     if (r.text && !noisy) emptyTurns = 0;
     if (chosen === CHAT_TARGET) {
       const sink = chatSink;
@@ -1048,6 +1074,11 @@ export async function stopDictation(send = false) {
       } else {
         window.setTimeout(again, 200);
       }
+      return;
+    }
+    // somebody else has the floor („Marketing, …“ a moment ago): it goes there
+    if (r.text && commands && voiceHooks.floor?.(r.text, inTalk ? again : undefined)) {
+      logVoice({ heard: r.text, to: useApp.getState().talkName ?? "Cockpit", what: "conversation" });
       return;
     }
     const routed = r.text ? routeSpoken(r.text, routeCandidates()) : null;
@@ -1224,6 +1255,8 @@ export async function initVoice() {
     if (end === "timeout") {
       // Nobody said anything: a conversation goes to standby, a single dictation is dropped.
       endOfSpeech = null;
+      // it was interrupted: a short „Stopp“ may be all there was – listen to what was caught
+      if (cutOff !== null) { void stopDictation(); return; }
       const talk = useApp.getState().talkSession;
       void cancelDictation(false).then(() => {
         // silence can mean something (a presentation goes on to the next slide)

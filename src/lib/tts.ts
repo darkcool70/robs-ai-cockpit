@@ -370,7 +370,9 @@ function voiceOf(sessionId: string | null | undefined): { voice: string | null; 
   const fx = (st.settings.ttsFx as VoiceFx) || "natural";
   const a = assistantOf(st.assistants, sessionId ?? null);
   const own = a ? (st.settings.assistantVoices as Record<string, { voice?: string; fx?: VoiceFx; pitch?: number }> | undefined)?.[a.id] : undefined;
-  return { voice: own?.voice ?? null, fx: own?.fx ?? fx, pitch: clampPitch(own?.pitch ?? st.settings.ttsPitch ?? 1) };
+  // no voice of its own: the one of its department (plan SF.6)
+  const dept = !own?.voice && sessionId ? voiceHooks.voiceFor?.(sessionId) : null;
+  return { voice: own?.voice ?? dept?.voice ?? null, fx: own?.fx ?? fx, pitch: clampPitch(dept?.pitch ?? own?.pitch ?? st.settings.ttsPitch ?? 1) };
 }
 
 let utterance = 0;
@@ -378,7 +380,8 @@ let utterance = 0;
 /** What is being said right now and which piece of it is playing (to continue after "warte"). */
 let current: { id: number; opts: SpeakOptions; parts: string[]; index: number } | null = null;
 /** An answer interrupted by you, kept to continue on "weiter" (for ten minutes). */
-let held: { text: string; opts: SpeakOptions; at: number } | null = null;
+/** `rest`: what was queued behind it (another department's part) – it carries the end of the turn. */
+let held: { text: string; opts: SpeakOptions; rest: typeof after; at: number } | null = null;
 const HOLD_MS = 10 * 60_000;
 
 /** Keep the rest of what is being said — from the sentence it was in — to continue later. */
@@ -386,7 +389,13 @@ function holdSpeech() {
   const c = current;
   if (!c || c.id !== utterance) return;
   const rest = [...c.parts.slice(c.index), ...after.map((a) => a.text)].join(" ").trim();
-  held = withoutMarkers(rest).trim() ? { text: rest, opts: { ...c.opts, append: false, afterOwn: true, polite: false }, at: Date.now() } : null;
+  held = withoutMarkers(rest).trim() ? { text: rest, opts: { ...c.opts, append: false, afterOwn: true, polite: false }, rest: after, at: Date.now() } : null;
+}
+
+/** The words of the last two sentences being said (to tell its own echo from an interruption). */
+export function sayingNow(): string {
+  const c = current;
+  return c && c.id === utterance ? withoutMarkers(c.parts.slice(Math.max(0, c.index - 1), c.index + 1).join(" ")) : "";
 }
 
 export function hasHeldSpeech(): boolean {
@@ -399,6 +408,7 @@ export function resumeSpeech(): boolean {
   const h = held!;
   held = null;
   speak(h.text, h.opts);
+  after = h.rest;
   return true;
 }
 

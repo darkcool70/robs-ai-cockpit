@@ -19,6 +19,7 @@ import { assistantName } from "../lib/mute";
 import { muteTitle } from "../components/MuteButton";
 import { useT } from "../lib/lang";
 import { EdgeSoundCard } from "@pro/EdgeSoundCard";
+import { DeptVoicesCard } from "@pro/DeptVoicesCard";
 import { catalogDe } from "../lib/catalogDe";
 import { PACES, paceOf } from "../lib/voicePace";
 
@@ -532,6 +533,7 @@ export function VoiceView() {
           <Button size="sm" onClick={() => void callout(phrase("online"), true)}><Sparkles size={11} /> {t("Ansage testen", "Test callout")}</Button>
         </Card>
 
+        <DeptVoicesCard />
         <EdgeSoundCard />
 
         {/* Commands */}
