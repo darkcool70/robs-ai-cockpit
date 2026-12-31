@@ -24,6 +24,7 @@ import type { Voice } from "./lib/voice";
 import { friendlyError } from "./lib/friendlyError";
 import { readThreads } from "./lib/chatModel";
 import { uiEn } from "./lib/uiLang";
+import { voiceHooks } from "./lib/hooks";
 
 /** Tray/taskbar attention; unavailable in tests and plain browsers. */
 async function requestAttention() {
@@ -186,6 +187,8 @@ interface State {
   openLoginPrivately: (id: string) => Promise<void>;
   checkAllAccounts: () => Promise<void>;
   setView: (v: View) => void;
+  /** the focus mode (Pro): only this session's approvals show, unless you peek at the others */
+  focusJob: { sid: string; peek: boolean } | null;
   toast: (text: string, kind?: Toast["kind"], action?: Toast["action"]) => void;
   dismissToast: (id: number) => void;
   refreshProjects: () => Promise<void>;
@@ -384,6 +387,7 @@ export const useApp = create<State>((set, get) => ({
   assistants: [],
   assistantOpen: null,
   hqBadge: 0,
+  focusJob: null,
   refreshAssistants: async () => {
     try {
       set({ assistants: await api.assistantsList() });
@@ -689,6 +693,7 @@ export const useApp = create<State>((set, get) => ({
   },
 
   toast: (text, kind = "info", action) => {
+    if (voiceHooks.hold?.({ sessionId: null, kind: "toast", who: "", text: kind === "error" ? friendlyError(text, uiEn(get().settings)) : text, action })) return;
     const id = toastId++;
     // an error reads like a person helping, in the room's language (friendlyError.ts)
     if (kind === "error") text = friendlyError(text, uiEn(get().settings));

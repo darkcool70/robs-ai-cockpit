@@ -32,6 +32,7 @@ import { AssistantsView } from "@pro/AssistantsView";
 import { TasksView } from "./views/TasksView";
 import { VoiceView } from "./views/VoiceView";
 import { initPro } from "@pro/boot";
+import { FocusHost } from "@pro/FocusParts";
 import { ReviewView } from "./views/ReviewView";
 import { PinsView } from "./views/PinsView";
 import { ChatView } from "./views/ChatView";
@@ -44,7 +45,7 @@ import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ResumeBanner } from "./components/ResumeBanner";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { ApprovalCards } from "./components/ApprovalCards";
-import { startApprovals, useApprovals } from "./lib/approvals";
+import { askable, startApprovals, useApprovals } from "./lib/approvals";
 import { startReleaseChecks } from "./lib/releaseUpdate";
 import { cx } from "./components/ui";
 import { api, errMsg } from "./lib/api";
@@ -112,7 +113,8 @@ export default function App() {
   const view = useApp((s) => s.view);
   const init = useApp((s) => s.init);
   const toasts = useApp((s) => s.toasts);
-  const asking = useApprovals((s) => s.asks.length > 0);
+  const focusJob = useApp((s) => s.focusJob);
+  const asking = useApprovals((s) => askable(s.asks, focusJob).length > 0);
   const dismiss = useApp((s) => s.dismissToast);
   const waiting = useApp((s) => Object.values(s.sessions).filter((x) => x.kind === "agent" && x.runtime?.running && x.runtime.status === "waiting-for-input").length);
   useShortcuts();
@@ -227,6 +229,7 @@ export default function App() {
       <PlaceDialog />
       <DragGhost />
       <VoiceIndicator />
+      <FocusHost />
       <CommandPalette />
       <Cheatsheet />
       <Tour />

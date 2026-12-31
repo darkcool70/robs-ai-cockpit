@@ -974,7 +974,7 @@ export function initTts() {
         const asked = askSentence(s.id, s.name, !en);
         if (!saidOnce.first(`${s.id}|${asked ?? notice}`)) continue;
         if (speechDecision("needsYou", mode) === "full") speak(asked ?? ownNotice(notice, s.name, !en) ?? `${s.name}: ${summarize(notice)}`, { sessionId: s.id, name: s.name, polite: true });
-        else if (!st.speaking) signal("attention", en ? `${s.name} needs you.` : `${s.name} braucht dich.`);
+        else if (!st.speaking && !voiceHooks.hush?.({ sessionId: s.id })) signal("attention", en ? `${s.name} needs you.` : `${s.name} braucht dich.`);
         continue;
       }
       // Its answer: aloud when you asked it by voice (or „Alles vorlesen“) — an old dictation no longer
@@ -983,7 +983,7 @@ export function initTts() {
       let say = set.ttsEnabled !== false && text ? spokenText(turnKind(s), mode, speechFor(s.id, text)) : "";
       if (say && set.voiceBrief === true) say = briefSpeech(say);
       if (say) speak(`${s.name}: ${say}`, { sessionId: s.id, name: s.name, polite: true });
-      else if (set.voiceAnnounce === true && !st.speaking) signal("done", en ? `${s.name} is done.` : `${s.name} ist fertig.`);
+      else if (set.voiceAnnounce === true && !st.speaking && !voiceHooks.hush?.({ sessionId: s.id })) signal("done", en ? `${s.name} is done.` : `${s.name} ist fertig.`);
     }
   });
   // Start dictating → stop reading.

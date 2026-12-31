@@ -2,7 +2,7 @@ import { voiceHooks } from "../lib/hooks";
 import { useEffect, useState } from "react";
 import { ListChecks, MessageCircleQuestion, ShieldAlert, ShieldCheck, ShieldQuestion, SquareTerminal } from "lucide-react";
 import { AskForm } from "./AskForm";
-import { decideApproval, guardLine, isPermit, useApprovals, type ApprovalAsk } from "../lib/approvals";
+import { askable, decideApproval, guardLine, isPermit, useApprovals, type ApprovalAsk } from "../lib/approvals";
 import { useApp } from "../store";
 import { useT } from "../lib/lang";
 import { Button } from "./ui";
@@ -19,7 +19,8 @@ const left = (deadline: number, now: number) => {
  */
 export function ApprovalCards() {
   const { t } = useT();
-  const asks = useApprovals((s) => s.asks);
+  const all = useApprovals((s) => s.asks), focus = useApp((s) => s.focusJob);
+  const asks = askable(all, focus);
   const sessions = useApp((s) => s.sessions);
   const [, tick] = useState(0);
   const now = Date.now();

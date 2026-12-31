@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
+import { useApp } from "../store";
 
 export interface ApprovalAsk {
   id: number;
@@ -199,14 +200,18 @@ export function spokenAsk(text: string, a: ApprovalAsk): { answers: Record<strin
 }
 
 /** A spoken answer for the oldest waiting request it fits; true when it was one. */
+/** What may ask you now: in the focus mode only your job (or all, while you look at them). Pure. */
+export const askable = (asks: ApprovalAsk[], focus: { sid: string; peek: boolean } | null) => (!focus || focus.peek ? asks : asks.filter((a) => a.session === focus.sid));
+
 export function answerApprovalBySpeech(text: string): boolean {
-  for (const a of useApprovals.getState().asks.filter((x) => !isPermit(x))) {
+  const open = askable(useApprovals.getState().asks, useApp.getState().focusJob);
+  for (const a of open.filter((x) => !isPermit(x))) {
     const s = spokenAsk(text, a);
     if (!s) continue;
     void (typeof s === "string" ? decideApproval(a.id, s, "voice") : replyApproval(a.id, s, "voice"));
     return true;
   }
-  const first = useApprovals.getState().asks.find(isPermit);
+  const first = open.find(isPermit);
   const c = first ? spokenApproval(text) : null;
   if (!first || !c) return false;
   void decideApproval(first.id, c, "voice");

@@ -49,6 +49,8 @@ export interface VoiceHooks {
   stayOn?: () => boolean;
   /** An audience is watching: no pop-ups. */
   onStage?: () => boolean;
+  /** Your focus is on (Pro): true when this news is kept for later (pop-ups and toasts). */
+  hold?: (n: { sessionId: string | null; kind: string; who: string; text: string; action?: { label: string; run: () => void } }) => boolean;
   /** Calm tones say what happens (Pro): the pop-ups come without a sound of their own. */
   edgeSound?: () => boolean;
   /** This is not to be read aloud now (the user presents). */

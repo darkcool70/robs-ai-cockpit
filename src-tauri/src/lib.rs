@@ -521,6 +521,10 @@ pub fn run() {
             #[cfg(feature = "pro")]
             pro::presenter::presenter_close,
             #[cfg(feature = "pro")]
+            pro::lens::lens_open,
+            #[cfg(feature = "pro")]
+            pro::lens::lens_close,
+            #[cfg(feature = "pro")]
             pro::presenter::stage_open,
             #[cfg(feature = "pro")]
             pro::presenter::stage_close,

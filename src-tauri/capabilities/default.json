@@ -6,7 +6,8 @@
     "main",
     "hud",
     "bar",
-    "presenter"
+    "presenter",
+    "lens"
   ],
   "permissions": [
     "core:default",

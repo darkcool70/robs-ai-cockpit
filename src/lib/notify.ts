@@ -105,8 +105,11 @@ async function send(s: Session, kind: HudNote["kind"], message: string) {
   };
   const focused = hasFocus();
   trace(`${kind} ${s.name} focused=${focused} popup=${shouldPopup(s, st, focused)}`);
+  // your focus is on: it waits – also for the phone, as long as you sit here
+  const held = !!voiceHooks.hold?.({ sessionId: s.id, kind, who: note.title, text: message });
+  if (held && focused) return;
   pushEvent(s, kind, message);
-  if (voiceHooks.onStage?.()) return; // an audience is watching: it waits in the list
+  if (held || voiceHooks.onStage?.()) return; // an audience is watching: it waits in the list
   if (shouldPopup(s, st, focused)) {
     const timeout = typeof st.settings.notifyTimeoutSec === "number" ? st.settings.notifyTimeoutSec : 20;
     await emitTo("hud", "hud-notify", { ...note, sound: st.settings.notifySound !== false && !voiceHooks.edgeSound?.(), timeoutSec: timeout }).catch((e) => trace(`emit failed: ${String(e)}`));
