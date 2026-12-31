@@ -417,6 +417,8 @@ function desired(): Map<string, string> {
   // the quick-chat bar over every program (chatbar.rs) works with dictation off too
   const bar = typeof st.settings.chatBarHotkey === "string" ? st.settings.chatBarHotkey : DEFAULT_BAR_HOTKEY;
   if (bar) map.set(bar, "bar");
+  const look = typeof st.settings.lookHotkey === "string" ? st.settings.lookHotkey : DEFAULT_LOOK_HOTKEY;
+  if (look && voiceHooks.look) map.set(look, "look");
   if (st.settings.voiceEnabled === false) {
     if (stop) map.set(stop, "stop");
     return map;
@@ -433,9 +435,15 @@ function desired(): Map<string, string> {
   return map;
 }
 
-/** Register exactly the shortcuts that are configured. Cheap when nothing changed. */
-export async function syncHotkeys(force = false) {
-  if (paused) return;
+let syncing: Promise<void> = Promise.resolve();
+/** Register exactly the shortcuts that are configured. Cheap when nothing changed. One run after the other:
+ *  two at once would each find the other's keys taken and call them not available. */
+export function syncHotkeys(force = false): Promise<void> {
+  return (syncing = syncing.then(() => registerHotkeys(force)).catch(() => {}));
+}
+async function registerHotkeys(force: boolean) {
+  // a test instance must not take keys from the person at the computer (hud.rs `quiet`)
+  if (paused || (window as { __quiet?: boolean }).__quiet) return;
   // Re-registering while a shortcut is held would lose its "released" event (push-to-talk).
   if (useApp.getState().voice.state !== "idle") {
     hotkeysDirty = true;
@@ -468,6 +476,7 @@ export async function syncHotkeys(force = false) {
 /** While a hotkey is being recorded in a dialog, the old ones must not fire. */
 export async function pauseHotkeys() {
   paused = true;
+  await syncing;
   current = "";
   try {
     await unregisterAll();
@@ -505,6 +514,8 @@ export const CHAT_TARGET = "chat";
 let chatSink: ((text: string) => void) | null = null;
 /** The quick-chat bar's shortcut: Ctrl+Alt+Space (AltGr+Space on a German keyboard types nothing). */
 export const DEFAULT_BAR_HOTKEY = "Control+Alt+Space";
+/** „Schau mal“: show the assistant a part of the screen, from any program (Pro). */
+export const DEFAULT_LOOK_HOTKEY = "Alt+Shift+KeyS";
 
 /** Microphone of the chat: first call listens, the second (or silence) stops; the text goes to `sink`. */
 export async function dictateToChat(sink: (text: string) => void) {
@@ -687,6 +698,10 @@ export async function stopEverything() {
 async function onShortcut(target: string, ev: ShortcutEvent) {
   if (target === "bar") {
     if (ev.state === "Pressed") await api.barToggle().catch((e) => useApp.getState().toast(errMsg(e), "error"));
+    return;
+  }
+  if (target === "look") {
+    if (ev.state === "Pressed") voiceHooks.look?.();
     return;
   }
   if (target === "stop") {

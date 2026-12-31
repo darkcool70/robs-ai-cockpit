@@ -19,6 +19,7 @@ import { assistantName } from "../lib/mute";
 import { muteTitle } from "../components/MuteButton";
 import { useT } from "../lib/lang";
 import { EdgeSoundCard } from "@pro/EdgeSoundCard";
+import { LookCard } from "@pro/LookCard";
 import { DeptVoicesCard } from "@pro/DeptVoicesCard";
 import { catalogDe } from "../lib/catalogDe";
 import { PACES, paceOf } from "../lib/voicePace";
@@ -535,6 +536,7 @@ export function VoiceView() {
 
         <DeptVoicesCard />
         <EdgeSoundCard />
+        <LookCard />
 
         {/* Commands */}
         <Card className="space-y-2 p-4 text-[12.5px]">

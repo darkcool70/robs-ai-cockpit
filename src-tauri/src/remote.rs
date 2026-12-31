@@ -212,7 +212,7 @@ pub struct PhoneHq {
 /// The item's id and the answer; no answer: „read“.
 type HqAnswer = Arc<dyn Fn(&str, Option<&str>) + Send + Sync>;
 
-/// What the phone sends in: "say" ({id, to, text}) or "photo" ({id, src, caption}).
+/// What the phone sends in: "say" ({id, to, text}) or "photo" ({id, src, caption, cards}).
 type HqInput = Arc<dyn Fn(&str, Value) + Send + Sync>;
 /// Speech (mono, 16 kHz) → text, on this computer.
 type Hear = Arc<dyn Fn(&[f32]) -> Result<String, String> + Send + Sync>;
@@ -286,12 +286,12 @@ impl HqShare {
     }
 
     /// A photo from the phone for the open board.
-    fn photo(&self, data: &str, caption: &str) -> bool {
+    fn photo(&self, data: &str, caption: &str, cards: bool) -> bool {
         if !is_jpeg(data) || caption.chars().count() > MAX_SAY || self.data.lock().is_none() {
             return false;
         }
         let Some(cb) = self.input.lock().clone() else { return false };
-        cb("photo", json!({ "id": input_id(), "src": format!("data:image/jpeg;base64,{data}"), "caption": caption.trim() }));
+        cb("photo", json!({ "id": input_id(), "src": format!("data:image/jpeg;base64,{data}"), "caption": caption.trim(), "cards": cards }));
         true
     }
 
@@ -395,6 +395,12 @@ pub fn is_lan_peer(ip: IpAddr) -> bool {
     }
 }
 
+/// Where the phone page listens: in the whole home network, but tests only on this computer. Every test
+/// run is a new program file, and Windows would ask about the firewall each time.
+fn listen_on() -> &'static str {
+    if cfg!(test) || crate::hud::quiet() { "127.0.0.1" } else { "0.0.0.0" }
+}
+
 /// Best guess of this computer's address in the home network (no packet is sent).
 pub fn lan_ip() -> String {
     std::net::UdpSocket::bind("0.0.0.0:0")
@@ -422,7 +428,7 @@ impl Remote {
         let mut slot = self.stop.lock();
         self.halt(&mut slot);
         let access = make_access(key, expires, viewer, crate::db::now_ms() as u64)?;
-        let listener = TcpListener::bind(("0.0.0.0", port)).map_err(|e| AppError::other(format!("Port {port} is not available: {e}")))?;
+        let listener = TcpListener::bind((listen_on(), port)).map_err(|e| AppError::other(format!("Port {port} is not available: {e}")))?;
         listener.set_nonblocking(true)?;
         let flag = Arc::new(AtomicBool::new(false));
         let info = RemoteInfo::new(format!("http://{}:{port}", lan_ip()), port, &access);
@@ -747,7 +753,7 @@ fn handle(mut stream: TcpStream, db: &Db, runtimes: &Runtimes, keys: &Mutex<Acce
         }
         ("POST", "/api/photo") => {
             let v: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
-            let ok = hq.photo(v["data"].as_str().unwrap_or(""), v["caption"].as_str().unwrap_or(""));
+            let ok = hq.photo(v["data"].as_str().unwrap_or(""), v["caption"].as_str().unwrap_or(""), v["cards"].as_bool().unwrap_or(false));
             respond(&mut stream, "200 OK", "application/json", json!({ "ok": ok }).to_string().as_bytes())
         }
         ("POST", "/api/voice") => {

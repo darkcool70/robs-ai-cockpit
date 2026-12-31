@@ -36,7 +36,7 @@ button{background:#6ea8fe26;color:#6ea8fe;border:1px solid #6ea8fe99;border-radi
 <header><div class="logo">R</div><b>Cockpit</b><span class="muted" id="t"></span><nav class="tabs" id="tabs" hidden><button class="tab on" data-tab="list">Agenten</button><button class="tab" data-tab="board">Board</button></nav></header>
 <main id="list"><div class="stack" id="top"><p class="muted">Lade…</p></div>
 <div class="card" id="talk" hidden><div class="team" id="to" role="group" aria-label="An wen"></div><textarea id="say" data-id="say"></textarea>
-<div id="shot" hidden><img id="shotimg" alt="Foto"><span class="muted" style="flex:1">Wird eine Karte auf dem offenen Board. Der Text oben steht darunter.</span><button class="x" id="shotx" aria-label="Foto verwerfen">×</button></div>
+<div id="shot" hidden><img id="shotimg" alt="Foto"><span class="muted" style="flex:1">Wird eine Karte auf dem offenen Board. Der Text oben steht darunter.<label style="display:flex;gap:8px;align-items:center;min-height:44px;color:#d6dde6"><input type="checkbox" id="shotcards" style="width:20px;height:20px">Inhalt in saubere Karten übertragen</label></span><button class="x" id="shotx" aria-label="Foto verwerfen">×</button></div>
 <div class="btns"><button id="saygo">Senden</button><button id="mic">Sprechen</button><button id="cam">Foto</button></div><div class="muted" id="sayhint" style="margin-top:6px"></div>
 <input type="file" id="audio" accept="audio/*" capture hidden><input type="file" id="pic" accept="image/*" hidden><div id="said"></div></div>
 <div class="stack" id="rest"></div></main><div id="tip" role="status"></div>
@@ -101,7 +101,7 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
 function setShot(d){shot=d;hint('');$('shot').hidden=!d;if(d)$('shotimg').src='data:image/jpeg;base64,'+d;else $('shotimg').removeAttribute('src');talk(last)}
 $('shotx').onclick=()=>setShot('');
 $('saygo').onclick=async()=>{const t=$('say'),text=t.value.trim(),b=$('saygo');if(!shot&&!text)return t.focus();b.disabled=true;
-try{const r=await(shot?post('photo',{data:shot,caption:text}):post('say',{to,text}));if(await denied(r))return;const d=await r.json().catch(()=>({}));
+try{const r=await(shot?post('photo',{data:shot,caption:text,cards:$('shotcards').checked}):post('say',{to,text}));if(await denied(r))return;const d=await r.json().catch(()=>({}));
 if(!d.ok)tip('Das ging nicht durch. Ist das Cockpit offen?');else{tip(shot?'Foto ist unterwegs aufs Board':'An '+toName+' geschickt');t.value='';drafts.say='';hint('');if(shot)setShot('');t.blur();setTimeout(load,900)}}catch(e){tip('Keine Verbindung')}finally{b.disabled=false}};
 $('cam').onclick=()=>$('pic').click();
 $('pic').onchange=async()=>{const f=$('pic').files[0];$('pic').value='';if(!f)return;const u=URL.createObjectURL(f);try{const i=new Image();i.src=u;await i.decode();

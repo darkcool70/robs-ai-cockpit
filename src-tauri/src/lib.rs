@@ -525,6 +525,28 @@ pub fn run() {
             #[cfg(feature = "pro")]
             pro::lens::lens_close,
             #[cfg(feature = "pro")]
+            pro::screen::screen_pointer,
+            #[cfg(feature = "pro")]
+            pro::screen::screen_take,
+            #[cfg(feature = "pro")]
+            pro::screen::screen_frame,
+            #[cfg(feature = "pro")]
+            pro::screen::screen_picture,
+            #[cfg(feature = "pro")]
+            pro::screen::screen_shown,
+            #[cfg(feature = "pro")]
+            pro::screen::screen_drop,
+            #[cfg(feature = "pro")]
+            pro::screen::screen_save,
+            #[cfg(feature = "pro")]
+            pro::screen::screen_put,
+            #[cfg(feature = "pro")]
+            pro::screen::screen_read,
+            #[cfg(feature = "pro")]
+            pro::screen::screen_where,
+            #[cfg(feature = "pro")]
+            pro::screen::screen_sweep,
+            #[cfg(feature = "pro")]
             pro::presenter::stage_open,
             #[cfg(feature = "pro")]
             pro::presenter::stage_close,

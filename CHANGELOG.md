@@ -161,8 +161,13 @@ All notable changes to this project are documented here. The format follows
   while the board stays on the first screen. Both stay in step, and you can answer and change things in either.
 - **Focus (Pro):** one job fills the window. Pop-ups, sounds, other voices and other agents' approvals wait, with only
   their number shown; afterwards they come together, what needs you first.
+- **Show and tell (Pro):** say “look” or press Alt+Shift+S in any program and draw a frame: your assistant sees that part,
+  explains it and puts it on the board. “Look here” takes the place around the mouse pointer. Nothing is taken without
+  your word or key, only the framed part is saved, and it is deleted after 7 days. A photo of a paper sketch, from the
+  phone or on a card, becomes clean cards.
 
 ### Fixed
+- Shortcuts are no longer reported as "not available" when two registrations overlap.
 - Agents reading the board now see the numbers of its charts and tables, not just their titles; a table drawn as a chart
   keeps the table's own source (Pro).
 - Word files with tables or tabs were read with leftovers of their file format in the text.

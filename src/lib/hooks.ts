@@ -53,6 +53,8 @@ export interface VoiceHooks {
   hold?: (n: { sessionId: string | null; kind: string; who: string; text: string; action?: { label: string; run: () => void } }) => boolean;
   /** Calm tones say what happens (Pro): the pop-ups come without a sound of their own. */
   edgeSound?: () => boolean;
+  /** Show the assistant a part of the screen (Pro); its shortcut is only registered with this. */
+  look?: () => void;
   /** This is not to be read aloud now (the user presents). */
   hush?: (opts: { sessionId?: string | null; name?: string }) => boolean;
   /** The session waits for the user's yes / no (pending actions): „nein danke“ is an answer then, not a goodbye. */

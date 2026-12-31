@@ -123,7 +123,7 @@ pub fn snapshot(app: &AppHandle, label: Option<String>, max_w: u32) -> AppResult
         let (rgba, width, height) = if docked {
             let p = v.position().map_err(|e| AppError::other(e.to_string()))?;
             let s = v.size().map_err(|e| AppError::other(e.to_string()))?;
-            crop(rgba, width, height, p.x.max(0) as u32, p.y.max(0) as u32, s.width, s.height)
+            crop(&rgba, width, height, p.x.max(0) as u32, p.y.max(0) as u32, s.width, s.height)
         } else {
             (rgba, width, height)
         };
@@ -147,7 +147,7 @@ pub fn snapshot(app: &AppHandle, label: Option<String>, max_w: u32) -> AppResult
 }
 
 /// A rectangle of a picture (clamped to it).
-fn crop(px: Vec<u8>, w: u32, h: u32, x: u32, y: u32, cw: u32, ch: u32) -> (Vec<u8>, u32, u32) {
+pub(crate) fn crop(px: &[u8], w: u32, h: u32, x: u32, y: u32, cw: u32, ch: u32) -> (Vec<u8>, u32, u32) {
     let (x, y) = (x.min(w.saturating_sub(1)), y.min(h.saturating_sub(1)));
     let (cw, ch) = (cw.min(w - x).max(1), ch.min(h - y).max(1));
     let mut out = Vec::with_capacity((cw * ch * 4) as usize);
@@ -159,7 +159,7 @@ fn crop(px: Vec<u8>, w: u32, h: u32, x: u32, y: u32, cw: u32, ch: u32) -> (Vec<u
 }
 
 /// Halve the picture until it fits `max_w` (box filter: every 2×2 pixels become one).
-fn shrink(mut px: Vec<u8>, mut w: u32, mut h: u32, max_w: u32) -> (Vec<u8>, u32, u32) {
+pub(crate) fn shrink(mut px: Vec<u8>, mut w: u32, mut h: u32, max_w: u32) -> (Vec<u8>, u32, u32) {
     while w > max_w && w >= 2 && h >= 2 {
         let (nw, nh) = (w / 2, h / 2);
         let mut out = vec![0u8; (nw * nh * 4) as usize];
@@ -181,7 +181,7 @@ fn shrink(mut px: Vec<u8>, mut w: u32, mut h: u32, max_w: u32) -> (Vec<u8>, u32,
 
 /// The window's client area as RGBA (PrintWindow with full content: also GPU-drawn web pages).
 #[cfg(windows)]
-fn capture(hwnd: windows_sys::Win32::Foundation::HWND) -> Result<(Vec<u8>, u32, u32), String> {
+pub(crate) fn capture(hwnd: windows_sys::Win32::Foundation::HWND) -> Result<(Vec<u8>, u32, u32), String> {
     use windows_sys::Win32::Foundation::RECT;
     use windows_sys::Win32::Graphics::Gdi::*;
     use windows_sys::Win32::Storage::Xps::PrintWindow;
@@ -228,7 +228,7 @@ mod tests {
     #[test]
     fn crops_a_rectangle() {
         let px: Vec<u8> = (0..4 * 3 * 4).map(|i| i as u8).collect();
-        let (out, w, h) = super::crop(px, 4, 3, 1, 1, 2, 5);
+        let (out, w, h) = super::crop(&px, 4, 3, 1, 1, 2, 5);
         assert_eq!((w, h), (2, 2));
         assert_eq!(&out[0..4], &[20, 21, 22, 23]);
     }
