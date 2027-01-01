@@ -597,6 +597,10 @@ pub fn run() {
             #[cfg(feature = "pro")]
             pro::rooms::room_over,
             #[cfg(feature = "pro")]
+            pro::rooms::room_enter,
+            #[cfg(feature = "pro")]
+            pro::rooms::room_make,
+            #[cfg(feature = "pro")]
             pro::rooms::room_memory,
             #[cfg(feature = "pro")]
             pro::rooms::room_remember,

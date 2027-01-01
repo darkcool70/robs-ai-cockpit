@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2027-01-01
+
 ### Added
 - **Never into the terminal:** before agents first work in a folder, the cockpit asks once whether they may, together with
   the tools the project brings along. After that they start without a question. Should a CLI ask something anyway, the
@@ -14,6 +16,13 @@ All notable changes to this project are documented here. The format follows
   installed with one click, using the makers' own installers. Agents that stopped for an expired sign-in go on afterwards.
 - **"Set up a team" does it (Pro):** the assistant creates the people, starts them all and hands out their tasks in one go.
   Writing to someone who is asleep wakes them up.
+- Agent cards on the board show the agent's face and no longer a piece of its terminal while it says what it does. What was still
+  German in the English interface there is translated, and the firm's head is called "You", not by a fixed name.
+- New website, README and pictures.
+- **Starts by itself (Pro):** give a room an order and a moment: a time of day, a file that changes, or someone who is
+  done. An agent then works in that room under its rules, up to an amount you set. Whatever goes outside or deletes
+  something asks you first. Times missed while the cockpit was closed are caught up the same day. Under Today → Automatic,
+  or tell the assistant.
 - **Dive in (Pro):** double-click an agent's card and you are where it works: its real terminal, its tasks and
   the file it is changing, and a field to talk along with ✓/✓✓. Quick words: shorter, show the source, explain
   it, stop after this step. ← / → goes to the next agent, Esc back to the board.

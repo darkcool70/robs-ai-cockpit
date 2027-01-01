@@ -41,6 +41,7 @@ describe("session lifecycle", () => {
     mocks.api.sessionStart.mockReturnValue(new Promise<Session>((r) => { resolve = r; }));
     const first = useApp.getState().startSession("s");
     await useApp.getState().startSession("s");
+    await vi.waitFor(() => expect(mocks.api.sessionStart).toHaveBeenCalled()); // it asks first whether the folder is ready
     expect(mocks.api.sessionStart).toHaveBeenCalledTimes(1);
     expect(useApp.getState().launching.s).toBe(true);
     resolve(session);

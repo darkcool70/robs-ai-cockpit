@@ -128,6 +128,8 @@ export function guardLine(a: Pick<ApprovalAsk, "guard">, de: boolean): string | 
     tool: de ? "Das nutzt ein fremdes Werkzeug." : "This uses another server's tool.",
     web: de ? "Das ruft eine Adresse im Netz auf." : "This opens an address on the web.",
   } as Record<string, string>)[g.effect] ?? "";
+  // started by itself (plan 7.4): nobody was there when it began
+  if (what === "auto") return `${does} ${de ? `Die Automation „${who}“ will das tun.` : `The automation “${who}” wants to do it.`}`.trim();
   const read = after ? (de ? `Vorher gelesen: ${after}.` : `Read before: ${after}.`) : de ? "In diesem Raum kommen fremde Inhalte herein." : "Foreign content can come into this room.";
   const secret = !g.private ? "" : g.private === "room" ? (de ? " Der Raum ist vertraulich." : " The room is confidential.") : de ? ` Vertrauliches ist im Spiel (${g.private}).` : ` Something private is involved (${g.private}).`;
   const quote = !g.quote ? "" : de ? ` Darin stand eine Anweisung, die nicht von dir ist: „${g.quote}“` : ` It held an instruction that is not from you: “${g.quote}”`;

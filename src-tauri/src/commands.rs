@@ -1998,7 +1998,7 @@ const SETTING_KEYS: &[&str] = &[
     // when the cockpit speaks up: "asked" (default) / "important" / "all" (speakPolicy.ts)
     "voiceSpeakWhen",
     // mute every spoken output / keep spoken answers short (speechControl.ts, mute.ts)
-    "voiceMuted", "voiceBrief", "secondLens", "startToday", "dayPlan", "lookHotkey", "lookKeepDays", "lookPointing",
+    "voiceMuted", "voiceBrief", "secondLens", "startToday", "dayPlan", "roomAutos", "lookHotkey", "lookKeepDays", "lookPointing",
     // assistants, operator and board (Pro)
     "assistantVoices", "hqProfiles", "hqMeetings", "hqFirm", "hqExams", "hqExamNight", "hqRuleNight", "hqWorkshop", "hqDay", "operatorConfirm", "operatorReview", "planMaxAgents", "planMaxUsed", "operatorSpeaks", "boardAutoShare", "boardWheelZoom", "boardPenDraws", "operatorMemory", "ambientOrb",
     // Atlas starts on the fast model instead of Sonnet when it has no model of its own ("Schnell starten")
