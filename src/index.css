@@ -517,9 +517,9 @@ button.board-legend:hover { color: #fff; background: rgba(255, 255, 255, 0.05); 
    Card bodies use them through Tailwind (text-(--b-ink2), bg-(--b-fill) …). A board menu portaled
    out of the board (to <body>) takes the class board-portal to get the same tokens.
    =========================================================================== */
-.board-bg, .board-portal {
-  --b-canvas: #141518;
-  /* eight tones for who made what (actors.ts): the letter on them reads at 4.5:1, dark and light */
+/* eight tones for who is who and who made what (actors.ts): the letter on them reads at 4.5:1, dark and light.
+   For the whole app: faces and names stand beside the board too. */
+:root {
   --who-0: #f5b73d;
   --who-1: #6cb2ff;
   --who-2: #ff9466;
@@ -529,6 +529,20 @@ button.board-legend:hover { color: #fff; background: rgba(255, 255, 255, 0.05); 
   --who-6: #4fd0d6;
   --who-7: #c3cf5a;
   --who-ink: #16171a;
+}
+:root[data-theme="light"] {
+  --who-0: #8a5a00;
+  --who-1: #0b63c4;
+  --who-2: #b4430f;
+  --who-3: #177245;
+  --who-4: #7a3fd0;
+  --who-5: #b8255f;
+  --who-6: #0b6f78;
+  --who-7: #5d6a08;
+  --who-ink: #ffffff;
+}
+.board-bg, .board-portal {
+  --b-canvas: #141518;
   --b-dot: rgba(255, 255, 255, 0.085);
   --b-card: #1f2127;
   --b-card-hi: #262930;
@@ -608,15 +622,6 @@ button.board-legend:hover { color: #fff; background: rgba(255, 255, 255, 0.05); 
 /* the light board: paper-white cards on a soft grey canvas, the same calm in daylight */
 :root[data-theme="light"] :is(.board-bg, .board-portal) {
   --b-canvas: #f5f5f7;
-  --who-0: #8a5a00;
-  --who-1: #0b63c4;
-  --who-2: #b4430f;
-  --who-3: #177245;
-  --who-4: #7a3fd0;
-  --who-5: #b8255f;
-  --who-6: #0b6f78;
-  --who-7: #5d6a08;
-  --who-ink: #ffffff;
   --b-dot: rgba(0, 0, 0, 0.11);
   --b-card: #ffffff;
   --b-card-hi: #ffffff;

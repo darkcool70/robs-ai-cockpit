@@ -165,8 +165,12 @@ All notable changes to this project are documented here. The format follows
   explains it and puts it on the board. “Look here” takes the place around the mouse pointer. Nothing is taken without
   your word or key, only the framed part is saved, and it is deleted after 7 days. A photo of a paper sketch, from the
   phone or on a card, becomes clean cards.
+- **Today (Pro):** the "Today" lens opens with an overview of all projects: what waits for you (decide right there), rooms and
+  boards with their state, who is working, quota and budgets, and what was finished lately. Looking costs no tokens. The operator
+  can propose up to five things for the day; nothing starts before you say go. Ask "What's on today?", or let the cockpit start here.
 
 ### Fixed
+- Agents without a picture have their colour everywhere, not only on the board (Pro).
 - Shortcuts are no longer reported as "not available" when two registrations overlap.
 - The menu for circled cards closes when you change the lens, the board or the moment, and the bar of the past no longer
   lies over the lenses (Pro).
