@@ -1,5 +1,7 @@
 pub mod activity;
 pub mod release_update;
+pub mod ready;
+pub mod dialog;
 pub mod clip;
 pub mod approvals;
 pub mod actors;
@@ -337,6 +339,10 @@ pub fn run() {
             commands::account_status_terminal,
             commands::session_create,
             commands::session_start,
+            ready::session_needs,
+            ready::session_allow,
+            ready::cli_install,
+            dialog::session_pick,
             commands::session_stop,
             commands::session_restart,
             commands::sessions_interrupted,

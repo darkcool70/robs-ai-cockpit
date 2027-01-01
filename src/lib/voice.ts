@@ -1187,7 +1187,7 @@ export async function deliver(id: string, text: string, send: boolean) {
     return;
   }
   if (s) lastTarget = id;
-  if (!s?.runtime?.running) {
+  if (!s?.runtime?.running && !(await st.wakeSession(id))) {
     await navigator.clipboard?.writeText(text).catch(() => {});
     st.toast(`"${s?.name ?? "Session"}" is not running — text copied to the clipboard`, "warn");
     logVoice({ heard: text, to: s?.name ?? "?", what: "not running" });
@@ -1236,7 +1236,7 @@ export async function deliver(id: string, text: string, send: boolean) {
   if (delay > 0 && !(await waitToSend(id, text, delay))) {
     await api.ptyWrite(id, msg); // typed, not sent: check or edit it in the terminal
     playSfx("switch");
-    st.toast(`Not sent — the text is in ${s.name}, press Enter there to send it`, "info");
+    st.toast(uiEn(st.settings) ? `Not sent — the text waits at ${s.name}` : `Nicht gesendet – der Text steht bei ${s.name}`, "info", { label: uiEn(st.settings) ? "Send now" : "Jetzt senden", run: () => void api.ptyWrite(id, "\r").catch(() => {}) });
     logVoice({ heard: text, to: s.name, what: "held" });
     return;
   }

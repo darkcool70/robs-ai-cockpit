@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baselineOf, blockingSessions, flowView, hasDeviceLogin, isLoggedIn, isRunningSessionsError, loginInstruction, procState, stopTexts } from "./loginFlow";
+import { baselineOf, blockingSessions, confirmsByHand, flowView, headlineDe, hasDeviceLogin, isLoggedIn, isRunningSessionsError, loginInstruction, procState, stopTexts } from "./loginFlow";
 
 describe("blockingSessions", () => {
   const mk = (id: string, accountId: string | null, running?: boolean) => ({ id, name: `S${id}`, accountId, runtime: running === undefined ? null : { running } });
@@ -22,6 +22,10 @@ describe("stopTexts", () => {
   it("is German by default and English on request", () => {
     expect(stopTexts(false, ["A"]).confirm).toBe("Stoppen und anmelden");
     expect(stopTexts(true, ["A"]).confirm).toBe("Stop them and log in");
+  });
+  it("promises that they start again", () => {
+    expect(stopTexts(false, ["A"]).explain).toContain("von selbst wieder");
+    expect(stopTexts(true, ["A"]).explain).toContain("by themselves");
   });
   it("names the sessions", () => {
     expect(stopTexts(false, ["A", "B"]).title).toContain("A, B");
@@ -70,9 +74,16 @@ describe("flowView", () => {
     expect(flowView(base).steps).toEqual(["active", "pending", "pending"]);
     expect(flowView({ ...base, proc: "starting" }).steps[0]).toBe("active");
   });
-  it("moves to step 2 once the link is there or time passed", () => {
-    expect(flowView({ ...base, hasLoginUrl: true }).steps).toEqual(["done", "active", "pending"]);
-    expect(flowView({ ...base, elapsedMs: 7000 }).steps[1]).toBe("active");
+  it("waits for the person once the link is there or time passed", () => {
+    expect(flowView(base).headline).toContain("Opening");
+    for (const v of [flowView({ ...base, hasLoginUrl: true }), flowView({ ...base, elapsedMs: 7000 })]) {
+      expect(v.steps).toEqual(["active", "pending", "pending"]);
+      expect(v.headline).toContain("Waiting");
+      expect(headlineDe(v.headline)).toContain("Warte");
+    }
+  });
+  it("moves to step 2 when a code was handed over", () => {
+    expect(flowView({ ...base, hasLoginUrl: true, codeSent: true }).steps).toEqual(["done", "active", "pending"]);
   });
   it("success finishes all steps", () => {
     const v = flowView({ ...base, loggedIn: true });
@@ -96,6 +107,15 @@ describe("loginInstruction", () => {
     expect(loginInstruction("codex", "Codex")).toContain("default browser");
     expect(loginInstruction("copilot", "C")).toContain("github.com/login/device");
     expect(loginInstruction("codex", "Codex", true)).toContain("code");
+  });
+  it("never sends anyone to a terminal", () => {
+    for (const p of ["claude", "codex", "copilot", "antigravity", "custom"] as const)
+      for (const de of [true, false])
+        for (const device of [true, false]) expect(loginInstruction(p, "X", device, de)).not.toMatch(/\b(terminal|CLI|agy)\b/i);
+  });
+  it("only agy needs the word of the person", () => {
+    expect(confirmsByHand("antigravity")).toBe(true);
+    expect(confirmsByHand("claude")).toBe(false);
   });
   it("only codex has a device login", () => {
     expect(hasDeviceLogin("codex")).toBe(true);

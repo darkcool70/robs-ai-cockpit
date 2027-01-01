@@ -10,7 +10,8 @@ import { arrived, chatAccount, chatMessages, chatModelFor, chatNotice, chatStyle
 import { speak } from "./tts";
 import { markChatUsed } from "./onboarding";
 import { dictateToChat } from "./voice";
-import { answerDialog, isTrustDialog } from "./dialogKeys";
+import { answerDialog } from "./dialogKeys";
+import { askOf, stuckOf } from "./cliDialog";
 import { uiEn } from "./uiLang";
 
 interface Pending {
@@ -154,24 +155,6 @@ export function answerNotice(yes: boolean, id = useChat.getState().current) {
   if (id) void answerDialog(id, yes).catch(() => {});
 }
 
-/** The chat's own folder is empty and the cockpit's: its "do you trust this folder" question is
- *  answered with yes once per start, so a first chat simply works. Other dialogs (login …) stay. */
-const trusted = new Set<string>();
-async function trustChatFolder(id: string, startedAt: number) {
-  const key = `${id}|${startedAt}`;
-  if (trusted.has(key)) return;
-  trusted.add(key);
-  // the dialog is drawn a moment after the notice
-  for (let i = 0; i < 6; i++) {
-    const screen = await api.ptyScreen(id).catch(() => "");
-    if (isTrustDialog(screen)) {
-      await answerDialog(id, true).catch(() => {});
-      return;
-    }
-    await new Promise((ok) => setTimeout(ok, 500));
-  }
-}
-
 /** Show the conversation's terminal in the workspace (everything the CLI shows). */
 export function showTerminal(id = useChat.getState().current) {
   if (!id) return;
@@ -225,6 +208,8 @@ export interface BarState {
   working: boolean;
   interim: string | null;
   notice: { text: string; kind: "permission" | "dialog" } | null;
+  /** what its CLI asks, with its own choices; `all` is what the card showed (the answer counts only for that) */
+  ask: { title: string; detail: string; options: { n: number; label: string; tone: string }[]; all: string[] } | null;
   starting: boolean;
   dictating: boolean;
   en: boolean;
@@ -244,6 +229,7 @@ export type BarAction =
   | { action: "new" }
   | { action: "stop" }
   | { action: "notice"; yes: boolean }
+  | { action: "pick"; n: number; all: string[] }
   | { action: "dictate" }
   | { action: "open" }
   | { action: "hide" };
@@ -260,6 +246,11 @@ export function pushBar() {
     const st = useApp.getState();
     const id = useChat.getState().current;
     const status = chatStatus(id);
+    const cur = id ? st.sessions[id] : undefined, d = cur?.runtime?.dialog, stuck = stuckOf(cur);
+    // what needs more than a choice (a sign-in, a start that hangs) is settled in the cockpit's window
+    const card = d && d.kind !== "login" ? askOf(d, chatName(), !en()) : null;
+    const ask = card ? { title: card.title, detail: card.detail, options: card.options.map(({ n, label, tone }) => ({ n, label, tone })), all: d!.options }
+      : stuck ? { title: say(`${chatName()} braucht dich kurz im Cockpit`, `${chatName()} needs you in the cockpit for a moment`), detail: "", options: [], all: [] } : null;
     const state: BarState = {
       name: chatName(),
       title: id ? threads().find((t) => t.id === id)?.title ?? null : null,
@@ -267,6 +258,7 @@ export function pushBar() {
       working: status.working,
       interim: status.interim,
       notice: status.notice,
+      ask,
       starting: status.starting,
       dictating: st.voice.state !== "idle" && st.voice.target === "chat",
       en: en(),
@@ -288,17 +280,10 @@ export async function initChat() {
   started = true;
   // the open conversation's session changes → fetch what was said, read the answer aloud if wanted
   let prev: unknown = null;
-  useApp.subscribe((st, before) => {
-    // any chat (also one not open right now) that stops at the trust question of its own folder
-    if (st.sessions !== before.sessions) {
-      for (const t of threads()) {
-        const r = st.sessions[t.id]?.runtime;
-        if (r?.running && r.notice && chatNotice(r.notice)?.kind === "dialog") void trustChatFolder(t.id, r.pid ?? 0);
-      }
-    }
+  useApp.subscribe((st) => {
     const id = useChat.getState().current;
     const rt = id ? st.sessions[id]?.runtime : null;
-    const sig = rt ? `${rt.status}|${rt.turnEndedAt}|${rt.lastMessage?.length}|${rt.interim?.length}|${rt.notice}|${rt.pendingInput}|${st.voice.state}` : null;
+    const sig = rt ? `${rt.status}|${rt.turnEndedAt}|${rt.lastMessage?.length}|${rt.interim?.length}|${rt.notice}|${rt.dialog?.options.join()}|${rt.pendingInput}|${st.voice.state}` : null;
     if (sig === prev) return;
     prev = sig;
     if (id && rt) {
@@ -340,6 +325,11 @@ export async function initChat() {
       case "notice":
         answerNotice(a.yes);
         break;
+      case "pick": {
+        const id = useChat.getState().current;
+        if (id) void api.sessionPick(id, a.n, a.all).catch((e) => useApp.getState().toast(errMsg(e), "error"));
+        break;
+      }
       case "dictate":
         void dictateToChat((text) => void emitTo("bar", "chat-dictated", text).catch(() => {}));
         break;

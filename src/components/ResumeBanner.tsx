@@ -13,7 +13,6 @@ import { uiEn } from "../lib/uiLang";
 export function ResumeBanner() {
   const [ids, setIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [left, setLeft] = useState(0);
   const sessions = useApp((s) => s.sessions);
   const en = useApp((s) => uiEn(s.settings));
 
@@ -42,9 +41,9 @@ export function ResumeBanner() {
         await new Promise((r) => window.setTimeout(r, 150));
         await useApp.getState().restartSession(s.id);
       }
-      setLeft(later.length);
-      if (later.length === 0) setIds([]);
-      else setIds(later.map((s) => s.id));
+      // no room to show the others: they go on all the same, in the background
+      for (const s of later) await useApp.getState().restartSession(s.id);
+      setIds([]);
     } finally {
       setBusy(false);
     }
@@ -60,7 +59,6 @@ export function ResumeBanner() {
     <div role="status" className="flex items-center gap-3 border-b border-line bg-raised px-3 py-1.5 text-[12px] text-fg">
       <span className="min-w-0 flex-1 truncate" title={t.text}>
         {t.text}
-        {left > 0 && <span className="ml-2 text-muted">{t.left(left)}</span>}
       </span>
       <Button size="sm" variant="primary" disabled={busy} onClick={() => void resumeAll()}>{t.all}</Button>
       <Button size="sm" disabled={busy} onClick={look}>{t.single}</Button>

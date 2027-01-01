@@ -19,6 +19,20 @@ export type SessionStatus =
   | "failed";
 
 /** The error that ended an agent's turn (src-tauri/src/failure.rs). */
+/** A question of the CLI as it stands on its screen. */
+export interface CliDialog {
+  kind: "folder" | "tools" | "access" | "login" | "theme" | "permission" | "limit" | "other";
+  text: string[];
+  options: string[];
+  cursor: number;
+}
+
+/** What the user still has to allow before a session can begin (src-tauri/src/ready.rs). */
+export interface SessionNeeds {
+  folders: string[];
+  tools: { name: string; runs: string; file: string }[];
+}
+
 export interface TurnError {
   kind: "model" | "limit" | "auth" | "server" | "network" | "request" | "unknown";
   message: string;
@@ -143,6 +157,8 @@ export interface RuntimeView {
   turnEndedAt?: number | null;
   turnFiles?: number;
   notice?: string | null;
+  /** a list to choose from on its screen, answered by a card (src-tauri/src/dialog.rs) */
+  dialog?: CliDialog | null;
   automation?: AutomationView | null;
   gitBranch?: string | null;
   gitChanged?: number | null;
@@ -787,6 +803,11 @@ export const api = {
   }) => invoke<Session>("session_create", { input }),
   sessionStart: (id: string, cols: number, rows: number) => invoke<Session>("session_start", { id, cols, rows }),
   sessionStop: (id: string) => invoke<void>("session_stop", { id }),
+  sessionNeeds: (id: string) => invoke<SessionNeeds>("session_needs", { id }),
+  sessionAllow: (id: string, folders: string[], tools: Record<string, boolean>) => invoke<void>("session_allow", { id, folders, tools }),
+  /** the maker's own installer, without a terminal (ready.rs) */
+  cliInstall: (provider: string) => invoke<void>("cli_install", { provider }),
+  sessionPick: (id: string, option: number, options: string[]) => invoke<void>("session_pick", { id, option, options }),
   sessionsInterrupted: () => invoke<string[]>("sessions_interrupted"),
   sessionRestart: (id: string, cols: number, rows: number) => invoke<Session>("session_restart", { id, cols, rows }),
   sessionDuplicate: (id: string) => invoke<Session>("session_duplicate", { id }),

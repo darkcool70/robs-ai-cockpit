@@ -12,7 +12,7 @@ import { api } from "../lib/api";
 import type { BarAction, BarState } from "../lib/chat";
 import { resolveTheme } from "../lib/hudModel";
 import { ChatBubble, NoticeCard, ThinkingBubble } from "./ChatParts";
-import { cx } from "./ui";
+import { Button, cx } from "./ui";
 
 /** Logical width of the bar's window (the card plus its shadow margin). */
 const WIDTH = 640;
@@ -91,7 +91,7 @@ export function ChatBar() {
   // compact: the last exchange; big: the whole conversation
   const shown = big ? msgs : last ? msgs.slice(last.who === "ai" ? -2 : -1) : [];
   const busy = !!state?.working || !!state?.starting;
-  const hasPanel = big || shown.length > 0 || busy || !!state?.notice || find !== null;
+  const hasPanel = big || shown.length > 0 || busy || !!state?.notice || !!state?.ask || find !== null;
 
   useLayoutEffect(() => {
     const el = box.current;
@@ -170,7 +170,16 @@ export function ChatBar() {
                   <ChatBubble key={m.key} m={m} en={en} compact={!big} />
                 ))}
                 {busy && <ThinkingBubble interim={state?.interim ?? null} starting={!!state?.starting} en={en} />}
-                {state?.notice && <NoticeCard notice={state.notice} en={en} onAnswer={(yes) => act({ action: "notice", yes })} />}
+                {state?.ask ? (
+                  <div className="rounded-lg border border-accent/60 bg-raised p-3 text-[12.5px]" role="alertdialog" aria-label={state.ask.title} data-bar-ask>
+                    <b>{state.ask.title}</b>
+                    {state.ask.detail && <p className="mt-1 max-h-24 overflow-auto break-words text-muted">{state.ask.detail}</p>}
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {state.ask.options.map((o) => <Button key={o.n} size="sm" variant={o.tone === "yes" ? "primary" : o.tone === "no" ? "danger" : "default"} onClick={() => act({ action: "pick", n: o.n, all: state.ask!.all })}>{o.label}</Button>)}
+                      {!state.ask.options.length && <Button size="sm" variant="primary" onClick={() => act({ action: "open" })}>{t("Ansehen", "Look")}</Button>}
+                    </div>
+                  </div>
+                ) : state?.notice && <NoticeCard notice={state.notice} en={en} onAnswer={(yes) => act({ action: "notice", yes })} />}
                 {lastAnswer && !busy && (
                   <div className="-mt-1 flex gap-1.5 pl-1">
                     <button className="flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[11.5px] text-muted hover:border-accent/60 hover:text-fg" title={t("In das Programm einfügen, das vorher vorne war", "Paste into the program that was in front before")} onClick={() => void paste()}>

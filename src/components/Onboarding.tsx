@@ -44,14 +44,26 @@ function useRescan() {
       const clis = await api.detectClis();
       useApp.setState({ clis });
       const found = clis.some((c) => (c.provider === "claude" || c.provider === "codex") && !!c.path);
-      useApp.getState().toast(found ? t("KI-Programm gefunden", "AI tool found") : t("Noch nichts gefunden – nach der Installation ein neues Terminal öffnen und erneut suchen", "Nothing found yet — after installing, open a new terminal and search again"), found ? "ok" : "warn");
+      useApp.getState().toast(found ? t("KI-Programm gefunden", "AI tool found") : t("Noch nichts gefunden – starte das Cockpit nach der Installation einmal neu", "Nothing found yet — restart the cockpit once after installing"), found ? "ok" : "warn");
     } catch (e) {
       useApp.getState().toast(errMsg(e), "error");
     } finally {
       setBusy(false);
     }
   };
-  return { busy, run };
+  /** the maker's own installer, then look again */
+  const install = async (provider: "claude" | "codex") => {
+    setBusy(true);
+    try {
+      await api.cliInstall(provider);
+    } catch (e) {
+      useApp.getState().toast(errMsg(e), "error");
+      setBusy(false);
+      return;
+    }
+    await run();
+  };
+  return { busy, run, install };
 }
 
 function CopyLine({ label, line }: { label: string; line: string }) {
@@ -128,15 +140,24 @@ export function Onboarding() {
             n={1}
             step={steps[0]}
             title={steps[0].done ? t("KI-Programm gefunden", "AI tool found") : t("KI-Programm installieren", "Install an AI tool")}
-            text={steps[0].done ? t("Claude Code oder Codex ist auf diesem PC vorhanden.", "Claude Code or Codex is on this PC.") : t("Installiere Claude Code oder Codex (braucht Node.js), öffne danach ein neues Terminal und such erneut.", "Install Claude Code or Codex (needs Node.js), then open a new terminal and search again.")}
+            text={steps[0].done ? t("Claude Code oder Codex ist auf diesem PC vorhanden.", "Claude Code or Codex is on this PC.") : t("Ein Klick genügt: Das Cockpit lädt das Installationsprogramm beim Hersteller (claude.ai, bei Codex npm) und führt es aus.", "One click is enough: the cockpit fetches the maker's installer (claude.ai, for Codex npm) and runs it.")}
           >
             {!steps[0].done && (
               <>
-                <CopyLine label="Claude Code" line={PROVIDERS.claude.install} />
-                <CopyLine label="Codex" line={PROVIDERS.codex.install} />
-                <Button size="sm" variant="primary" disabled={rescan.busy} onClick={() => void rescan.run()}>
-                  <RefreshCw size={11} className={rescan.busy ? "animate-spin" : ""} /> {t("Erneut suchen", "Search again")}
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm" variant="primary" disabled={rescan.busy} onClick={() => void rescan.install("claude")}>{t("Claude Code installieren", "Install Claude Code")}</Button>
+                  <Button size="sm" disabled={rescan.busy} onClick={() => void rescan.install("codex")}>{t("Codex installieren", "Install Codex")}</Button>
+                  <Button size="sm" variant="ghost" disabled={rescan.busy} onClick={() => void rescan.run()}>
+                    <RefreshCw size={11} className={rescan.busy ? "animate-spin" : ""} /> {rescan.busy ? t("Einen Moment …", "One moment…") : t("Erneut suchen", "Search again")}
+                  </Button>
+                </div>
+                <details className="text-[11.5px] text-muted">
+                  <summary className="cursor-pointer">{t("Lieber selbst installieren", "Rather install it yourself")}</summary>
+                  <div className="mt-1.5 space-y-1.5">
+                    <CopyLine label="Claude Code" line={PROVIDERS.claude.install} />
+                    <CopyLine label="Codex" line={PROVIDERS.codex.install} />
+                  </div>
+                </details>
               </>
             )}
           </StepRow>

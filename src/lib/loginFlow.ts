@@ -12,7 +12,7 @@ export interface Baseline {
 export type StepState = "pending" | "active" | "done" | "failed";
 
 export interface FlowView {
-  /** The three steps: browser opens, sign in, done. */
+  /** The three steps: sign in in the browser, check, done. */
   steps: [StepState, StepState, StepState];
   phase: "working" | "success" | "failed";
   headline: string;
@@ -58,6 +58,8 @@ export function flowView(opts: {
   /** the final status check after the process exit has finished */
   finalChecked: boolean;
   startError: boolean;
+  /** a code from the browser was just handed to the CLI */
+  codeSent?: boolean;
 }): FlowView {
   if (opts.loggedIn) return { steps: ["done", "done", "done"], phase: "success", headline: "Logged in" };
   if (opts.startError) return { steps: ["failed", "pending", "pending"], phase: "failed", headline: "The login could not be started" };
@@ -65,15 +67,19 @@ export function flowView(opts: {
     if (!opts.finalChecked) return { steps: ["done", "active", "pending"], phase: "working", headline: "Checking the login…" };
     return { steps: ["done", "failed", "pending"], phase: "failed", headline: "The login ended without a connected account" };
   }
-  // The browser step lasts until the CLI printed its link, or a few seconds passed.
-  const browserOpen = opts.proc === "starting" || (!opts.hasLoginUrl && opts.elapsedMs < 6000);
-  return browserOpen
-    ? { steps: ["active", "pending", "pending"], phase: "working", headline: "Waiting for the CLI to open the sign-in page…" }
-    : { steps: ["done", "active", "pending"], phase: "working", headline: "Sign in, then come back — this window notices it by itself" };
+  // The code went back to the CLI: the browser part is done.
+  if (opts.codeSent) return { steps: ["done", "active", "pending"], phase: "working", headline: "Checking the login…" };
+  // The page is on its way until the CLI printed its link, or a few seconds passed.
+  const opening = opts.proc === "starting" || (!opts.hasLoginUrl && opts.elapsedMs < 6000);
+  return {
+    steps: ["active", "pending", "pending"],
+    phase: "working",
+    headline: opening ? "Opening the sign-in page…" : "Waiting for you to sign in. This window notices it by itself.",
+  };
 }
 
-export const STEP_LABELS = ["Browser opens", "Sign in", "Done"] as const;
-export const STEP_LABELS_DE = ["Browser öffnet", "Anmelden", "Fertig"] as const;
+export const STEP_LABELS = ["Sign in in the browser", "Check the login", "Done"] as const;
+export const STEP_LABELS_DE = ["Im Browser anmelden", "Anmeldung prüfen", "Fertig"] as const;
 
 /** The headlines of `flowView` in German. */
 const HEADLINE_DE: Record<string, string> = {
@@ -81,43 +87,49 @@ const HEADLINE_DE: Record<string, string> = {
   "The login could not be started": "Die Anmeldung ließ sich nicht starten",
   "Checking the login…": "Prüfe die Anmeldung …",
   "The login ended without a connected account": "Die Anmeldung endete ohne verbundenes Konto",
-  "Waiting for the CLI to open the sign-in page…": "Warte, bis das CLI die Anmeldeseite öffnet …",
-  "Sign in, then come back — this window notices it by itself": "Melde dich an und komm zurück – dieses Fenster merkt es von selbst",
+  "Opening the sign-in page…": "Die Anmeldeseite wird geöffnet …",
+  "Waiting for you to sign in. This window notices it by itself.": "Warte auf deine Anmeldung. Dieses Fenster merkt es von selbst.",
 };
 export const headlineDe = (h: string): string => HEADLINE_DE[h] ?? h;
 
 /** One line: what will happen for this provider. */
 export function loginInstruction(provider: Provider, name: string, device = false, de = false): string {
   if (de) {
-    if (device) return `Unten erscheint ein kurzer Code. Öffne den Link in einem beliebigen Browserfenster (privat geht auch), gib den Code ein und melde dich mit dem Konto an, das du für ${name} willst.`;
+    if (device) return `Gleich erscheint hier ein kurzer Code. Öffne die Anmeldeseite, gib ihn dort ein und melde dich mit dem Konto an, das du für ${name} willst.`;
     switch (provider) {
       case "claude":
         return `Ein neues privates Browserfenster öffnet sich, damit du das Konto für ${name} wählen kannst. Melde dich dort an – das Cockpit merkt es.`;
       case "codex":
-        return `Codex öffnet deinen Standardbrowser. Ist dort das falsche ChatGPT-Konto angemeldet, nimm „Anmeldung im privaten Fenster öffnen“ oder die Anmeldung per Gerätecode.`;
+        return `Dein Standardbrowser öffnet sich. Ist dort das falsche ChatGPT-Konto angemeldet, nimm „Anmeldung im privaten Fenster öffnen“ oder die Anmeldung per Gerätecode.`;
       case "copilot":
-        return `Copilot zeigt einen Einmal-Code und github.com/login/device – öffne die Seite (oder „Anmeldung im privaten Fenster öffnen“) und melde dich mit deinem GitHub-Konto an.`;
+        return `Melde dich im Browser mit deinem GitHub-Konto an. Braucht GitHub einen Einmal-Code, erscheint er hier: Gib ihn auf github.com/login/device ein.`;
       case "antigravity":
-        return `agy fragt, wie du dich anmelden willst: Google-Anmeldung wählen, im Browser anmelden, den Code hier zurückkopieren, dann die Bedingungen und die Ordner-Frage bestätigen.`;
+        return `Melde dich im Browser mit deinem Google-Konto an. Was dabei gefragt wird, beantwortest du hier mit einem Klick.`;
       default:
-        return `Folge den Fragen des CLIs unten, um dich bei ${name} anzumelden.`;
+        return `Melde dich bei ${name} an. Was dabei gefragt wird, erscheint hier.`;
     }
   }
   if (device) {
-    return `A short code appears below. Open the link in any browser window (a private one is fine), enter the code and sign in with the account you want for ${name}.`;
+    return `A short code appears here in a moment. Open the sign-in page, enter it there and sign in with the account you want for ${name}.`;
   }
   switch (provider) {
     case "claude":
       return `A fresh private browser window opens so you can choose the account for ${name}. Sign in there — the cockpit notices it.`;
     case "codex":
-      return `Codex opens your default browser. If it is signed in to the wrong ChatGPT account, use "Open login in private window" or the device code login.`;
+      return `Your default browser opens. If it is signed in to the wrong ChatGPT account, use "Open login in private window" or the device code login.`;
     case "copilot":
-      return `Copilot shows a one-time code and github.com/login/device — open it (or use "Open login in private window") and sign in with your GitHub account.`;
+      return `Sign in with your GitHub account in the browser. If GitHub needs a one-time code, it appears here: enter it on github.com/login/device.`;
     case "antigravity":
-      return `agy asks how to sign in: choose Google sign-in, log in in the browser, paste the code back here, then accept its terms and the folder trust question.`;
+      return `Sign in with your Google account in the browser. Whatever it asks on the way, you answer here with a click.`;
     default:
-      return `Follow the prompts of the CLI below to sign in to ${name}.`;
+      return `Sign in to ${name}. Whatever it asks on the way appears here.`;
   }
+}
+
+/** agy never reports its Google login (it stays in the system keyring) and keeps running after it:
+ *  "connected" only means installed there, so the person says when the sign-in is done. */
+export function confirmsByHand(provider: Provider): boolean {
+  return provider === "antigravity";
 }
 
 /** The sessions of this account that are running right now (the backend refuses a login then). */
@@ -149,7 +161,7 @@ export function stopTexts(en: boolean, names: string[]): StopTexts {
   return en
     ? {
         title: names.length === 1 ? `Still running for this account: ${list}` : `Still running for this account (${names.length}): ${list}`,
-        explain: "The login needs these sessions stopped. Afterwards you can restart them from their tab.",
+        explain: "The login needs these sessions stopped. Afterwards they start again by themselves.",
         confirm: "Stop them and log in",
         cancel: "Cancel",
         stopping: "Stopping the sessions…",
@@ -157,7 +169,7 @@ export function stopTexts(en: boolean, names: string[]): StopTexts {
       }
     : {
         title: names.length === 1 ? `Läuft noch für dieses Konto: ${list}` : `Laufen noch für dieses Konto (${names.length}): ${list}`,
-        explain: "Für die Anmeldung müssen diese Sitzungen gestoppt sein. Danach kannst du sie in ihrem Tab wieder starten.",
+        explain: "Für die Anmeldung müssen diese Sitzungen gestoppt sein. Danach starten sie von selbst wieder.",
         confirm: "Stoppen und anmelden",
         cancel: "Abbrechen",
         stopping: "Sitzungen werden gestoppt …",

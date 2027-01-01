@@ -1,3 +1,4 @@
+import { ensureReady } from "./lib/ready";
 import { create } from "zustand";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -181,6 +182,8 @@ interface State {
   setSetting: (key: string, value: unknown) => Promise<void>;
   setAutoContinue: (id: string, on: boolean) => Promise<void>;
   queueInput: (id: string, text: string) => Promise<boolean>;
+  /** a stopped agent is started first: who writes to it should not have to think of that */
+  wakeSession: (id: string) => Promise<boolean>;
   handoffSession: (id: string, accountId: string, message?: string) => Promise<void>;
   setTeamOpen: (open: boolean) => void;
   setBroadcastOpen: (open: boolean) => void;
@@ -435,10 +438,7 @@ export const useApp = create<State>((set, get) => ({
     const t = st.tasks.find((x) => x.id === taskId);
     const s = st.sessions[sessionId];
     if (!t || !s) return;
-    if (!s.runtime?.running) {
-      st.toast(`"${s.name}" is not running — start it first`, "warn");
-      return;
-    }
+    if (!(await st.wakeSession(sessionId))) return;
     // `extra`: the exact message (feedback, review request); default is the task itself.
     const text = extra?.trim() || [t.title, t.text.trim()].filter(Boolean).join("\n\n");
     if (!(await st.queueInput(sessionId, text))) return;
@@ -548,13 +548,14 @@ export const useApp = create<State>((set, get) => ({
       });
       // A CLI that ends right after starting looks like "Start does nothing": say why.
       const started = startedAt[s.id];
-      if (s.kind === "agent" && ev.payload.code !== 0 && started && Date.now() - started < 20_000) {
+      if (s.kind === "agent" && ev.payload.code !== 0 && ev.payload.status !== "stopped" && started && Date.now() - started < 20_000) {
         void api.ptyScreen(s.id).catch(() => "").then((screen) => {
-          const last = screen.split("\n").map((l) => l.trim()).filter(Boolean).slice(-3).join(" · ");
+          const last = screen.split("\n").map((l) => l.trim()).filter(Boolean).slice(-3).join(" · ").slice(0, 220);
+          const en = uiEn(get().settings), name = s.name.split(" · ")[0];
           get().toast(
-            `${s.name} ended right after starting (exit ${ev.payload.code ?? "?"})${last ? `: ${last.slice(0, 220)}` : ""}`,
+            `${en ? `${name} ended right after starting` : `${name} ist gleich nach dem Start ausgegangen`}${last ? `: ${friendlyError(last, en)}` : ""}`,
             "error",
-            { label: "Try again", run: () => void get().startSession(s.id) },
+            { label: en ? "Try again" : "Nochmal", run: () => void get().startSession(s.id) },
           );
         });
       }
@@ -646,6 +647,10 @@ export const useApp = create<State>((set, get) => ({
     } catch (e) {
       get().toast(errMsg(e), "error");
     }
+  },
+  wakeSession: async (id) => {
+    if (get().sessions[id]?.kind === "agent" && !get().sessions[id].runtime?.running) await get().startSession(id);
+    return get().sessions[id]?.runtime?.running === true;
   },
   queueInput: async (id, text) => {
     try {
@@ -854,8 +859,9 @@ export const useApp = create<State>((set, get) => ({
     }
     set((s) => ({ launching: { ...s.launching, [id]: true } }));
     get().markStarted(id);
-    startedAt[id] = Date.now();
     try {
+      if (!(await ensureReady(id))) return;
+      startedAt[id] = Date.now();
       await terms.attach(id);
       terms.prepareForStart(id);
       const { cols, rows } = terms.size(id);
@@ -883,6 +889,7 @@ export const useApp = create<State>((set, get) => ({
     delete startedAt[id];
     set((s) => ({ launching: { ...s.launching, [id]: true } }));
     try {
+      if (!(await ensureReady(id))) return;
       await terms.attach(id);
       terms.prepareForStart(id);
       const { cols, rows } = terms.size(id);

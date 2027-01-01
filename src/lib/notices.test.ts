@@ -3,9 +3,9 @@ import { isNotStarted, ownNotice } from "./notices";
 
 describe("the cockpit's own notices", () => {
   it("says them in the user's language, with the name", () => {
-    expect(ownNotice("Not started yet: look at its terminal, or restart it", "Jana", true)).toBe("Jana kommt nicht hoch. Sieh ins Terminal oder starte neu.");
-    expect(ownNotice("Answer the dialog in the terminal (e.g. trust this folder) — your queued task is sent right after", "Jana", true)).toMatch(/^Jana wartet auf eine Antwort/);
-    expect(ownNotice("Your text is in the input box but was not sent: press Enter in the terminal", "Jana", false)).toMatch(/Jana's input box/);
+    expect(ownNotice("Not started yet: it takes longer than usual", "Jana", true)).toBe("Jana kommt nicht hoch. Ein Neustart hilft meistens.");
+    expect(ownNotice("It asks something before it can go on", "Jana", true)).toMatch(/^Jana fragt dich etwas/);
+    expect(ownNotice("Your text is in the input box but was not sent", "Jana", false)).toMatch(/Jana's input box/);
   });
   it("leaves the CLI's words alone", () => {
     expect(ownNotice("Claude needs your permission to use Bash", "Jana", true)).toBeNull();

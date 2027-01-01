@@ -148,6 +148,8 @@ pub struct RuntimeView {
     pub turn_files: u32,
     /// Permission request or other notice from the CLI ("Claude needs your permission…").
     pub notice: Option<String>,
+    /// A list to choose from on its screen, answered in the cockpit (dialog.rs).
+    pub dialog: Option<crate::dialog::Dialog>,
     /// Loop / prompt queue attached to this session.
     pub automation: Option<AutomationView>,
     pub git_branch: Option<String>,
@@ -326,6 +328,10 @@ pub struct Runtime {
     pub automation: Option<crate::automation::Automation>,
     /// Claude: SessionStart hook seen (the REPL is past onboarding/trust dialogs).
     session_started: bool,
+    /// The user has allowed every folder of this session (ready.rs): should the CLI ask all the same, yes.
+    pub folders_ok: bool,
+    /// When that yes was given last, and how often.
+    folder_yes: (i64, u8),
     hook_offset: u64,
     last_hook: Option<(bool, i64)>,
     /// Claude: the `StopFailure` hook is registered for this run (sink::supports_stop_failure).
@@ -414,13 +420,13 @@ struct SubmitCheck {
 /// A CLI that has not reported its session after this long needs a look (a dialog nobody
 /// answered, or it hangs); its notice says so.
 const START_GRACE_MS: i64 = 30_000;
-pub const NOT_STARTED_NOTICE: &str = "Not started yet: look at its terminal, or restart it";
+pub const NOT_STARTED_NOTICE: &str = "Not started yet: it takes longer than usual";
 /// How much of a queued text the view shows.
 const PENDING_TEXT_MAX: usize = 20_000;
 
 const SUBMIT_GRACE_MS: i64 = 3_000;
 const SUBMIT_MAX_TRIES: u8 = 3;
-pub const NOT_SUBMITTED_NOTICE: &str = "Your text is in the input box but was not sent: press Enter in the terminal";
+pub const NOT_SUBMITTED_NOTICE: &str = "Your text is in the input box but was not sent";
 
 impl Runtime {
     #[allow(clippy::too_many_arguments)]
@@ -493,6 +499,7 @@ impl Runtime {
                 turn_ended_at: None,
                 turn_files: 0,
                 notice: None,
+                dialog: None,
                 automation: None,
                 git_branch: None,
                 git_changed: None,
@@ -507,6 +514,8 @@ impl Runtime {
             cost_logged: None,
             limit_recorded: None,
             submit_check: None,
+            folders_ok: false,
+            folder_yes: (0, 0),
             supervising: false,
             turn_error: None,
             last_signal: None,
@@ -549,6 +558,15 @@ impl Runtime {
     }
 
     /// Claude tells when its session began (hooks); until then it starts, waits at a dialog or hangs.
+    /// The user picked an answer: its card goes at once, the next look at the screen decides.
+    pub fn dialog_answered(&mut self) {
+        self.view.dialog = None;
+        if self.view.notice.as_deref() == Some(DIALOG_NOTICE) {
+            self.view.notice = None;
+        }
+        self.view_changed = true;
+    }
+
     fn not_started(&self) -> bool {
         self.kind == "agent" && self.provider == Provider::Claude && self.hooks && !self.session_started
     }
@@ -1082,7 +1100,7 @@ static TRUST_PROMPT: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy
 static BROWSER_PROMPT: once_cell::sync::Lazy<regex::Regex> =
     once_cell::sync::Lazy::new(|| regex::Regex::new(r"(?im)^[ \t]*(?:│[ \t]*)?(?:[❯›>][ \t]*)?(?:\d+[.)][ \t]*)?No, keep browser tools off\b").unwrap());
 
-pub const DIALOG_NOTICE: &str = "Answer the dialog in the terminal (e.g. trust this folder) — your queued task is sent right after";
+pub const DIALOG_NOTICE: &str = "It asks something before it can go on";
 
 /// What the CLIs show once their input box is ready (footer / empty-composer placeholder).
 static READY_HINT: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| {
@@ -1101,7 +1119,7 @@ pub fn ready_for_input(provider: Provider, hooks: bool, session_started: bool, s
         return false;
     }
     // Nothing rendered yet (e.g. the terminal has not answered the console's startup query).
-    if screen.trim().is_empty() || TRUST_PROMPT.is_match(screen) {
+    if screen.trim().is_empty() || TRUST_PROMPT.is_match(screen) || crate::dialog::read(screen).is_some() {
         return false;
     }
     // Claude with hooks already proved readiness via SessionStart; otherwise the input box
@@ -1422,6 +1440,7 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
     let mut deliveries: Vec<(Arc<crate::pty::PtyHandle>, String, Provider)> = Vec::new();
     let mut enters: Vec<Arc<crate::pty::PtyHandle>> = Vec::new();
     let mut escapes: Vec<Arc<crate::pty::PtyHandle>> = Vec::new();
+    let mut picks: Vec<(Arc<crate::pty::PtyHandle>, crate::dialog::Dialog, usize)> = Vec::new();
     let mut resume_requests: Vec<(String, String)> = Vec::new();
     let mut new_activity: Vec<(String, crate::activity::Activity)> = Vec::new();
     let mut automation_saves: Vec<crate::automation::Automation> = Vec::new();
@@ -1640,9 +1659,46 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
             }
         }
 
+        // --- a question on its screen (a list to choose from) ---------------------------
+        if rt.kind == "agent" {
+            let d = handle.as_ref().filter(|_| running && out_ms > 0 && now - out_ms > 700).map(|h| crate::dialog::read(&h.screen_text()));
+            match (d, &handle) {
+                // its browser tools stay off, queued text or not
+                (Some(Some(d)), Some(h)) if rt.provider == Provider::Claude && d.options.iter().any(|o| o.starts_with("No, keep browser tools off")) => {
+                    if now - out_ms > 800 && !rt.pending_input.as_ref().is_some_and(|_| !rt.carry_queue) {
+                        escapes.push(h.clone());
+                    }
+                }
+                (Some(Some(d)), Some(h)) => {
+                    // allowed by the user in the cockpit, asked all the same: the same answer. Only while it
+                    // starts – later such words on the screen may come from anywhere.
+                    let starting = if rt.provider == Provider::Claude && rt.hooks { !rt.session_started } else { now - rt.started_ms < 60_000 };
+                    let yes = crate::dialog::yes_to_folder(&d).filter(|_| starting && rt.folders_ok && rt.folder_yes.1 < 6);
+                    if let Some(n) = yes {
+                        if now - rt.folder_yes.0 > 2_500 {
+                            rt.folder_yes = (now, rt.folder_yes.1 + 1);
+                            picks.push((h.clone(), d, n));
+                        }
+                    } else if now - out_ms > 1_200 && now - rt.started_ms > 2_500 {
+                        if rt.view.notice.is_none() || rt.view.notice.as_deref() == Some(NOT_STARTED_NOTICE) {
+                            rt.view.notice = Some(DIALOG_NOTICE.into());
+                        }
+                        rt.view.dialog = Some(d);
+                    }
+                }
+                // (still drawing: what was there stays until it is read again)
+                (None, Some(_)) if running => {}
+                _ => {
+                    rt.view.dialog = None;
+                    if rt.view.notice.as_deref() == Some(DIALOG_NOTICE) {
+                        rt.view.notice = None;
+                    }
+                }
+            }
+        }
         // --- a start that does not come through -----------------------------------------
         // (said, never waited out in silence: what is queued for it would seem to vanish)
-        if running && rt.not_started() && now - rt.started_ms > START_GRACE_MS {
+        if running && rt.not_started() && rt.view.dialog.is_none() && now - rt.started_ms > START_GRACE_MS {
             if rt.view.notice.is_none() {
                 rt.view.notice = Some(NOT_STARTED_NOTICE.into());
             }
@@ -1666,9 +1722,6 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
                     }
                 } else if rt.provider == Provider::Claude && BROWSER_PROMPT.is_match(&screen) && now - out_ms > 800 {
                     escapes.push(h.clone());
-                } else if now - rt.started_ms > 4000 && TRUST_PROMPT.is_match(&screen) {
-                    // The queued task waits for a dialog only the user should answer.
-                    rt.view.notice = Some(DIALOG_NOTICE.into());
                 }
             }
         } else if exited && !rt.carry_queue {
@@ -1721,6 +1774,7 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
         let changed = std::mem::take(&mut rt.view_changed)
             || prev.status != rt.view.status
             || prev.attention != rt.view.attention
+            || prev.dialog != rt.view.dialog
             || prev.model != rt.view.model
             || prev.provider_session_id != rt.view.provider_session_id
             || prev.transcript_path != rt.view.transcript_path
@@ -1816,6 +1870,11 @@ pub fn tick(app: &AppHandle, db: &Db, pty: &PtyManager, runtimes: &Runtimes) {
     }
     for job in supervise {
         crate::supervise(app.clone(), job);
+    }
+    for (h, d, n) in picks {
+        std::thread::spawn(move || {
+            let _ = crate::dialog::press(&h, &d, n);
+        });
     }
     for h in escapes {
         let _ = h.write(b"\x1b");

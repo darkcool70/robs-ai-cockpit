@@ -202,16 +202,16 @@ export function AccountsView() {
 
 const LOGIN_NOTE_DE: Partial<Record<Provider, (name: string) => string>> = {
   claude: (name) => `Die Anmeldung öffnet ein neues privates Browserfenster, damit du das Konto für ${name} wählen kannst.`,
-  codex: () => `Codex öffnet deinen Standardbrowser. Ist dort das falsche ChatGPT-Konto angemeldet, nimm „Anmeldung im privaten Fenster öffnen“ oder die Anmeldung per Gerätecode.`,
-  copilot: () => `Copilot zeigt einen Einmal-Code und github.com/login/device – öffne die Seite (oder „Anmeldung im privaten Fenster öffnen“) und melde dich mit deinem GitHub-Konto an. Copilot Free gehört zu jedem GitHub-Konto.`,
-  antigravity: () => `Beim ersten Start fragt agy, wie du dich anmelden willst: Google-Anmeldung wählen, im Browser anmelden, den Code zurückkopieren, dann die Bedingungen und die Ordner-Frage bestätigen.`,
+  codex: () => `Die Anmeldung öffnet deinen Standardbrowser. Ist dort das falsche ChatGPT-Konto angemeldet, nimm „Anmeldung im privaten Fenster öffnen“ oder die Anmeldung per Gerätecode.`,
+  copilot: () => `Du meldest dich im Browser mit deinem GitHub-Konto an. Braucht GitHub einen Einmal-Code, zeigt ihn dir das Cockpit. Copilot Free gehört zu jedem GitHub-Konto.`,
+  antigravity: () => `Du meldest dich im Browser mit deinem Google-Konto an. Was dabei gefragt wird, beantwortest du im Anmeldefenster des Cockpits mit einem Klick.`,
 };
 
 const LOGIN_NOTE: Partial<Record<Provider, (name: string) => string>> = {
   claude: (name) => `Login opens a fresh private browser window so you can choose the account for ${name}.`,
-  codex: () => `Codex opens your default browser. If it is signed in to the wrong ChatGPT account, use "Open login in private window" in the login pane, or the device code login.`,
-  copilot: () => `Copilot shows a one-time code and github.com/login/device — open it (or "Open login in private window") and sign in with your GitHub account. Copilot Free is included in every GitHub account.`,
-  antigravity: () => `On its first start agy asks how to sign in: choose Google sign-in, log in in the browser, paste the code back, then accept its terms and the folder trust question.`,
+  codex: () => `Login opens your default browser. If it is signed in to the wrong ChatGPT account, use "Open login in private window" or the device code login.`,
+  copilot: () => `You sign in with your GitHub account in the browser. If GitHub needs a one-time code, the cockpit shows it to you. Copilot Free is included in every GitHub account.`,
+  antigravity: () => `You sign in with your Google account in the browser. Whatever it asks on the way, you answer with a click in the cockpit's login window.`,
 };
 
 function AccountCard({ account: a, quota, history, tokens, onLogin }: { account: Account; quota: QuotaWindow[]; history: QuotaWindow[]; tokens: number; onLogin: (a: Account, device: boolean) => void }) {
@@ -297,7 +297,7 @@ function AccountCard({ account: a, quota, history, tokens, onLogin }: { account:
         )}
         {ordered.length === 0 ? (
           <div className="rounded border border-dashed border-line-strong px-2 py-2 text-[12px] text-muted">
-            {free ? <>{t("Freies Kontingent: tippe", "Free allowance: type")} <code>/usage</code> {t("im CLI", "in the CLI")}</> : <>{t("Kontingent-Details unter", "Quota details available in")} <code>/status</code></>}
+            {free ? t("Freies Kontingent: steht nur beim Anbieter", "Free allowance: only the provider shows it") : t("Kontingent-Details: unten ansehen", "Quota details: see below")}
             {a.provider === "claude" && <span className="text-faint">{t(" – genaue Werte stehen hier nach der ersten Antwort einer Cockpit-Sitzung.", " — exact values appear here after the first reply of a cockpit session.")}</span>}
             {free && <span className="text-faint">{t(" – das CLI meldet es nicht ans Cockpit; ein aufgebrauchtes Kontingent zeigt sich als Limit.", " — the CLI does not report it to the cockpit; a used-up allowance shows as “rate-limited”.")}</span>}
           </div>
@@ -354,7 +354,7 @@ function AccountCard({ account: a, quota, history, tokens, onLogin }: { account:
       </div>
       <div className="mt-auto flex flex-wrap gap-1.5 border-t border-line px-3 py-2">
         <Button size="sm" variant={a.authStatus === "connected" ? "default" : "primary"} onClick={() => login()}>
-          <LogIn size={12} /> {a.authStatus === "connected" ? (a.provider === "antigravity" ? t("agy öffnen (Anmeldung)", "Open agy (sign-in)") : t("Neu anmelden / Konto wechseln", "Log in again / switch account")) : en ? info?.loginLabel ?? "Log in" : t("Anmelden", "Log in")}
+          <LogIn size={12} /> {a.authStatus === "connected" ? (a.provider === "antigravity" ? t("Mit Google anmelden", "Sign in with Google") : t("Neu anmelden / Konto wechseln", "Log in again / switch account")) : en ? info?.loginLabel ?? "Log in" : t("Anmelden", "Log in")}
         </Button>
         {a.provider === "codex" && (
           <Button size="sm" onClick={() => login(true)} title={t("Zeigt einen kurzen Code; öffne den Link in einem beliebigen Browserfenster (z. B. privat) und melde dich mit dem gewünschten Konto an", "Shows a short code; open the link in any browser window (e.g. a private one) and sign in with the account you want")}>
@@ -362,7 +362,7 @@ function AccountCard({ account: a, quota, history, tokens, onLogin }: { account:
           </Button>
         )}
         <Button size="sm" onClick={() => void openUtility("status", a.id)} title={info?.quotaHint}>
-          <Terminal size={12} /> {free ? t("/usage öffnen", "Open /usage") : t("/status öffnen", "Open /status")}
+          <Terminal size={12} /> {t("Kontingent beim Anbieter ansehen", "See the quota at the provider")}
         </Button>
         <Button size="sm" variant="ghost" onClick={() => void createSession({ accountId: a.id, projectId: activeProjectId })}>
           <Plus size={12} /> {t("Neue Sitzung", "New session")}

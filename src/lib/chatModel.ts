@@ -2,6 +2,7 @@
 // session of its own (Claude Code or Codex) in ~/.ai-cockpit/chat; what was said comes from the
 // session's timeline. Nothing here touches the store or Tauri.
 
+import { isDialogNotice } from "./notices";
 import type { Account, Provider, TimelineItem } from "./api";
 import { uiEn } from "./uiLang";
 
@@ -170,7 +171,7 @@ export function chatNotice(notice: string | null | undefined, en = false): { tex
   if (!notice) return null;
   const tool = /permission to use (.+)$/i.exec(notice)?.[1];
   if (tool) return { kind: "permission", text: en ? `It wants to use ${tool} and waits for your OK.` : `Es möchte ${tool} benutzen und wartet auf dein OK.` };
-  if (/dialog|trust/i.test(notice)) return { kind: "dialog", text: en ? "The AI program asks something once (e.g. whether to trust the chat folder)." : "Das KI-Programm fragt einmalig etwas (z. B. ob es dem Chat-Ordner vertrauen darf)." };
+  if (isDialogNotice(notice) || /dialog|trust/i.test(notice)) return { kind: "dialog", text: en ? "The AI program asks something before it goes on." : "Das KI-Programm fragt etwas, bevor es weitergeht." };
   return null;
 }
 

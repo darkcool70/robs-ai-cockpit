@@ -551,9 +551,12 @@ pub fn build_agent_command(l: &AgentLaunch) -> LaunchSpec {
             if o.web_search {
                 args.push("--search".into());
             }
-            for d in o.add_dirs.iter().map(|d| d.trim()).filter(|d| !d.is_empty()) {
-                args.push("--add-dir".into());
-                args.push(d.into());
+            // As its sandbox's writable folders, not as `--add-dir`: where the sandbox cannot widen
+            // (read-only, or not set up on Windows) Codex ends at once over that flag. Reading needs none.
+            let roots: Vec<String> = o.add_dirs.iter().map(|d| d.trim()).filter(|d| !d.is_empty() && !d.contains('\'')).map(|d| format!("'{d}'")).collect();
+            if !roots.is_empty() {
+                args.push("-c".into());
+                args.push(format!("sandbox_workspace_write.writable_roots=[{}]", roots.join(",")));
             }
         }
         // Copilot / Antigravity: model, resume and extra directories only. The autonomy levels are
@@ -1060,7 +1063,7 @@ mod tests {
             binary: "codex", account: acc.clone(), cwd: "/w", mode: SessionMode::Resume { session_id: "id".into() },
             model: None, display_name: Some("ignored"), settings_file: None, options: &o, extra_args: &[],
         });
-        assert_eq!(spec.args, vec!["resume", "id", "-c", "check_for_update_on_startup=false", "-c", "model_reasoning_effort=xhigh", "--approve-for-me", "--search", "--add-dir", "/x"]);
+        assert_eq!(spec.args, vec!["resume", "id", "-c", "check_for_update_on_startup=false", "-c", "model_reasoning_effort=xhigh", "--approve-for-me", "--search", "-c", "sandbox_workspace_write.writable_roots=['/x']"]);
         for (level, expect) in [
             ("plan", vec!["--sandbox", "read-only", "--ask-for-approval", "on-request"]),
             ("accept-edits", vec!["--sandbox", "workspace-write", "--ask-for-approval", "on-request"]),

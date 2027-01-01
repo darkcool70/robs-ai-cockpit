@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Never into the terminal:** before agents first work in a folder, the cockpit asks once whether they may, together with
+  the tools the project brings along. After that they start without a question. Should a CLI ask something anyway, the
+  question appears as a card with its answers as buttons.
+- **Sign in and install from the cockpit:** the sign-in runs in a dialog (browser, code field, state), and missing CLIs are
+  installed with one click, using the makers' own installers. Agents that stopped for an expired sign-in go on afterwards.
+- **"Set up a team" does it (Pro):** the assistant creates the people, starts them all and hands out their tasks in one go.
+  Writing to someone who is asleep wakes them up.
 - **Dive in (Pro):** double-click an agent's card and you are where it works: its real terminal, its tasks and
   the file it is changing, and a field to talk along with ✓/✓✓. Quick words: shorter, show the source, explain
   it, stop after this step. ← / → goes to the next agent, Esc back to the board.

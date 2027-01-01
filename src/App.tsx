@@ -45,6 +45,8 @@ import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ResumeBanner } from "./components/ResumeBanner";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { ApprovalCards } from "./components/ApprovalCards";
+import { ReadyDialog } from "./components/ReadyDialog";
+import { LoginHost } from "./components/LoginHost";
 import { askable, startApprovals, useApprovals } from "./lib/approvals";
 import { startReleaseChecks } from "./lib/releaseUpdate";
 import { cx } from "./components/ui";
@@ -53,6 +55,7 @@ import { savedKeys } from "./lib/remoteKeys";
 import { setTerminalLight } from "./lib/terminals";
 import { appAction, inTerminalTarget } from "./lib/shortcuts";
 import { ViewTabs } from "./components/ViewTabs";
+import { useClearBottom } from "./lib/keepClear";
 
 function useShortcuts() {
   useEffect(() => {
@@ -113,6 +116,7 @@ export default function App() {
   const view = useApp((s) => s.view);
   const init = useApp((s) => s.init);
   const toasts = useApp((s) => s.toasts);
+  const toastBottom = useClearBottom(toasts.length > 0, 400, 32);
   const focusJob = useApp((s) => s.focusJob);
   const asking = useApprovals((s) => askable(s.asks, focusJob).length > 0);
   const dismiss = useApp((s) => s.dismissToast);
@@ -235,9 +239,11 @@ export default function App() {
       <Tour />
       <Onboarding />
       <CloseGuard />
+      <LoginHost />
+      <ReadyDialog />
       <ConfirmDialog />
       {/* beside a waiting approval, never over its buttons */}
-      <div className={cx("pointer-events-none fixed bottom-8 z-[60] flex w-[380px] flex-col gap-2", asking ? "right-[450px]" : "right-3")}>
+      <div style={{ bottom: toastBottom }} className={cx("pointer-events-none fixed z-[60] flex w-[380px] flex-col gap-2", asking ? "right-[450px]" : "right-3")}>
         {toasts.map((t) => (
           <div
             key={t.id}

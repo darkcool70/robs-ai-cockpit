@@ -781,6 +781,22 @@ fn start_inner(app: &AppHandle, state: &AppState, id: &str, cols: u16, rows: u16
     } else {
         None
     };
+    // what the CLI would ask in its terminal, by what the user said in the cockpit (ready.rs)
+    #[allow(unused_mut)]
+    let mut own_dirs: Vec<String> = Vec::new();
+    // its skills: a folder of its own that Claude Code watches
+    #[cfg(feature = "pro")]
+    if provider == Provider::Claude {
+        own_dirs.push(crate::pro::skills::kit_at_start(id));
+    }
+    let ready = crate::ready::at_start(
+        &state.db,
+        &AccountEnv { provider, config_dir: &acc.config_dir },
+        &s.cwd,
+        &s.options.add_dirs,
+        &own_dirs,
+        s.options.autonomy.as_deref() == Some("full"),
+    );
     let settings_file = if hooks {
         let exe = std::env::current_exe()?;
         let mut settings = sink::claude_session_settings(&exe, &run_dir, statusline, details, stop_failure, hook_bus.as_ref().map(|h| h.url.as_str()));
@@ -811,11 +827,18 @@ fn start_inner(app: &AppHandle, state: &AppState, id: &str, cols: u16, rows: u16
             }
             settings["permissions"]["deny"] = json!(deny);
         }
+        for (k, v) in &ready.settings {
+            settings[k] = v.clone();
+        }
         let f = run_dir.join("settings.json");
         std::fs::write(&f, serde_json::to_vec_pretty(&settings)?)?;
         // Fresh event log for this run.
         let _ = std::fs::remove_file(run_dir.join("events.jsonl"));
         let _ = std::fs::remove_file(run_dir.join("statusline.json"));
+        Some(f.to_string_lossy().into_owned())
+    } else if !ready.settings.is_empty() {
+        let f = run_dir.join("settings.json");
+        std::fs::write(&f, serde_json::to_vec_pretty(&ready.settings)?)?;
         Some(f.to_string_lossy().into_owned())
     } else {
         None
@@ -840,18 +863,13 @@ fn start_inner(app: &AppHandle, state: &AppState, id: &str, cols: u16, rows: u16
         (Provider::Copilot, None) => SessionMode::New { session_id: None },
         (Provider::Antigravity | Provider::Custom, _) => SessionMode::New { session_id: None },
     };
-    let extra_args: Vec<String> = lead_args.into_iter().chain(s.extra_args.iter().cloned()).collect();
+    let extra_args: Vec<String> = lead_args.into_iter().chain(s.extra_args.iter().cloned()).chain(ready.args.iter().cloned()).collect();
     let resumed_psid = match &mode {
         SessionMode::Resume { session_id } => Some(session_id.clone()),
         _ => None,
     };
-    #[allow(unused_mut)]
     let mut options = s.options.clone();
-    // its skills: a folder of its own that Claude Code watches
-    #[cfg(feature = "pro")]
-    if provider == Provider::Claude {
-        options.add_dirs.push(crate::pro::skills::kit_at_start(id));
-    }
+    options.add_dirs.extend(own_dirs);
     let mut spec = cli::build_agent_command(&AgentLaunch {
         binary: &bin,
         account: AccountEnv { provider, config_dir: &acc.config_dir },
@@ -895,6 +913,7 @@ fn start_inner(app: &AppHandle, state: &AppState, id: &str, cols: u16, rows: u16
         s.model.clone(),
     );
     rt.stop_failure = stop_failure;
+    rt.folders_ok = ready.folders_ok;
     rt.view.provider_session_id = s.provider_session_id.clone();
     rt.view.auto_continue = s.auto_continue;
     if let Ok(Some(a)) = crate::automation::running_for(&state.db.0.lock(), id) {

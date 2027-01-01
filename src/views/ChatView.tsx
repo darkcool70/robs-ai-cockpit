@@ -8,6 +8,8 @@ import { MessageCirclePlus, Mic, Paperclip, PanelBottom, Pencil, Send, Settings2
 import { useApp } from "../store";
 import { useT } from "../lib/lang";
 import { cx, Button, Field, Select } from "../components/ui";
+import { DialogCard } from "../components/DialogCard";
+import { stuckOf } from "../lib/cliDialog";
 import { ChatBubble, NoticeCard, ThinkingBubble } from "../components/ChatParts";
 import { HotkeyCapture } from "../components/HotkeyDialog";
 import { answerNotice, chatStatus, messagesOf, newChat, openThread, removeThread, renameThread, send, showTerminal, stopAnswer, threads, useChat } from "../lib/chat";
@@ -31,6 +33,8 @@ export function ChatView() {
   const list = useMemo(() => threads(), [settings.chatThreads]);
   const msgs = messagesOf(current);
   const status = chatStatus(current);
+  const cur = useApp((s) => (current ? s.sessions[current] : undefined));
+  const asks = stuckOf(cur) ? cur : undefined;
   void sessions; // chatStatus reads the sessions; this keeps the view in step with them
   const [text, setText] = useState("");
   const [files, setFiles] = useState<string[]>([]);
@@ -183,13 +187,13 @@ export function ChatView() {
               <ChatBubble key={m.key} m={m} en={en} onSpeak={(x) => speak(speakable(x).slice(0, 900), { name: acc?.name })} />
             ))}
             {(status.working || status.starting) && <ThinkingBubble interim={status.interim} starting={status.starting} en={en} />}
-            {status.notice && <NoticeCard notice={status.notice} en={en} onAnswer={(yes) => answerNotice(yes)} onShow={() => showTerminal()} />}
+            {asks ? <DialogCard s={asks} /> : status.notice && <NoticeCard notice={status.notice} en={en} onAnswer={(yes) => answerNotice(yes)} onShow={() => showTerminal()} />}
           </div>
         </div>
 
         {/* input */}
         <div className="shrink-0 px-6 pb-4">
-          <div className="mx-auto max-w-3xl rounded-2xl border border-line-strong bg-panel shadow-sm focus-within:border-accent/60">
+          <div data-keep-clear className="mx-auto max-w-3xl rounded-2xl border border-line-strong bg-panel shadow-sm focus-within:border-accent/60">
             {files.length > 0 && (
               <div className="flex flex-wrap gap-1.5 px-3 pt-2">
                 {files.map((f) => (
